@@ -771,13 +771,27 @@ window.DODP = (function () {
   var num = function (v) { if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v)) v = +v; return typeof v === "number" && isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) / 100 : null; };
   var tim = function (v) { return typeof v === "number" && isFinite(v) && v > 1e12 && v < 4e12 ? v : null; };
   function okUrl(u) { try { if (typeof u !== "string" || u.length > 2048) return ""; var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (x) { return ""; } }
-  // the same product: host without www, path without the last "/", the query without tracking words
+  // the same product: host without www, path without the last "/", the query without tracking words. AB-49: like
+  // canonicalize in src/worker.js, a Takealot PLID or an Amazon ASIN is the product, whatever words are in the link.
+  var TRACK = /^(utm_.*|gclid|gclsrc|dclid|fbclid|msclkid|mc_cid|mc_eid|srsltid|_ga|_gl|igshid|zanpid|awc|sv_campaign_id|cm_mmc|s_kwcid|ef_id|gad_source|gbraid|wbraid|ref|ref_|tag|source|campaign|cmp|cmpid|aff|affiliate|trk|spm|ito|mcid|sv1)$/i;
   function key(u) {
     try {
       var x = new URL(u); x.hash = "";
-      Array.from(x.searchParams.keys()).forEach(function (k) { if (/^(utm_|gclid$|fbclid$|srsltid$|ref$)/i.test(k)) x.searchParams.delete(k); });
-      return x.hostname.replace(/^www\./, "").toLowerCase() + x.pathname.replace(/\/+$/, "") + x.search;
+      var host = x.hostname.replace(/^(www|m)\./, "").toLowerCase(), m;
+      if (/(^|\.)amazon\./.test(host) && (m = /\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/asin)\/([A-Z0-9]{10})(?:\/|$)/i.exec(x.pathname))) return host + "/dp/" + m[1].toUpperCase();
+      Array.from(x.searchParams.keys()).forEach(function (k) { if (TRACK.test(k)) x.searchParams.delete(k); });
+      x.searchParams.sort();
+      if (/(^|\.)takealot\.com$/.test(host) && !Array.from(x.searchParams.keys()).some(function (k) { return /variant|sku/i.test(k); }) && (m = /PLID(\d+)/i.exec(x.pathname))) return "takealot.com/PLID" + m[1];
+      return host + x.pathname.replace(/\/+$/, "") + x.search;
     } catch (y) { return ""; }
+  }
+  // AB-49: one deal card's product: its product link, or (no link, for example a flyer deal) its name and shop
+  var low = function (t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
+  function cardKey(li) {
+    var b = li.querySelector("button.fav"), a = li.querySelector("a.dcard"), u = b && b.getAttribute("data-fu");
+    if (!u && a) { try { u = new URL(a.getAttribute("href"), location.href).searchParams.get("u"); } catch (x) {} }
+    var shop = low(((li.querySelector(".dshop") || {}).textContent || "").split("·")[0]);
+    return u && key(u) ? "u|" + key(u) : "n|" + low((li.querySelector(".dtitle") || {}).textContent) + "|" + shop;
   }
   // One saved product, made safe: anything old, broken or strange is fixed or left out.
   // Saved before AB-48 (title, host, price, t): that price was the last price shown, not always the price at save (m: 1).
@@ -925,7 +939,7 @@ window.DODP = (function () {
   function renderForYou() {
     var sec = document.getElementById("forYou"), list = document.getElementById("fyList");
     if (!sec || !list) return;
-    var want = interests(), now = Date.now(), picks = [], used = {};
+    var want = interests(), now = Date.now(), picks = [], used = {}, seen = {};
     if (want.length) {
       var lis = document.querySelectorAll('#dealList li[data-cc="ZA"][data-cat]');
       for (var i = 0; i < lis.length && picks.length < 4; i++) {
@@ -933,6 +947,7 @@ window.DODP = (function () {
         if (u && +u <= now) continue;
         var w = want.filter(function (x) { return x[0] === c; })[0];
         if (!w || (w[1] && !(p > 0 && p <= w[1]))) continue;
+        var k = cardKey(li); if (seen[k]) continue; seen[k] = 1;   // AB-49: the same product from the same shop once
         picks.push(li); used[c] = w;
       }
     }
@@ -952,7 +967,7 @@ window.DODP = (function () {
   renderRecent(); renderForYou(); renderCount(); sync();
   return { get: get, set: set, key: key, money: money, favs: favs, toggle: toggle, remove: remove, isFav: isFav, favKeys: favKeys, heart: heart, sync: sync,
     noteCheck: noteCheck, flag: flag, renderCount: renderCount, recent: recent, addRecent: addRecent, rmRecent: rmRecent, clearRecent: clearRecent,
-    renderRecent: renderRecent, catOf: catOf, budgetOf: budgetOf, interests: interests, renderForYou: renderForYou, clearAll: clearAll, norm: norm, MAX: MAX };
+    renderRecent: renderRecent, cardKey: cardKey, catOf: catOf, budgetOf: budgetOf, interests: interests, renderForYou: renderForYou, clearAll: clearAll, norm: norm, MAX: MAX };
 })();
 </script>
 
