@@ -144,12 +144,58 @@ function statsTap(req, env, ctx, kind, res) {
         if (d.status === "match") await mInc(env, day, "event", "compare_found").run();
       } else if (kind === "search" && status === 200) {
         await mInc(env, day, "event", "product_search").run();   // one count per search (not per shop)
+      } else if (kind === "assist" && status === 200) {
+        await mInc(env, day, "event", "ask_ai").run();   // AB-5: one count per Ask AI answer (aggregate only)
       } else if (kind === "request" && status === 200) {
         await mInc(env, day, "event", "request_sent").run();
       }
     })().catch(() => {}));
   } catch {}
   return res;
+}
+
+// ---------- GET /api/agg-stats?days=N (AB-5): read-only daily totals for the owner's tools ----------
+// Authorization: Bearer <AGG_STATS_KEY> (a Worker secret, 32 characters or more). Without the right key: 404, the
+// same as a path that does not exist. Aggregate only, from m_counts: per day (South African time) visitors,
+// page views, searches, Ask AI answers and price checks, plus totals. Never an IP, a browser, search words, an
+// email or one visitor's row. No D1 writes; the answer is kept 5 minutes (memory + Cloudflare cache) and each
+// isolate answers at most AGG_RL_MIN requests a minute.
+const AGG_TTL = 5 * 60e3, AGG_RL_MIN = 30;
+const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""] };
+let aggRl = { min: 0, n: 0 };
+async function apiAggStats(req, env) {
+  const no = () => json({ error: "not found" }, 404);
+  const key = String(env.AGG_STATS_KEY || "");
+  if (key.length < 32 || (req.method !== "GET" && req.method !== "HEAD")) return no();
+  const auth = req.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ") || !timingSafeEq(auth.slice(7).trim(), key)) return no();
+  const raw = new URL(req.url).searchParams.get("days");
+  const days = raw == null || raw === "" ? 7 : /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
+  if (!(days >= 1 && days <= 90)) return json({ error: "days must be a whole number from 1 to 90" }, 400, { "cache-control": "no-store" });
+  const min = Math.floor(now() / 60e3);
+  if (aggRl.min !== min) aggRl = { min, n: 0 };
+  if (++aggRl.n > AGG_RL_MIN) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60", "cache-control": "no-store" });
+  const to = mDay(), from = mDay(now() - (days - 1) * 864e5);
+  const ck = "agg-stats-v1:" + days + ":" + to;
+  let out = await cacheGet(env, ck).catch(() => null);
+  if (!out) {
+    await mTables(env);
+    const r = await env.DB.prepare("SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN ('product_search', 'ask_ai')))").bind(from, to).all();
+    const by = new Map();
+    for (const x of r.results || []) by.set(x.day + "|" + x.metric + "|" + x.key, Number(x.n) || 0);
+    const daily = [], totals = { visitors: 0, page_views: 0, searches: 0, ask_ai_calls: 0, checks: 0 };
+    for (let i = days - 1; i >= 0; i--) {
+      const date = mDay(now() - i * 864e5), row = { date };
+      for (const [f, [m, k]] of Object.entries(AGG_FIELDS)) { row[f] = Math.max(0, by.get(date + "|" + m + "|" + k) || 0); totals[f] += row[f]; }
+      daily.push(row);
+    }
+    const askSince = (await env.DB.prepare("SELECT MIN(day) AS d FROM m_counts WHERE metric = 'event' AND key = 'ask_ai'").first().catch(() => null)) || {};
+    out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
+      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: askSince.d ? "Counted since " + askSince.d + "." : "Not counted yet." },
+      generated_at: new Date().toISOString() };
+    await cachePut(env, ck, out, AGG_TTL).catch(() => {});
+  }
+  return json(out, 200, { "cache-control": "private, no-store" });
 }
 
 // POST /api/m  body: one click name. Always 204, so it never shows errors in the page.
