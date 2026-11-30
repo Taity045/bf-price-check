@@ -37,7 +37,7 @@
 // request and country. No D1 writes: the AI day count is in the Cloudflare cache and in memory, and it also
 // reads (never writes) the compare AI day count, so the assistant never goes past the shared daily cap.
 
-const AS_VER = "v12";               // v12: books and media out unless asked, strays out of the other matches, no top price tier first with no budget (AB-46); v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
+const AS_VER = "v13";               // v13: no keep list from the AI -> the other matches from the rules (AB-47); v12: books and media out unless asked, strays out of the other matches, no top price tier first with no budget (AB-46); v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
 const AS_MAX = 200;                       // characters in a request
 const AS_TTL = 20 * 60;                   // seconds: one answer for one request and country
 const AS_AI_TIMEOUT = 2800;               // ms for one AI answer; a slow answer is dropped (rules decide)
@@ -1128,6 +1128,14 @@ function asPickParse(obj, list, intent, overOnly, q = "") {
   // the AI picked only products the safety check refuses: not an answer we can use (the rules decide)
   if (asked && !clean.length) return null;
   for (const p of clean) (keep = keep || new Set()).add(p.i);
+  // AB-47: picks but no keep list (missing or empty, some models leave it out): the other matches are the products
+  // the category rules accept and the safety check passes (the same for every model), in the normal order.
+  const noKeep = !(Array.isArray(obj.keep) && obj.keep.length) && !(Array.isArray(obj.drop) && obj.drop.length);
+  if (noKeep && clean.length) {
+    const fits = list.map((c, i) => i).filter((i) => list[i].fit && ok(i + 1) && !keep.has(i));
+    const bad = asVeto(intent, list, new Set(fits), q);
+    for (const i of fits) if (!bad.has(i)) keep.add(i);
+  }
   return { picks: clean, keep: keep || new Set() };
 }
 // AB-46: the main product word of the request: the last word of each search ("coffee machine" -> machine,

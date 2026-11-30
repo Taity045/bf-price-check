@@ -85,7 +85,8 @@ describe("link previews (WhatsApp chat and Status)", () => {
     const html = await (await get(env, "/?u=" + encodeURIComponent(P), { "user-agent": ua })).text();
     const head = html.slice(0, html.indexOf("</head>"));
     assert.deepEqual(metas(head, "og:title"), ["Real deal: Apple AirPods 4"]);
-    assert.match(metas(head, "og:description")[0], /^Now R\s?1\s?499/);
+    // AB-47: today's price first, then the lowest price we found, then the shop's "was" price
+    assert.match(metas(head, "og:description")[0].replace(/\u00a0/g, " "), /^R\s?1\s?499 today\. Lowest we found: R\s?1\s?999\. The shop says it was R\s?2\s?499\.$/);
     assert.deepEqual(metas(head, "og:url"), ["https://site.test/?u=" + encodeURIComponent(P)]);
     const img = metas(head, "og:image");
     assert.equal(img.length, 1); assert.match(img[0], /^https:\/\/site\.test\/og\.png\?u=/);
@@ -120,6 +121,16 @@ describe("link previews (WhatsApp chat and Status)", () => {
     assert.match(metas(head, "og:url")[0], /&amp;m=ai$/);
     head = (await (await get(env, "/?q=" + encodeURIComponent('"><script>x</script>') + "&c=ZA", { "user-agent": UAS[0] })).text()).split("</head>")[0];
     assert.ok(!/<script>x/.test(head));
+  });
+  test("AB-47: a checked product with no older prices: today's price only, no lowest price", async (t) => {
+    const { db, env } = testDb(t);
+    const u = "https://www.takealot.com/new-kettle/PLID77777777", tt = Date.now();
+    db.prepare("INSERT INTO tracked (url, title, added_at, last_checked, last_status, host) VALUES (?, ?, ?, ?, ?, ?)").run(u, "New Kettle", tt - DAY, tt - 3600e3, "ok", "takealot.com");
+    db.prepare("INSERT INTO checks (url, ts, price, currency, title) VALUES (?, ?, ?, ?, ?)").run(u, tt - 3600e3, 499, "ZAR", "New Kettle");
+    const head = (await (await get(env, "/?u=" + encodeURIComponent(u), { "user-agent": UAS[0] })).text()).split("</head>")[0];
+    const d = metas(head, "og:description")[0] || "";
+    assert.ok(!/Lowest/.test(d), d);
+    assert.match(d.replace(/\u00a0/g, " "), /^R\s?499 today\.$/);
   });
 });
 
