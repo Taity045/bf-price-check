@@ -139,6 +139,14 @@ jobs:
         run: |
           if [ -z "$ARCHIVE_LOAD_KEY" ]; then echo "ARCHIVE_LOAD_KEY secret not set; the archive load endpoint stays off."; exit 0; fi
           if npx wrangler secret list 2>/dev/null | grep -q '"ARCHIVE_LOAD_KEY"'; then echo "Archive loader key already set."; else printf '%s' "$ARCHIVE_LOAD_KEY" | npx wrangler secret put ARCHIVE_LOAD_KEY > /dev/null && echo "Archive loader key set."; fi
+      - name: Aggregate stats key (worker secret)
+        # The key for GET /api/agg-stats (src/stats.js). Without it the route answers 404. Put on every deploy, so a
+        # new value in the GitHub secret AGG_STATS_KEY replaces the old one.
+        env:
+          AGG_STATS_KEY: ${{ secrets.AGG_STATS_KEY }}
+        run: |
+          if [ -z "$AGG_STATS_KEY" ]; then echo "AGG_STATS_KEY secret not set; /api/agg-stats stays off."; exit 0; fi
+          printf '%s' "$AGG_STATS_KEY" | npx wrangler secret put AGG_STATS_KEY > /dev/null && echo "Aggregate stats key set."
       - name: Smoke test (workers.dev)
         run: node tests/smoke.mjs "$LIVE_URL"
       - name: Smoke test (custom domain)

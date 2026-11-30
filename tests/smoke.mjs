@@ -53,6 +53,8 @@ check("/api/admin/archive-load is hidden without the key (404)", load.status ===
 const ast = await get("/api/archive-stats");
 const astJ = await ast.json().catch(() => null);
 check("/api/archive-stats answers", ast.status === 200 && astJ && typeof astJ.rows === "number", `HTTP ${ast.status}${astJ ? `, ${astJ.rows} rows` : ""}`);
+// 5. AB-5: the aggregate stats route is hidden without its key
+for (const h of [{}, { authorization: "Bearer wrong-key-for-smoke-test-0000000000000" }]) { const a = await get("/api/agg-stats", { headers: h }); check("/api/agg-stats is hidden without the key (404)", a.status === 404, `HTTP ${a.status}`); }
 if (checked) check("/api/check has the Common Crawl history list", Array.isArray(checked.history && checked.history.cc));
 
 if (failures.length) { console.error(`\nSMOKE TEST FAILED on ${BASE}: ${failures.join("; ")}`); process.exit(1); }
