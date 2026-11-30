@@ -30,7 +30,7 @@ export const NAMES = [
   "asIsAssist", "AS_VER", "asClean", "asBudget", "asRules", "asMerge", "asAiJson", "asIntent", "asPairs", "asFits", "asCandidates", "asPick", "asScore", "asRuleReason", "asReasonOk", "asReasons", "asValidate", "asUnderstanding", "asModelKey", "asSameModel", "asTail", "asHasTerm", "apiAssist", "AS_REASON_SYSTEM", "asFeats", "asUse", "asBudgetLine", "asNoBudget", "AS_AI_DAILY", "AS_AI_TIMEOUT", "AS_TTL", "AS_ASK_RE", "asAiReset", "asOffTopic", "AS_OFF_RE", "AS_OFF_MSG", "AS_RL_MSG", "AS_RL_MIN", "AS_RL_HOUR", "asRateLimited", "asRlReset", "asOrCall", "asOrReset", "asAiCall", "AS_OR_MODELS", "AS_OR_URL", "AS_OR_TIMEOUT", "AS_OR_DEADLINE", "AS_OR_DAILY", "AS_INTENT_KEYS", "AS_REASON_KEYS", "AS_SHOP_SOFT", "AS_SHOP_TIMEOUT", "AS_ENOUGH", "AS_INTENT_MS", "AS_REASON_MS", "AS_REASON_SKIP", "asSearchAll", "srchAlias", "srchShopQ", "asBulk", "asPackN", "asFixQueries", "asFlyerCands", "asGroceryFits", "asStripBulk", "AS_PARTS", "AS_FLOOR", "asAiList", "asAiPick", "asPickParse", "asPickShape", "asPickLine", "asDedupe", "asRank", "asRel", "AS_PICK_SYSTEM", "AS_AI_N", "AS_PICK_MS", "AS_PICK_END",
   "srchMedia", "srchMediaAsk", "srchBrandOnly", "renderOg", "ogMeta", "ogSearchMeta", "asJunkName", "asHeadNouns", "asHasNoun", "asNoTopTier", "asPlainAsk",
   "dealScore", "dsRaw", "dsCompare", "publicDeal",
-  "M_EVENTS", "statsTap", "AGG_FIELDS", "homeCatRules", "homeHeart", "homeCat",
+  "M_EVENTS", "statsTap", "AGG_FIELDS", "homeCatRules", "homeHeart", "homeCat", "homeKey", "homeDedupe",
   "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL",
 ];
 

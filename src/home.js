@@ -11,7 +11,7 @@ const HOME_FRESH = 3 * 864e5;           // ms: a price drop shows only when the 
 const HOME_DROPS = 12;                  // price drops in the answer (at most)
 const HOME_FLYER = 12;                  // flyer deals in the answer (at most)
 const HOME_PER_SHOP = 8;                // flyer deals per shop (so one shop does not fill the list)
-const HOME_CACHE_URL = "https://home-deals.cache/v1";
+const HOME_CACHE_URL = "https://home-deals.cache/v2";
 const HOME_LABEL = { "Real deal": "Lowest price we found", "Decent deal": "Lower than usual" };
 let HOME_MEM = null;                    // { at, exp, val }
 
@@ -29,8 +29,8 @@ async function homeDrops(env, t = now()) {
         AND v.currency IN ('ZAR', 'GBP') AND v.title IS NOT NULL AND v.title != ''
         AND tr.last_status = 'ok' AND tr.last_checked >= ?
         AND v.price = (SELECT c.price FROM checks c WHERE c.url = v.url AND c.price IS NOT NULL ORDER BY c.ts DESC LIMIT 1)
-      ORDER BY (v.med - v.price) / v.med DESC LIMIT ?`).bind(t - HOME_FRESH, HOME_DROPS).all();
-    return (r.results || []).map((x) => homeDropItem(x)).filter(Boolean);
+      ORDER BY (v.med - v.price) / v.med DESC LIMIT ?`).bind(t - HOME_FRESH, HOME_DROPS * 2).all();
+    return homeDedupe((r.results || []).map((x) => homeDropItem(x)).filter(Boolean)).slice(0, HOME_DROPS);
   } catch { return []; }
 }
 function homeDropItem(x) {
@@ -43,6 +43,28 @@ function homeDropItem(x) {
     n: x.n || 0, checked: x.checked, url: x.url, href: "/?u=" + encodeURIComponent(x.url) };
 }
 
+// AB-49: the same product from the same shop only once. Price drops: the product's id from its link (canonicalize:
+// Takealot PLID, Amazon ASIN, else the link without tracking words), so two links for one product ("/apple-airpods-4/
+// PLID95957224" and "/x/PLID95957224") are one card. Flyer deals: the same shop, title, price and amount. Different
+// products always stay. Kept: the bigger real saving, then the newer check.
+function homeKey(x) {
+  if (x.kind === "flyer") return ["flyer", x.shop, String(x.title).toLowerCase().replace(/\s+/g, " ").trim(), x.price, x.qty || 1].join("|");
+  try {
+    const c = canonicalize(new URL(x.url));
+    const id = c.kind === "amazon" ? "asin:" + c.asin : c.kind === "takealot" ? "plid:" + c.plid : sameKey(c.canon);
+    return ["drop", x.shop, x.currency, id].join("|");
+  } catch { return ["drop", x.shop, x.currency, String(x.title).toLowerCase().replace(/\s+/g, " ").trim()].join("|"); }
+}
+function homeDedupe(list) {
+  const best = new Map(), order = [];
+  for (const x of list) {
+    const k = homeKey(x), y = best.get(k);
+    if (!y) { best.set(k, x); order.push(k); continue; }
+    if (x.saving > y.saving || (x.saving === y.saving && (x.checked || 0) > (y.checked || 0))) best.set(k, x);
+  }
+  return order.map((k) => best.get(k));
+}
+
 // Live flyer deals with a printed normal price above the deal price. The saving is the flyer's own numbers.
 function homeFlyer(t = now()) {
   const out = [];
@@ -52,7 +74,8 @@ function homeFlyer(t = now()) {
       .sort((a, b) => b.saving - a.saving || a.d.title.localeCompare(b.d.title)).slice(0, HOME_PER_SHOP);
     out.push(...rows);
   }
-  return out.sort((a, b) => b.saving - a.saving || a.d.title.localeCompare(b.d.title)).slice(0, HOME_FLYER).map(({ f, d, saving }) => {
+  const seen = new Set();   // AB-49: a deal printed twice in one flyer shows once
+  return out.filter(({ f, d }) => { const k = [f.shop, d.title.toLowerCase().replace(/\s+/g, " ").trim(), d.price, d.qty || 1].join("|"); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => b.saving - a.saving || a.d.title.localeCompare(b.d.title)).slice(0, HOME_FLYER).map(({ f, d, saving }) => {
     const x = flmDealText(d);
     return { kind: "flyer", cc: "ZA", shop: f.shop, title: d.title, price: d.price, currency: "ZAR", qty: d.qty || 1, deal: x.deal,
       limit: x.limit, badges: flyBadges(d), regular: d.regular_price, saving, pct: Math.round((saving / d.regular_price) * 100),
@@ -66,7 +89,7 @@ async function homeDeals(env, t = now()) {
   const [drops, flyer] = [await homeDrops(env, t), homeFlyer(t)];
   const ends = flyer.map((x) => x.until).filter((u) => u > t);
   const exp = Math.min(t + HOME_TTL, ...ends);
-  return { deals: drops.concat(flyer), drops: drops.length, flyer: flyer.length, updated_at: t, expires_at: exp };
+  return { deals: homeDedupe(drops.concat(flyer)), drops: drops.length, flyer: flyer.length, updated_at: t, expires_at: exp };
 }
 
 async function apiHome(req, env, ctx) {

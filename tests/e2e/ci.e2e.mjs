@@ -1222,6 +1222,21 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile], ["phone 375", 
   await p.evaluate(() => localStorage.removeItem("dod:recent")); await p.evaluate(() => localStorage.removeItem("dod:saved"));
   await p.reload({ waitUntil: "networkidle" });
   ok(`personal ${name}: For you is hidden with no searches and nothing saved`, await p.isHidden("#forYou") && await p.isHidden("#recent"));
+  // 4b. AB-49: For you shows one card per product and shop: two links for one Takealot product (same PLID, another slug and
+  // tracking words) and a flyer deal twice (same name and shop, no product link) show once; a different product stays.
+  const acat = await p.evaluate(() => window.DODP.catOf("Apple AirPods 4"));
+  ok(`personal ${name}: AirPods have a kind of product`, !!acat, String(acat));
+  const flyNoLink = (shop) => fyCard(acat, "Apple AirPods 4", 1399, "https://x.test/").replace(/<button[\s\S]*<\/button>/, "").replace(/href="[^"]*"/, 'href="/?q=Apple+AirPods+4&c=ZA"').replace("Test shop", shop);
+  await withCards(p, fyCard(acat, "Apple AirPods 4", 1499, "https://www.takealot.com/apple-airpods-4/PLID95957224")
+    + fyCard(acat, "Apple AirPods 4", 1499, "https://www.takealot.com/x/PLID95957224?utm_source=whatsapp")
+    + fyCard(acat, "Apple AirPods 4", 1499, "https://www.takealot.com/apple-airpods-4-anc/PLID95957225")
+    + flyNoLink("Shop A · flyer") + flyNoLink("Shop A · flyer"));
+  await p.evaluate(() => localStorage.setItem("dod:saved", JSON.stringify([{ url: "https://www.takealot.com/apple-airpods-4/PLID95957224", name: "Apple AirPods 4", shop: "Takealot", cc: "ZA", p0: 1499, cur: "ZAR", at: Date.now() }])));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  const fy2 = await p.$$eval("#fyList li", (l) => l.map((x) => (x.querySelector("button.fav") || {}).dataset?.fu || x.querySelector(".dshop").textContent));
+  ok(`personal ${name}: For you: the same product from the same shop once, different products stay (${fy2.length})`, fy2.length === 3 && fy2.filter((u) => /PLID95957224/.test(u)).length === 1 && fy2.some((u) => /PLID95957225/.test(u)) && fy2.filter((u) => /Shop A/.test(u)).length === 1, fy2.join(" | "));
+  ok(`personal ${name}: the deals list itself is not changed by For you`, (await p.$$("#dealList li")).length === 5);
+  await p.evaluate(() => localStorage.removeItem("dod:saved"));
   // 5. the heart in the check view
   await p.unroute(/\/api\/check\?/); await fakeChecks(p);
   await p.goto(BASE + "/?u=" + encodeURIComponent(PRODUCT));
