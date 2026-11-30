@@ -17,7 +17,7 @@ const SRCH_PER_SHOP = 8;                 // products per shop in the answer
 const SRCH_MAX_SHOPS = 12;               // shops per search
 const SRCH_TIMEOUT = 8000;               // ms for one shop's search (AB-43: was 14 s; a slower shop still fills the cache)
 const SRCH_CC = { ZA: "ZAR", GB: "GBP", UK: "GBP" };
-const SRCH_VER = "v4";               // v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b)
+const SRCH_VER = "v5";               // v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46)
 // When we can't tell the kind of product, search the general shops and the shops that sell many kinds of things.
 const SRCH_BROAD = ["electronics", "appliances", "home"];
 // Words that do not need to be in a product's name.
@@ -286,6 +286,23 @@ function srchGenAcc(text) {
   return SRCH_GEN_ACC.test(head);
 }
 
+// AB-46: books, films and music (a paperback, a cookbook, a DVD…) come after the products themselves for every
+// search ("airfryer": air fryers before air fryer cookbooks; "samsung": devices before a book about Samsung),
+// unless the search asks for a book or media. Players, drives and laptops with "book" in the name are products.
+const SRCH_MEDIA = /\b(?:paperbacks?|hardcovers?|hardbacks?|cook ?books?|recipes?|recipe books?|books?|ebooks?|dvds?(?![-\w])|blu-?rays?(?![-\w])|(?<![-\w])cds?(?![-\w])|audio ?books?|kindle editions?|novels?|guide ?books?|magazines?|vinyl records?|box sets?|colouring books?|coloring books?)\b/;
+const SRCH_NOT_MEDIA = /\b(?:(?:dvd|blu-?ray|cd)s? ?(?:players?|drives?|writers?|burners?|recorders?|rom)|(?:galaxy|surface|mate|zen|idea|yoga|swift|expert|elite|pro|chrome|vivo|travel|mac|net|note) ?books?|book ?(?:shelf|shelves|case|cases|ends?|stands?|lights?|lamps?)|bookshelf|bookcase|recipes? (?:app|programs?|programmes?)|(?:with|incl\w*|plus|\+)\s.*$)/g;
+const SRCH_MEDIA_ASK = /\b(?:books?|ebooks?|cook ?books?|recipes?|novels?|paperbacks?|hardcovers?|dvds?|blu-?rays?|cds?|audio ?books?|kindle editions?|magazines?|vinyl|films?|movies?|albums?|box sets?|guide ?books?|colou?ring)\b/;
+const srchMedia = (title) => SRCH_MEDIA.test(String(title).toLowerCase().replace(SRCH_NOT_MEDIA, " "));
+const srchMediaAsk = (q) => SRCH_MEDIA_ASK.test(String(q).toLowerCase());
+// AB-46: a search for a maker alone ("samsung", "philips"): its devices before small items (memory cards, flash
+// drives, earbuds, tags, power banks), which still show after them.
+const SRCH_MINOR = /\b(?:memory cards?|micro ?sd(?:xc|hc)?|sd ?(?:xc|hc)? cards?|sd cards?|flash ?drives?|usb (?:drives?|sticks?|flash)|pen ?drives?|earbuds?|earphones?|in-ear|buds\d*|galaxy buds|smart ?tags?|galaxy tags?|trackers?|power ?banks?|batter(?:y|ies)|bulbs?|globes?|toothbrush heads?)\b/;
+function srchBrandOnly(q) {
+  const w = srchWords(q);
+  if (w.length !== 1 || typeof AS_BRANDS === "undefined") return false;
+  return AS_BRANDS.some((b) => b.k === "m" && b.w.length === 1 && b.w[0] === w[0]);
+}
+
 // Keep real, in-stock products with an exact price that match the search; no accessories or used stock
 // unless the search asks for them. A search for a main product: the products themselves first, then
 // products we can't tell, cheapest first in each; clear accessories are left out (counted in "hidden").
@@ -295,6 +312,8 @@ function srchFilter(q, shop, list, info) {
   const wantUsed = CMP_CONDITION.test(nq);
   const dev = srchDevice(fq);
   const genAcc = !dev && !wantAcc && !srchGenAcc(fq);   // AB-43b: accessories after the products for this search
+  const mediaLast = !srchMediaAsk(fq) && !srchMediaAsk(q);  // AB-46: books and media after the products
+  const brandOnly = !dev && !wantAcc && srchBrandOnly(fq) && !SRCH_MINOR.test(cmpNorm(fq));   // AB-46: devices before small items
   const seen = new Set(), out = [];
   let hidden = 0;
   for (const c of list || []) {
@@ -320,6 +339,8 @@ function srchFilter(q, shop, list, info) {
     const row = { title: title.replace(/\s+/g, " ").trim().slice(0, 200), price: Math.round(c.price * 100) / 100, was: c.was && c.was > c.price ? Math.round(c.was * 100) / 100 : null, from: !!c.range, currency: shop.cur, url: u.href };
     if (dev) row.rank = SRCH_RANK[kind];
     else if (genAcc && srchGenAcc(title)) row.rank = 1;
+    else if (brandOnly && SRCH_MINOR.test(cmpNorm(title))) row.rank = 1;
+    if (mediaLast && srchMedia(title)) row.rank = 3;
     out.push(row);
   }
   if (info) info.hidden = hidden;
