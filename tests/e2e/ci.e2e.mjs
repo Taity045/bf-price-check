@@ -990,8 +990,8 @@ await step("flyer API (local worker)", async () => {
 // for price drops, UK and an empty list), quick searches, the AI block, and the top / bottom bars (no Alerts).
 // Test cards in the same markup the Worker writes (src/home.js; its markup is checked by tests/unit/home-deals.test.mjs).
 const card = (cc, kind, title, href, price, meta) => `<li data-cc="${cc}" data-kind="${kind}"${cc !== "ZA" ? " hidden" : ""}><a class="dcard" href="${href}" data-kind="${kind}"><span class="dshop">Test shop</span><span class="dtag${kind === "flyer" ? " fly" : ""}">${kind === "flyer" ? "Flyer deal" : "Lowest price we found"}</span><b class="dtitle">${title}</b><span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a></li>`;
-const HOME_CARDS = card("ZA", "drop", "CI Test Kettle 1.7L", "/?u=" + encodeURIComponent(PRODUCT), "R 999", "<b>R 300 under</b> the usual R 1 299 · from 4 older prices<br>Checked today")
-  + card("GB", "drop", "CI UK Test TV 43in", "/?u=" + encodeURIComponent("https://www.currys.co.uk/products/ci-test-10100000.html"), "£249", "<b>£50 under</b> the usual £299 · from 6 older prices<br>Checked 2 days ago")
+const HOME_CARDS = card("ZA", "drop", "CI Test Kettle 1.7L", "/?u=" + encodeURIComponent(PRODUCT), "R 999", "Usual price R 1 299 · <b>Save R 300</b><br>From 4 older prices · Checked today")
+  + card("GB", "drop", "CI UK Test TV 43in", "/?u=" + encodeURIComponent("https://www.currys.co.uk/products/ci-test-10100000.html"), "£249", "Usual price £299 · <b>Save £50</b><br>From 6 older prices · Checked 2 days ago")
   + [1, 2, 3, 4].map((i) => card("ZA", "flyer", `CI Flyer Deal ${i}`, `/?q=CI+Flyer+Deal+${i}&c=ZA`, `R ${100 * i}`, `Normal price R ${150 * i} · <b>Save R ${50 * i}</b><br>valid 26–29 Nov · Gauteng`)).join("")
   + '<li class="dempty" data-empty="ZA" hidden>No genuine deals to show right now.</li><li class="dempty" data-empty="GB" hidden>No checked UK price drops right now.</li>';
 async function withCards(p, cards) {
@@ -1030,7 +1030,10 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
   await p.waitForSelector("#dealList .dcard");
   const first = await p.textContent("#dealList li:first-child .dcard");
-  ok(`home redesign ${name}: a price drop shows its label, price, saving and older prices`, /Lowest price we found/.test(first) && /CI Test Kettle/.test(first) && /R\s?999/.test(first.replace(/\u00a0/g, " ")) && /under the usual/.test(first) && /from 4 older prices/.test(first), first);
+  ok(`home redesign ${name}: a price drop shows its label, price, saving and older prices`, /Lowest price we found/.test(first) && /CI Test Kettle/.test(first) && /R\s?999/.test(first.replace(/\u00a0/g, " ")) && /Usual price R\s?1\s?299/.test(first.replace(/\u00a0/g, " ")) && /Save R\s?300/.test(first.replace(/\u00a0/g, " ")) && /From 4 older prices/.test(first), first);
+  // AB-46: with real deals, the empty notes and the UK cards are not in the page at all (not only hidden)
+  const domText = await p.textContent("#dealList");
+  ok(`home redesign ${name}: no empty note and no UK card in the page beside real deals`, !/No genuine deals|No checked UK|CI UK Test TV/.test(domText) && (await p.$$("#dealList [data-empty]")).length === 0, domText.slice(0, 300));
   const shown = () => p.$eval("#dealList", (e) => e.innerText);
   ok(`home redesign ${name}: only South African deals (South Africa first, no UK on the home page)`, !/CI UK Test TV/.test(await shown()) && /CI Test Kettle/.test(await shown()));
   ok(`home redesign ${name}: View all (5)`, (await p.textContent("#dealsAll")).trim() === "View all (5)" && (await p.$$eval("#dealList li", (l) => l.filter((x) => x.offsetParent !== null).length)) === 4);
@@ -1115,10 +1118,10 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
 
   // 6. an empty answer: an honest note, no View all
   p = await open(o);
-  await withCards(p, '<li class="dempty" data-empty="ZA">No genuine deals to show right now.</li><li class="dempty" data-empty="GB" hidden>No checked UK price drops right now.</li>');
+  await withCards(p, '<li class="dempty" data-empty="ZA">No genuine deals to show now. Search for a product or paste a link to check it.</li>');
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
   ok(`home redesign ${name}: no deals: an honest note and no View all`, await p.isVisible('#dealList [data-empty="ZA"]') && !(await p.isVisible("#dealsAll")));
-  ok(`home redesign ${name}: no UK note on the home page`, !(await p.isVisible('#dealList [data-empty="GB"]')));
+  ok(`home redesign ${name}: no UK note on the home page`, (await p.$$('#dealList [data-empty="GB"]')).length === 0 && !/No checked UK/.test(await p.textContent("#dealList")));
   await p.context().close();
 });
 

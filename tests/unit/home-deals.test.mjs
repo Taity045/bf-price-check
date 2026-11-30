@@ -143,19 +143,20 @@ describe("home page: deal cards written into the page", () => {
     assert.ok(za.length >= 5, `${za.length} ZA cards`);
     assert.equal(za.filter((m) => !m[3]).length, 4, "4 shown at first");
     assert.equal(za[0][2], "drop", "our own price drop first");
-    assert.equal(gb.length, 1); assert.ok(gb[0][3], "UK cards hidden until UK is chosen");
+    assert.equal(gb.length, 0, "AB-46: South Africa first: no UK cards in the home page");
     assert.ok(html.includes(`>View all (${za.length})</button>`));
     assert.ok(html.includes("Kettle &lt;b&gt;bold&lt;/b&gt;"), "titles are escaped");
     assert.match(html, /Lowest price we found<\/span><b class="dtitle">Kettle/);
-    assert.match(html, /R\s?799<\/span><span class="dmeta"><b>R\s?200 under<\/b> the usual R\s?999 · from 9 older prices<br>Checked today/);
+    assert.match(html, /R\s?799<\/span><span class="dmeta">Usual price R\s?999 · <b>Save R\s?200<\/b><br>From 9 older prices · Checked today/);
     assert.match(html, /Flyer deals come from the shop&#39;s printed flyer/);
-    assert.match(html, /<li class="dempty" data-empty="ZA" hidden>/);
+    // AB-46: the empty note is not in the page when there are deals (not only hidden)
+    assert.ok(!/<li class="dempty"/.test(html) && !/<li[^>]*>No (?:genuine deals|checked UK)/.test(html));
   });
   test("after the flyers end and with no drops: an honest empty note, no View all", async (t) => {
     at(AFTER, t); W.homeMemReset(); t.after(() => W.homeMemReset());
     const html = await (await worker.fetch(new Request("https://site.test/"), {}, { waitUntil() {} })).text();
     assert.ok(!/<li data-cc=/.test(html));
-    assert.match(html, /<li class="dempty" data-empty="ZA">No genuine deals to show right now/);
+    assert.match(html, /<li class="dempty" data-empty="ZA">No genuine deals to show now/);
     assert.match(html, /class="linkbtn more hidden" id="dealsAll"/);
   });
   test("a shared result or search link gets no cards (the home parts are hidden there) and no SA / UK switch on a result", async (t) => {

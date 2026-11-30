@@ -37,7 +37,7 @@
 // request and country. No D1 writes: the AI day count is in the Cloudflare cache and in memory, and it also
 // reads (never writes) the compare AI day count, so the assistant never goes past the shared daily cap.
 
-const AS_VER = "v11";               // v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
+const AS_VER = "v12";               // v12: books and media out unless asked, strays out of the other matches, no top price tier first with no budget (AB-46); v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
 const AS_MAX = 200;                       // characters in a request
 const AS_TTL = 20 * 60;                   // seconds: one answer for one request and country
 const AS_AI_TIMEOUT = 2800;               // ms for one AI answer; a slow answer is dropped (rules decide)
@@ -725,6 +725,8 @@ function asSameModel(a, b, samePrice, tail) {
 }
 const asTail = (title) => { const m = String(title).match(/(?:\s[-–—]\s|,|\/)([^,/–—]*)$/); return new Set(m ? asModelKey(m[1]) : []); };
 
+// AB-46: the request (or what we searched) asks for a book, a film or music.
+const asMediaAsk = (intent, q = "") => srchMediaAsk(q) || intent.searchQueries.some((x) => srchMediaAsk(x));
 // Is this product name a main product of the category (not an accessory, not used, not another kind)?
 function asFits(intent, title, q) {
   const cat = AS_CAT[intent.category];
@@ -736,6 +738,8 @@ function asFits(intent, title, q) {
   if (intent.accessory) return intent.searchQueries.some((sq) => { const w = srchWords(sq); return w.length > 0 && srchHas(w, title); });
   // AB-41: groceries and drinks: the product's own words near the start ("Coca-Cola 24 x 300ml" for "coke");
   // a case, a tray or a pack of cans is the product, not an accessory
+  // AB-46: books, films and music are not the product unless asked for
+  if (!asMediaAsk(intent, q) && srchMedia(title)) return false;
   if (intent.grocery) return !CMP_ACCESSORY_GROCERY.test(t) && asGroceryFits(intent, title);
   if (CMP_ACCESSORY.test(t)) return false;
   // AB-39, all kinds of products: no accessories, nothing made "for" another device, no headphones or VR sets
@@ -1047,6 +1051,8 @@ function asKeyRel(intent, title) {
 const AS_JUNK_EXTRA = /\b(folios?|kickstands?|skins?|refills?|spare|replacement|protectors?)\b/;
 // q: words of the request are never junk ("printer ink refill": a refill is what the shopper wants)
 function asJunkName(intent, title, q = "") {
+  // AB-46: a book, a film or music is not the product, unless the request asks for one ("air fryer cookbook")
+  if (!asMediaAsk(intent, q) && srchMedia(title)) return true;
   const qw = new Set(cmpWords(String(q).toLowerCase()).flatMap((w) => [w, w.replace(/e?s$/, "")]));
   const t = asNormTitle(title).split(" ").filter((w) => { const b = w.replace(/[^a-z0-9]/g, ""); return !qw.has(b) && !qw.has(b.replace(/e?s$/, "")); }).join(" ");
   if (intent.grocery) return CMP_ACCESSORY_GROCERY.test(t);
@@ -1124,6 +1130,54 @@ function asPickParse(obj, list, intent, overOnly, q = "") {
   for (const p of clean) (keep = keep || new Set()).add(p.i);
   return { picks: clean, keep: keep || new Set() };
 }
+// AB-46: the main product word of the request: the last word of each search ("coffee machine" -> machine,
+// "running shoes" -> shoes), with a few words shops use for the same thing. "All matching results" keeps a
+// product the AI marks only when the category rules accept it (fit) or its name has this word, so a coffee
+// grinder is not under "coffee machine". The same check for every kind of product (no per-category list).
+const AS_NOUN_SYN = { machine: ["maker", "brewer"], maker: ["machine", "brewer"], shoe: ["sneaker", "trainer", "runner"], sneaker: ["shoe", "trainer"], trainer: ["shoe", "sneaker"],
+  bike: ["bicycle", "mtb", "cycle"], bicycle: ["bike", "mtb"], tv: ["television", "smart tv"], television: ["tv"], fridge: ["refrigerator"], refrigerator: ["fridge"],
+  phone: ["smartphone", "cellphone", "iphone", "galaxy"], smartphone: ["phone", "iphone", "galaxy"], laptop: ["notebook", "macbook", "chromebook"], notebook: ["laptop"],
+  watch: ["smartwatch", "forerunner", "fenix", "venu", "instinct"], smartwatch: ["watch"], headphone: ["earphone", "headset", "earbud"], earbud: ["earphone", "buds", "airpods"],
+  vacuum: ["vac", "hoover"], stroller: ["pram", "pushchair", "buggy", "travel system"], pram: ["stroller"], tent: ["shelter"], console: ["playstation", "xbox", "switch"] };
+const asSing = (w) => (w.length > 4 && /(?:ches|shes|sses|xes)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+function asHeadNouns(intent) {
+  const out = new Set();
+  for (const sq of intent.searchQueries) {
+    const ws = srchWords(sq).filter((w) => !AS_UNIT_W.test(w) && /[a-z]/.test(w) && w.length > 1);
+    if (!ws.length) continue;
+    const h = asSing(ws[ws.length - 1]);
+    out.add(h); for (const x of AS_NOUN_SYN[h] || []) out.add(x);
+  }
+  return [...out];
+}
+function asHasNoun(heads, title) {
+  const t = " " + cmpNorm(title).replace(/[^a-z0-9]+/g, " ") + " ", flat = t.replace(/ /g, "");
+  return heads.some((h) => (h.length >= 5 && !h.includes(" ") ? flat.includes(h) : t.includes(" " + h + " ") || t.includes(" " + h + "s ") || t.includes(" " + h + "es ")));
+}
+// AB-46: no budget and no "best", "good", "pro"… words: do not lead with the top price tier of the real matches
+// ("where can I buy a bike": not R35,000 road bikes first). The AI's picks in the top tier go to "All matching
+// results"; the matches nearest the middle price fill their place. "best" and "good" keep their own order.
+const AS_HIGH_ASK = /\b(pro|professional|expensive|luxury|serious|racing|carbon|high[- ]end|premium|flagship|top|best)\b/;
+function asPlainAsk(intent, q) {
+  return intent.maxBudget == null && !intent.quality && !intent.good && !intent.bulk && !intent.grocery && !intent.accessory
+    && !(intent.named && intent.named.model && intent.named.model.length) && !AS_HIGH_ASK.test(String(q).toLowerCase());
+}
+function asNoTopTier(intent, q, list, picks, keep) {
+  if (!asPlainAsk(intent, q)) return picks;
+  const pool = [...new Set([...picks.map((p) => p.i), ...keep])].filter((i) => list[i] && !list[i].flyer);
+  if (pool.length < 4) return picks;
+  const ps = pool.map((i) => list[i].price).sort((a, b) => a - b);
+  const mid = ps[Math.floor(ps.length / 2)], p75 = ps[Math.floor(0.75 * (ps.length - 1))];
+  const top = (i) => !list[i].flyer && list[i].price >= p75 && list[i].price > mid * 1.5;
+  if (!picks.some((p) => top(p.i))) return picks;
+  const out = picks.filter((p) => !top(p.i));
+  const away = (i) => Math.abs(Math.log(list[i].price / mid));
+  for (const i of pool.filter((i) => !top(i) && !out.some((p) => p.i === i)).sort((a, b) => away(a) - away(b) || list[a].price - list[b].price)) {
+    if (out.length >= picks.length) break;
+    out.push({ i, reason: null });
+  }
+  return out.length ? out : picks;
+}
 // ONE AI call: picks, the other matches and the reasons. { ok, top, rest, total, within, shops, by, why, model }.
 async function asAiPick(env, q, intent, list, overOnly, ms = AS_PICK_MS) {
   if (!list.length) return { ok: false, why: "no candidates" };
@@ -1134,6 +1188,13 @@ async function asAiPick(env, q, intent, list, overOnly, ms = AS_PICK_MS) {
   const { obj, why, model } = await asAiCall(env, AS_PICK_SYSTEM, user, 80 + 60 * AS_TOP + 4 * list.length, asPickShape, ms, { cfMin: AS_PICK_CF_MIN, cfCap: AS_PICK_CF_CAP });
   const r = asPickParse(obj, list, intent, overOnly, q);
   if (!r) return { ok: false, why: obj ? "bad picks" : why };
+  // AB-46: the other matches: what the category rules accept, or a name with the request's main product word
+  const heads = intent.grocery || intent.accessory ? [] : asHeadNouns(intent);
+  if (heads.length) {
+    const pk = new Set(r.picks.map((x) => x.i));
+    for (const i of [...r.keep]) if (!pk.has(i) && !list[i].fit && !list[i].flyer && !asHasNoun(heads, list[i].title)) r.keep.delete(i);
+  }
+  r.picks = asNoTopTier(intent, q, list, r.picks, r.keep);
   const by = [];
   const top = r.picks.map(({ i, reason }) => {
     const p = { ...list[i], over: !!overOnly || (intent.maxBudget != null && list[i].price > intent.maxBudget) };
