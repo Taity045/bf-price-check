@@ -1,6 +1,6 @@
 // Result view, Saved list, stats and alerts. Loaded on the first check (loadApp in index.html), so it
 // is not part of the first view. Core helpers come in from index.html.
-__dod(({ $, store, esc, money, toast, showError, openRequest, tsPrepare, tsToken, LOC, getSaved, renderSavedCount, boxMode, setCc, visitorCc }) => {
+__dod(({ $, store, esc, money, toast, showError, openRequest, tsPrepare, tsToken, LOC, getSaved, renderSavedCount, boxMode, setCc, visitorCc, P, afterFav }) => {
 const DAY = 864e5;
 /*DEAL_SCORE*/
 const SITE = location.origin;
@@ -622,69 +622,23 @@ async function loadOthers(my) {
   await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
-// ---------- saved products (this device only) ----------
-const MAX_SAVED = 30;
-function renderSaveBtn() { const on = !!state && getSaved().some((x) => x.canon === state.canonical); $("save").textContent = on ? "Saved ✓" : "Save"; $("save").setAttribute("aria-pressed", on); }
-function itemFrom(st) { const p = curPrice(); return { url: st.url, canon: st.canonical, title: st.title || st.host, host: st.host, price: p ? p.price : null, currency: p ? p.currency : null, verdict: st.verdictText || null, t: Date.now() }; }
-function updateSaved(st) { const list = getSaved(), i = list.findIndex((x) => x.canon === st.canonical); if (i >= 0) { list[i] = itemFrom(st); store.set("saved", list); } }
+// ---------- saved products (AB-48: this browser only, see window.DODP in index.html) ----------
+// The heart in the check view. The price at save is the checked shop price only (never a price typed by hand).
+const realPrice = () => { const c = state && state.current; return c && c.status === "ok" && c.price ? { price: c.price, currency: c.currency || state.tld_currency } : null; };
+function renderSaveBtn() {
+  const on = !!state && P.isFav(state.url, state.canonical);
+  $("saveLab").textContent = on ? "Saved" : "Save"; $("save").setAttribute("aria-pressed", on ? "true" : "false");
+}
+// A check of a saved product: its real price is the last checked price on the Saved page.
+function updateSaved(st) { const p = realPrice(); P.noteCheck(st.url, st.canonical, p && p.price, p && p.currency, st.verdict && st.verdict.med); renderSavedCount(); }
 $("save").addEventListener("click", () => {
   if (!state) return;
-  let list = getSaved();
-  if (list.some((x) => x.canon === state.canonical)) { list = list.filter((x) => x.canon !== state.canonical); toast("Removed from Saved"); }
-  else { list.unshift(itemFrom(state)); list = list.slice(0, MAX_SAVED); toast("Saved on this device"); }
-  store.set("saved", list); renderSaveBtn(); renderSavedCount(); checkBadges();
+  const p = realPrice(), c = state.current || {};
+  const r = P.toggle({ url: state.url, canon: state.canonical, name: c.title || state.host, shop: (state.shop && state.shop.name) || state.host,
+    cc: p && p.currency === "GBP" ? "GB" : "ZA", p: p ? p.price : null, cur: p ? p.currency : null, img: c.image, ver: state.verdictText });
+  afterFav(r); renderSaveBtn(); if (r.on) checkBadges();
 });
 const vcls = (v) => ({ "Real deal": "good", "Decent deal": "good", "Fake discount": "bad", "Pricier than usual": "bad", "Same old price": "meh" }[v] || "");
-function renderSavedList() {
-  const list = getSaved();
-  if (!list.length) { $("savedList").innerHTML = `<li><span class="small">Nothing saved yet. Check a product and tap Save.</span></li>`; return; }
-  $("savedList").innerHTML = list.map((x, i) => `<li><span><a href="/?u=${encodeURIComponent(x.url)}">${esc(x.title)}</a><br><span class="small">${esc(x.host)} · <span class="num">${x.price ? esc(money(x.price, x.currency)) : "No price"}</span></span> ${x.verdict ? `<span class="chip ${vcls(x.verdict)}">${esc(x.verdict)}</span>` : ""}</span><button type="button" class="linkbtn" data-rm="${i}" aria-label="Remove ${esc(x.title)}">Remove</button></li>`).join("");
-  $("savedList").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { const l = getSaved(); l.splice(+b.dataset.rm, 1); store.set("saved", l); renderSavedList(); renderSavedCount(); if (state) renderSaveBtn(); }));
-}
-let recheckOn = false;
-async function recheckSaved() {
-  if (recheckOn) return; recheckOn = true;
-  const note = $("savedNote");
-  const todo = getSaved().filter((x) => Date.now() - (x.t || 0) > 30 * 60e3).slice(0, 10);
-  let done = 0;
-  for (const it of todo) {
-    if (!$("savedDlg").open) break;
-    note.innerHTML = `<span class="spin"></span>Checking for new prices… ${done}/${todo.length}`;
-    try {
-      const r = await fetch("/api/check?url=" + encodeURIComponent(it.url));
-      if (r.status === 429) { note.textContent = "We stopped for now: too many checks in a minute. Open this list again soon."; recheckOn = false; return; }
-      const d = await r.json();
-      if (r.ok && d.current) {
-        const l = getSaved(), i = l.findIndex((x) => x.canon === it.canon);
-        if (i >= 0) { const c = d.current; l[i] = { ...l[i], price: c.status === "ok" ? c.price : l[i].price, currency: c.status === "ok" ? c.currency : l[i].currency, verdict: d.verdict ? d.verdict.verdict : l[i].verdict, t: Date.now() }; store.set("saved", l); renderSavedList(); }
-      }
-    } catch { note.textContent = "We could not reach the checker. Check your connection."; recheckOn = false; return; }
-    done++;
-  }
-  note.textContent = todo.length ? `Updated ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` : "";
-  recheckOn = false;
-}
-function showTab(which) {
-  const s = which === "stats";
-  $("tabSaved").setAttribute("aria-selected", !s); $("tabStats").setAttribute("aria-selected", s);
-  $("tabSaved").tabIndex = s ? -1 : 0; $("tabStats").tabIndex = s ? 0 : -1;
-  $("paneSaved").classList.toggle("hidden", s); $("paneStats").classList.toggle("hidden", !s);
-  if (s) renderStats();
-}
-$("tabSaved").addEventListener("click", () => showTab("saved"));
-$("tabStats").addEventListener("click", () => showTab("stats"));
-// Arrow keys, Home and End move between the tabs (WAI-ARIA tabs pattern).
-document.querySelector("#savedDlg [role=tablist]").addEventListener("keydown", (e) => {
-  const tabs = ["tabSaved", "tabStats"], i = tabs.indexOf(document.activeElement.id);
-  if (i < 0) return;
-  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-  if (k === undefined) return;
-  e.preventDefault();
-  const id = tabs[(k + tabs.length) % tabs.length];
-  showTab(id === "tabStats" ? "stats" : "saved"); $(id).focus();
-});
-function openSaved() { showTab("saved"); renderSavedList(); $("savedNote").textContent = ""; $("savedDlg").showModal(); recheckSaved(); }
-
 
 // ---------- your stats and badges (this device only) ----------
 const today = () => new Date().toISOString().slice(0, 10);
@@ -820,6 +774,7 @@ async function search(q, c, opt = {}) {
     // AB-43b: any search: accessories and parts after the products themselves
     const accAfter = !dev && items.some((x) => x.rank) && items.some((x) => !x.rank);
     const lowTxt = (it, i) => (isLow(it, i) && items.length > 1 ? (it.flyer && it.multi ? ` · lowest price for one, when you buy ${it.qty}` : dev ? ` · lowest price we found (${dev})` : " · lowest price we found") : "");
+    const fk = P.favKeys();
     $("sList").innerHTML = shown.map((it, i) => it.flyer
       // a flyer deal: the flyer's own words, the multi-buy rule, no price history (it is not a product page)
       ? `<li class="fl${isLow(it, i) ? " low" : ""}"><div class="st">${esc(it.title)}</div>`
@@ -830,7 +785,7 @@ async function search(q, c, opt = {}) {
         + `<div class="sa"><span class="ftag">In-store flyer deal</span>${(it.badges || []).map((b) => `<span class="ftag card" title="Loyalty card deal">${esc(b)}</span>`).join("")}<a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">${esc(it.site || "Shop site")} ↗</a></div></li>`
       : `<li${isLow(it, i) ? ' class="low"' : ""}><div class="st">${esc(it.title)}</div>`
       + `<div class="sm"><span class="sp num">${it.from ? "From " : ""}${esc(money(it.price, it.currency))}</span><span class="small">${esc(it.shop)}${esc(lowTxt(it, i))}</span></div>`
-      + `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></li>`).join("");
+      + `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: it.url, name: it.title, shop: it.shop, p: it.from ? null : it.price, cur: it.currency, cc: c }, false, fk)}</div></li>`).join("");
     const shopsWith = new Set(items.map((x) => x.shop)).size;
     const fixed = plan.fixed ? `We searched for \u201c${plan.fixed}\u201d. ` : "";
     if (!shops.length) $("sStatus").textContent = "";
@@ -948,9 +903,10 @@ async function assist(q, c, opt = {}) {
   const asPrice = (it) => (it.flyer ? it.flyer.deal : money(it.price, it.currency));
   const asFly = (it) => (it.flyer ? [it.flyer.need, it.flyer.limit, it.flyer.regular].filter(Boolean).length ? `<div class="small fn">${esc([it.flyer.need, it.flyer.limit, it.flyer.regular].filter(Boolean).join(". "))}.</div>` : "" : "")
     + (it.flyer ? `<div class="small fn">${esc(it.flyer.label)}</div>` + (it.flyer.note ? `<div class="small fn">${esc(it.flyer.note)}</div>` : "") + (it.flyer.fine ? `<div class="small fn fp">${esc(it.flyer.fine)}</div>` : "") : "");
+  const fk = P.favKeys();
   const asAct = (it) => (it.flyer
     ? `<div class="sa"><span class="ftag">In-store flyer deal</span>${(it.flyer.badges || []).map((b) => `<span class="ftag card" title="Loyalty card deal">${esc(b)}</span>`).join("")}<a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">${esc(it.flyer.site || "Shop site")} ↗</a></div>`
-    : `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div>`);
+    : `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: it.url, name: it.title, shop: it.shop, p: it.price, cur: it.currency, cc: d.country }, false, fk)}</div>`);
   $("asPicks").innerHTML = picks.map((p, i) => `<li${p.flyer ? ' class="fl"' : ""}><span class="rk">#${i + 1}${i === 0 ? " Best match" : ""}</span>${ob(p)}`
     + `<div class="st">${esc(p.title)}</div>`
     + `<div class="sm"><span class="sp num">${esc(asPrice(p))}</span><span class="small">${esc(p.shop)}</span></div>`
@@ -992,5 +948,5 @@ const checkFromList = (list) => (e) => {
 };
 ["sList", "asPicks", "asList"].forEach((id) => $(id).addEventListener("click", checkFromList($(id))));
 
-return { run, search, assist, openSaved, ask: () => (state && !state.shop ? [state.host, state.url] : ["", ""]) };
+return { run, search, assist, renderStats, renderSaveBtn, ask: () => (state && !state.shop ? [state.host, state.url] : ["", ""]) };
 });

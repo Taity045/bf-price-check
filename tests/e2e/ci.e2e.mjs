@@ -8,7 +8,9 @@ const BASE = (process.argv[2] || process.env.BASE || "http://127.0.0.1:8787").re
 const SHOTS = process.env.SHOTS || "e2e-artifacts";
 // bytes for the first view (HTML, JS, CSS, fonts), not compressed. 120 KB since AB-37: the home page now carries up to
 // 12 real deal cards, quick searches and the AI block (the HTML is about 17 KB gzip on the wire).
-const HOME_BUDGET = Number(process.env.HOME_BUDGET || 120 * 1024);
+// 136 KB since AB-48: the page also carries the small saved / recent / For you script (about 9 KB) and the product
+// kind rules for For you (about 6 KB), so the hearts, chips and the strip are there at the first paint.
+const HOME_BUDGET = Number(process.env.HOME_BUDGET || 136 * 1024);
 mkdirSync(SHOTS, { recursive: true });
 
 const results = [];
@@ -50,6 +52,7 @@ async function open(opts, { fake = true } = {}) {
 const noSideScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const inView = (p, sel) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1; }, sel);
 async function step(name, fn) {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;   // local runs only: ONLY=regex runs some steps
   try { await fn(); } catch (e) { ok(name + " (no crash)", false, (e && e.stack) || e); }
 }
 
@@ -1091,25 +1094,23 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
   // 5. top bar and bottom bar
   const bnavShown = await p.isVisible("#bnav");
   if (o.isMobile) {
-    ok(`home redesign ${name}: bottom bar Home, Deals, AI, Saved (no Alerts)`, bnavShown && (await p.locator("#bnav a, #bnav button").allTextContents()).map((x) => x.trim()).join("|") === "Home|Deals|AI|Saved");
+    ok(`home redesign ${name}: bottom bar Home, Deals, AI, Saved (no Alerts)`, bnavShown && (await p.locator("#bnav a, #bnav button").allInnerTexts()).map((x) => x.trim()).join("|") === "Home|Deals|AI|Saved");
     ok(`home redesign ${name}: the bottom bar is at the bottom of the screen`, await inView(p, "#bnav") && await p.evaluate(() => Math.abs(document.getElementById("bnav").getBoundingClientRect().bottom - innerHeight) < 2));
     ok(`home redesign ${name}: Saved stays in the top bar too`, await p.isVisible("#savedBtn"));
     await p.locator('#bnav [data-nav="deals"]').tap();
     await p.waitForTimeout(800);
     ok(`home redesign ${name}: Deals scrolls to today's deals`, await p.evaluate(() => { const r = document.getElementById("deals").getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
     await p.locator("#savedTab").tap();
-    await p.waitForSelector("#savedDlg[open]", { timeout: 8000 });
-    ok(`home redesign ${name}: Saved opens the saved list`, await p.isVisible("#savedDlg"));
-    await p.keyboard.press("Escape");
+    await p.waitForSelector("#savedView:not(.hidden)", { timeout: 8000 });
+    ok(`home redesign ${name}: Saved opens the Saved page`, /\?saved$/.test(p.url()) && await p.isVisible("#favList"));
   } else {
     ok(`home redesign ${name}: no bottom bar on a computer`, !bnavShown);
-    ok(`home redesign ${name}: top bar Home, Deals, AI, Saved (no Alerts)`, (await p.locator(".topnav .tn:visible, .topnav #savedBtn").allTextContents()).map((x) => x.trim().replace(/\d+$/, "")).join("|") === "Home|Deals|AI|Saved");
+    ok(`home redesign ${name}: top bar Home, Deals, AI, Saved (no Alerts)`, (await p.locator(".topnav .tn:visible, .topnav #savedBtn").allInnerTexts()).map((x) => x.trim().replace(/\d+$/, "")).join("|") === "Home|Deals|AI|Saved");
     await p.click('.topnav [data-nav="ai"]');
     ok(`home redesign ${name}: AI in the top bar turns on AI mode`, (await p.getAttribute('#modes [data-m="ai"]', "aria-pressed")) === "true");
     await p.click("#savedBtn");
-    await p.waitForSelector("#savedDlg[open]", { timeout: 8000 });
-    ok(`home redesign ${name}: Saved opens the saved list`, await p.isVisible("#savedDlg"));
-    await p.keyboard.press("Escape");
+    await p.waitForSelector("#savedView:not(.hidden)", { timeout: 8000 });
+    ok(`home redesign ${name}: Saved opens the Saved page`, /\?saved$/.test(p.url()) && await p.isVisible("#favList"));
   }
   ok(`home redesign ${name}: no "Alerts" anywhere in the bars`, !/Alerts/.test(await p.textContent(".topnav") + await p.textContent("#bnav")));
   ok(`home redesign ${name}: no sideways scroll`, await noSideScroll(p));
@@ -1122,6 +1123,121 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
   ok(`home redesign ${name}: no deals: an honest note and no View all`, await p.isVisible('#dealList [data-empty="ZA"]') && !(await p.isVisible("#dealsAll")));
   ok(`home redesign ${name}: no UK note on the home page`, (await p.$$('#dealList [data-empty="GB"]')).length === 0 && !/No checked UK/.test(await p.textContent("#dealList")));
+  await p.context().close();
+});
+
+
+// 3j. AB-48: no-login personal features: hearts (Save) on product cards, the Saved page (/?saved) with price flags from a
+// (faked) check, recent search chips, the For you strip (real deal cards only), Clear my data. Phone at 375 px too.
+const phone375 = { ...mobile, viewport: { width: 375, height: 740 } };
+const AB48_ITEMS = [{ title: "Philips Airfryer 3000 Series 4.1L", price: 1499, currency: "ZAR", url: "https://www.takealot.com/a/PLID1" }, { title: "Russell Hobbs Air Fryer 5L", price: 1199, currency: "ZAR", url: "https://www.takealot.com/b/PLID2" }];
+const fyCard = (cat, title, price, u) => `<li class="hf" data-cc="ZA" data-kind="drop" data-cat="${cat}" data-p="${price}"><a class="dcard" href="/?u=${encodeURIComponent(u)}" data-kind="drop"><span class="dshop">Test shop</span><span class="dtag">Lowest price we found</span><b class="dtitle">${title}</b><span class="dprice num">R ${price}</span><span class="dmeta">Usual price R ${price + 2000} · <b>Save R 2000</b><br>From 5 older prices · Checked today</span></a><button type="button" class="fav fi" aria-pressed="false" aria-label="Save" data-fu="${u}" data-fn="${title}" data-fs="Test shop" data-fp="${price}" data-fc="ZAR" data-fcc="ZA"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button></li>`;
+const FY_CARDS = fyCard("computer", "CI Test Laptop 15in", 12999, "https://www.takealot.com/ci-laptop/PLID00000077") + fyCard("appliances", "CI Test Kettle 1.7L", 799, PRODUCT);
+const tapOk = (p, sel) => p.$$eval(sel, (els) => els.length > 0 && els.every((e) => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }));
+const lsGet = (p, k) => p.evaluate((k) => { try { return JSON.parse(localStorage.getItem("dod:" + k)); } catch { return null; } }, k);
+for (const [name, o] of [["desktop", desktop], ["phone", mobile], ["phone 375", phone375]]) await step(`personal ${name}`, async () => {
+  const p = await open(o);
+  await p.route(/\/api\/search\/shop\?/, (r) => { const id = new URL(r.request().url()).searchParams.get("shop"); const items = id === "takealot" ? AB48_ITEMS : []; r.fulfill({ json: { shop: id, status: items.length ? "ok" : "none", items } }); });
+  // 1. hearts on the search results: toggle, label Save / Saved, aria-pressed, the count in the top bar
+  await p.goto(BASE + "/?q=air+fryer&c=ZA", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => !/Searching/.test(document.getElementById("sStatus").textContent) && document.querySelectorAll("#sList li").length === 2, null, { timeout: 15000 });
+  // the list is cheapest first: [0] = Russell Hobbs R1199, [1] = Philips R1499
+  const hearts = p.locator("#sList button.fav");
+  ok(`personal ${name}: a heart on every search result`, (await hearts.count()) === 2);
+  ok(`personal ${name}: the heart is 44 px or more`, await tapOk(p, "#sList button.fav"));
+  ok(`personal ${name}: not saved yet: Save, aria-pressed false`, (await hearts.first().getAttribute("aria-pressed")) === "false" && (await hearts.first().innerText()).trim() === "Save");
+  await hearts.first().click();
+  ok(`personal ${name}: one tap saves at once: Saved, aria-pressed true`, (await hearts.first().getAttribute("aria-pressed")) === "true" && (await hearts.first().innerText()).trim() === "Saved");
+  ok(`personal ${name}: the heart does not start a price check`, await p.isHidden("#result"));
+  const saved1 = await lsGet(p, "saved");
+  ok(`personal ${name}: saved in this browser: name, shop, country, price at save, currency, date`, saved1 && saved1.length === 1 && saved1[0].name === AB48_ITEMS[1].title && saved1[0].shop === "Takealot" && saved1[0].cc === "ZA" && saved1[0].p0 === 1199 && saved1[0].cur === "ZAR" && saved1[0].at > 0, JSON.stringify(saved1));
+  await hearts.first().click();
+  ok(`personal ${name}: a second tap removes it`, (await hearts.first().getAttribute("aria-pressed")) === "false" && (await lsGet(p, "saved")).length === 0);
+  await hearts.nth(1).click(); await hearts.nth(0).click();   // Philips first, then Russell Hobbs (newest)
+  ok(`personal ${name}: the Saved count shows 2`, (await p.textContent("#savedN")).trim() === "2");
+  // 2. reload: still saved; the Saved page shows both and checks the prices again (faked check: one lower, one failed)
+  await p.unroute(/\/api\/check\?/);
+  const checked = [];
+  await p.route(/\/api\/check\?/, (r) => {
+    const u = new URL(r.request().url()); checked.push(u.searchParams.get("bg") + "|" + u.searchParams.get("url"));
+    if (/PLID1$/.test(u.searchParams.get("url"))) r.fulfill({ json: { ...checkAnswer(), url: AB48_ITEMS[0].url, canonical: AB48_ITEMS[0].url, current: { status: "ok", price: 1299, currency: "ZAR", title: AB48_ITEMS[0].title }, verdict: { verdict: "Decent deal", med: 1499 } } });
+    else r.fulfill({ status: 502, json: { error: "The shop did not answer." } });
+  });
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.querySelectorAll("#sList button.fav[aria-pressed=true]").length === 2, null, { timeout: 15000 });
+  ok(`personal ${name}: after a reload the hearts still say Saved`, true);
+  await p.goto(BASE + "/?saved", { waitUntil: "networkidle" });
+  ok(`personal ${name}: Saved page: both products, newest first`, (await p.$$eval("#favList li .fb a", (a) => a.map((x) => x.textContent))).join("|") === AB48_ITEMS[1].title + "|" + AB48_ITEMS[0].title);
+  ok(`personal ${name}: Saved page: the privacy note and Clear my data`, /Saved on this phone or computer only\. We do not send it to our server\./.test(await p.textContent("#savedPriv")) && await p.isVisible("#savedPriv [data-clear]"));
+  await p.waitForFunction(() => /Prices checked at/.test(document.getElementById("favStatus").textContent), null, { timeout: 15000 });
+  ok(`personal ${name}: the prices are checked again in the background (bg=1), one at a time`, checked.length === 2 && checked.every((c) => c.startsWith("1|")), checked.join(" "));
+  const flags = await p.$$eval("#favList li", (ls) => ls.map((l) => (l.querySelector(".fl") || {}).textContent || ""));
+  ok(`personal ${name}: drop flag from the real checked price: R 200 lower than when you saved it`, /^R\s?200 lower than when you saved it$/.test(flags[1]), flags.join(" | "));
+  ok(`personal ${name}: a failed check shows nothing`, flags[0] === "", flags.join(" | "));
+  ok(`personal ${name}: the oldest checked first`, /PLID1$/.test(checked[0]), checked.join(" "));
+  ok(`personal ${name}: the last checked price and date show`, /Price at our last check: R\s?1\s?299/.test(await p.textContent("#favList li:nth-child(2)")));
+  ok(`personal ${name}: a small badge on the Saved link when a price went down`, await p.isVisible(o.isMobile ? "#savedDrop2" : "#savedDrop"));
+  ok(`personal ${name}: Saved page tap targets 44 px or more`, await tapOk(p, "#favList .rm") && await tapOk(p, "#savedPriv [data-clear]"));
+  ok(`personal ${name}: Saved page: no sideways scroll`, await noSideScroll(p));
+  await p.screenshot({ path: `${SHOTS}/saved-${name.replace(" ", "-")}.png`, fullPage: true });
+  // remove one
+  await p.click("#favList li:first-child .rm");
+  ok(`personal ${name}: Remove takes one product off the list`, (await p.$$("#favList li .fb")).length === 1 && (await p.textContent("#savedN")).trim() === "1");
+  // 3. recent searches on the home page: chips under the box; tap searches again; remove one; Clear all
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  ok(`personal ${name}: recent searches show under the box`, await p.isVisible("#recent") && (await p.$$eval("#recent .rq", (b) => b.map((x) => x.textContent))).join("|") === "air fryer");
+  ok(`personal ${name}: chip tap targets 44 px or more`, await tapOk(p, "#recent .rq") && await tapOk(p, "#recent .rx"));
+  await p.click("#recent .rq");
+  await p.waitForFunction(() => /[?&]q=air\+fryer/.test(location.search) && document.querySelectorAll("#sList li").length === 2, null, { timeout: 15000 });
+  ok(`personal ${name}: a tap on a chip runs the search again`, await p.isVisible("#search"));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.evaluate(() => { localStorage.setItem("dod:recent", JSON.stringify([{ q: "laptop under R15000", m: "ai", c: "ZA" }, { q: "air fryer", m: "find", c: "ZA" }, { q: "kettle", m: "find", c: "ZA" }])); });
+  await p.reload({ waitUntil: "networkidle" });
+  ok(`personal ${name}: Ask AI searches are kept too (AI mark)`, /^AI\s*laptop under R15000$/.test((await p.textContent("#recent .rq")).trim()));
+  await p.click('#recent [data-rx="1"]');
+  ok(`personal ${name}: × removes one chip`, (await p.$$eval("#recent .rq", (b) => b.map((x) => x.textContent.replace(/^AI/, "")))).join("|") === "laptop under R15000|kettle");
+  await p.click("#recentClr");
+  ok(`personal ${name}: Clear all removes the chips`, await p.isHidden("#recent") && (await lsGet(p, "recent")).length === 0);
+  // 4. For you: real deal cards that match the kind and the budget of a recent search; hidden when nothing matches
+  await withCards(p, FY_CARDS);
+  await p.evaluate(() => localStorage.removeItem("dod:saved"));   // a saved air fryer would add "appliances" (the kettle)
+  await p.evaluate(() => localStorage.setItem("dod:recent", JSON.stringify([{ q: "laptop under R15000", m: "ai", c: "ZA" }])));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.evaluate(() => document.fonts.ready);
+  const fy = await p.$$eval("#fyList .dtitle", (t) => t.map((x) => x.textContent));
+  ok(`personal ${name}: For you shows the laptop deal after a laptop budget search (not the kettle)`, await p.isVisible("#forYou") && fy.join("|") === "CI Test Laptop 15in", fy.join("|"));
+  ok(`personal ${name}: For you says why, with the budget`, /computers up to R\s?15\s?000/.test(await p.textContent("#fyWhy")), await p.textContent("#fyWhy"));
+  ok(`personal ${name}: For you has the privacy note and Clear my data`, /Saved on this phone or computer only\. We do not send it to our server\./.test(await p.textContent("#forYou")) && await tapOk(p, "#forYou [data-clear]"));
+  const cls = await p.evaluate(() => new Promise((res) => { let s = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) s += e.value; }).observe({ type: "layout-shift", buffered: true }); setTimeout(() => res(s), 500); }));
+  ok(`personal ${name}: no layout shift from the chips and the strip (CLS ${cls.toFixed(3)})`, cls < 0.02, cls);
+  ok(`personal ${name}: For you heart is 44 px or more`, await tapOk(p, "#fyList button.fav"));
+  ok(`personal ${name}: home with For you: no sideways scroll`, await noSideScroll(p));
+  await p.screenshot({ path: `${SHOTS}/home-foryou-${name.replace(" ", "-")}.png`, fullPage: false });
+  await p.click("#fyList button.fav");
+  ok(`personal ${name}: a heart in For you saves the same product as the deal card`, (await p.getAttribute("#fyList button.fav", "aria-pressed")) === "true" && (await p.getAttribute('#dealList button.fav[data-fn="CI Test Laptop 15in"]', "aria-pressed")) === "true");
+  await p.evaluate(() => localStorage.setItem("dod:recent", JSON.stringify([{ q: "laptop under R10000", m: "ai", c: "ZA" }])));
+  await p.evaluate(() => { const l = JSON.parse(localStorage.getItem("dod:saved")).filter((x) => !/Laptop/.test(x.name)); localStorage.setItem("dod:saved", JSON.stringify(l)); });
+  await p.reload({ waitUntil: "networkidle" });
+  ok(`personal ${name}: For you is hidden when no deal is in the budget`, await p.isHidden("#forYou"));
+  await p.evaluate(() => localStorage.removeItem("dod:recent")); await p.evaluate(() => localStorage.removeItem("dod:saved"));
+  await p.reload({ waitUntil: "networkidle" });
+  ok(`personal ${name}: For you is hidden with no searches and nothing saved`, await p.isHidden("#forYou") && await p.isHidden("#recent"));
+  // 5. the heart in the check view
+  await p.unroute(/\/api\/check\?/); await fakeChecks(p);
+  await p.goto(BASE + "/?u=" + encodeURIComponent(PRODUCT));
+  await p.waitForSelector("#result:not(.hidden)");
+  await p.waitForFunction(() => /CI Test Kettle/.test(document.getElementById("ptitle").textContent));
+  await p.click("#save");
+  const sv = await lsGet(p, "saved");
+  ok(`personal ${name}: the check view heart saves the checked price`, (await p.getAttribute("#save", "aria-pressed")) === "true" && (await p.textContent("#saveLab")) === "Saved" && sv && sv[0].p0 === 999 && sv[0].name === "CI Test Kettle 1.7L", JSON.stringify(sv));
+  // 6. Clear my data: every eish key goes
+  await p.goto(BASE + "/?saved", { waitUntil: "networkidle" });
+  p.once("dialog", (d) => d.accept());
+  await p.click("#savedPriv [data-clear]");
+  await p.waitForTimeout(300);
+  ok(`personal ${name}: Clear my data removes every eish key`, await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("dod:")).length === 0) && /Nothing saved yet/.test(await p.textContent("#favList")) && await p.isHidden("#savedN"));
+  ok(`personal ${name}: no cookies`, (await p.context().cookies()).length === 0);
+  ok(`personal ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
   await p.context().close();
 });
 
