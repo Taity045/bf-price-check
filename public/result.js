@@ -59,6 +59,8 @@ function shareInfo() {
   const v = state.v || {}, p = curPrice(), cmp = state.cmp;
   const lines = [clip(state.title || state.host || "A product", 110)];
   if (p && p.price) lines.push(`${p.manual ? "Price I saw at" : "Price at"} ${state.host}: ${money(p.price, p.currency)}`);
+  // AB-47: then the lowest price we found (only when we have older prices)
+  if (p && p.price && v.low != null && v.C === p.currency) lines.push(`Lowest we found: ${money(v.low, v.C)}.`);
   if (state.deal && state.deal.score != null) lines.push(`Deal Score: ${state.deal.score}/100. ${state.deal.action}.`);
   if (cmp && cmp.best) lines.push(`Cheaper at ${cmp.best.name}: ${money(cmp.best.price, cmp.best.C)}${cmp.best.note ? " " + cmp.best.note : ""} (save ${money(cmp.best.save, cmp.best.C)}).`);
   else {

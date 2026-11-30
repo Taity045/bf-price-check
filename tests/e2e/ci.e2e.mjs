@@ -1173,6 +1173,7 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`s
     await p.waitForSelector("#shareDlg[open]", { timeout: 3000 });
     const txt = await p.textContent("#shareText"), wa = await p.getAttribute("#shareWa", "href");
     ok("share desktop: menu shows the share text", /CI Test Kettle 1\.7L/.test(txt) && /Cheaper at Makro/.test(txt) && txt.includes(link), txt);
+    ok("share desktop: today's price first, then the lowest price we found (AB-47)", /Price at takealot\.com: R\s?999[\s\S]*Lowest we found: R\s?[\d\s,.]+\./.test(txt.replace(/\u00a0/g, " ")), txt);
     ok("share desktop: WhatsApp link has the text and the link", wa.startsWith("https://wa.me/?text=") && decodeURIComponent(wa.slice(20)).includes(link), wa);
     ok("share desktop: no fluff words", !/!|amazing|best deal|guaranteed/i.test(txt), txt);
     await p.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});

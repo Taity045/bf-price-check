@@ -226,7 +226,9 @@ async function homeWithMeta(req, env, html, ctx) {
   }
   const money = (v) => ogMoney(v, info.currency);
   const title = `${info.verdict ? info.verdict + ": " : ""}${info.title || info.host}`.slice(0, 120);
-  const desc = [info.price ? `Now ${money(info.price)}` : "", info.was ? `the shop says it was ${money(info.was)}` : "", info.verdict === "Fake discount" && info.high90 ? `but the highest price in 90 days was ${money(info.high90)}` : info.low ? `lowest we found ${money(info.low)}` : ""].filter(Boolean).join(", ") + ".";
+  // AB-47: today's price first, then the lowest price we found (only from real history), then the shop's "was" price
+  const desc = [info.price ? `${money(info.price)} today.` : "", info.low ? `Lowest we found: ${money(info.low)}.` : "", info.was ? `The shop says it was ${money(info.was)}.` : "",
+    info.verdict === "Fake discount" && info.high90 ? `The highest price in 90 days was ${money(info.high90)}.` : ""].filter(Boolean).join(" ") || "Tap to check today's price and compare it with older prices.";
   // AB-15: the product card is always the image. /og.png makes it on the first request (about 0.2 s) and keeps it in
   // the Cloudflare cache (og-v3, AB-44), so the first share of a product shows its own card too, also on a cold cache.
   const img = `${url.origin}/og.png?u=${encodeURIComponent(canon)}&v=${info.updated_at || 0}`;
