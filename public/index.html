@@ -871,11 +871,16 @@ let dealsOpen = false;
 const DEALS_FIRST = 4;
 function renderDeals() {
   const lis = [...document.querySelectorAll("#dealList li[data-cc]")];
-  // AB-43: the home page shows South African deals only
+  // AB-43: the home page shows South African deals only. AB-46: other deals and ended flyer deals leave the page.
   const all = lis.filter((li) => li.dataset.cc === "ZA" && !(li.dataset.until && +li.dataset.until <= Date.now()));
-  lis.forEach((li) => { li.hidden = true; });
+  lis.forEach((li) => { if (!all.includes(li)) li.remove(); });
   all.forEach((li, i) => { li.hidden = !dealsOpen && i >= DEALS_FIRST; });
-  document.querySelectorAll("#dealList [data-empty]").forEach((li) => { li.hidden = !!all.length || li.dataset.empty !== "ZA"; });
+  // AB-46: the empty note is in the page only when no deal shows (not only hidden)
+  document.querySelectorAll("#dealList [data-empty]").forEach((li) => { if (all.length || li.dataset.empty !== "ZA") li.remove(); });
+  if (!all.length && !document.querySelector('#dealList [data-empty="ZA"]')) {
+    const li = document.createElement("li"); li.className = "dempty"; li.dataset.empty = "ZA";
+    li.textContent = "No genuine deals to show now. Search for a product or paste a link to check it."; $("dealList").appendChild(li);
+  }
   const b = $("dealsAll"); b.classList.toggle("hidden", all.length <= DEALS_FIRST);
   b.textContent = dealsOpen ? "Show fewer" : `View all (${all.length})`; b.setAttribute("aria-expanded", dealsOpen ? "true" : "false");
   const fly = all.some((li) => li.dataset.kind === "flyer"), drop = all.some((li) => li.dataset.kind === "drop");

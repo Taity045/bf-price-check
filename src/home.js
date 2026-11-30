@@ -109,19 +109,19 @@ function homeCard(x, t) {
   const fly = x.kind === "flyer";
   const meta = fly
     ? `Normal price ${m(x.regular)}${x.qty > 1 ? ` for ${x.qty}` : ""} · <b>Save ${m(x.saving)}</b><br>${e(x.valid)} · ${e(x.region)}${x.badges && x.badges.length ? " · " + e(x.badges.join(", ")) : ""}${x.limit ? " · " + e(x.limit) : ""}`
-    : `<b>${m(x.saving)} under</b> the usual ${m(x.usual)} · from ${x.n} older prices<br>${homeAgo(x.checked, t)}`;
+    : `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}`;
   const price = fly && x.qty > 1 ? `${m(x.price)} <small>for ${x.qty}</small>` : m(x.price);
   return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}${fly ? " · flyer" : ""}</span>`
     + `<span class="dtag${fly ? " fly" : ""}">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b><span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a>`;
 }
-// The list for the page: one <li> per deal (data-cc, data-until), then the empty notes for each country.
+// The list for the page: one <li> per deal (data-cc, data-until). AB-46: the home page is South Africa first, so
+// only South African deals are in the page, and the empty note is in the page ONLY when there is no deal.
+const HOME_EMPTY = "No genuine deals to show now. Search for a product or paste a link to check it.";
+const homeEmptyLi = () => `<li class="dempty" data-empty="ZA">${HOME_EMPTY}</li>`;
 function homeListHtml(val, t = now()) {
-  const live = (val && val.deals ? val.deals : []).filter((x) => !x.until || x.until > t);
-  const n = { ZA: 0, GB: 0 };
-  const items = live.map((x) => { const i = n[x.cc]++; return `<li data-cc="${x.cc}" data-kind="${x.kind}"${x.until ? ` data-until="${x.until}"` : ""}${x.cc !== "ZA" || i >= HOME_FIRST ? " hidden" : ""}>${homeCard(x, t)}</li>`; }).join("");
-  return items
-    + `<li class="dempty" data-empty="ZA"${n.ZA ? " hidden" : ""}>No genuine deals to show right now. Search a product or paste a link to check it.</li>`
-    + `<li class="dempty" data-empty="GB" hidden>No checked UK price drops right now. Search a product or paste a link to check it.</li>`;
+  const live = (val && val.deals ? val.deals : []).filter((x) => x.cc === "ZA" && (!x.until || x.until > t));
+  const items = live.map((x, i) => `<li data-cc="${x.cc}" data-kind="${x.kind}"${x.until ? ` data-until="${x.until}"` : ""}${i >= HOME_FIRST ? " hidden" : ""}>${homeCard(x, t)}</li>`).join("");
+  return items || homeEmptyLi();
 }
 // The home page with today's deals in it. Only on the plain home page (not on a shared result or search link).
 async function homeInPage(req, env, html) {
