@@ -120,7 +120,7 @@ async function renderOg(info) {
   cv.text(F.s, "Deal or Dud?", 120, 93, ink);
   if (!info.verdict && !info.price) {
     wrap(F.h1, "You think you found a good deal? Let's find out!", 1056, 3).forEach((l, i) => cv.text(F.h1, l, 72, 250 + i * 92, ink));
-    cv.text(F.b, "Paste a product link. Compare it with older prices.", 72, 520, mut);
+    cv.text(F.b, "Search for a product or paste a link. Compare the prices.", 72, 520, mut);
     cv.rect(0, OG_H - 24, OG_W, 24, "#ffc21a");
     return encodePng(cv);
   }
@@ -185,32 +185,53 @@ async function apiOg(req, env) {
   let png;
   if (c && c.b64) png = Uint8Array.from(atob(c.b64), (x) => x.charCodeAt(0));
   else {
-    png = await renderOg(info || {});
+    // AB-15: if the card can't be made, the fixed card (never a broken preview image)
+    try { png = await renderOg(info || {}); }
+    catch { const b = Uint8Array.from(atob(STATIC_IMG["og-home.png"]), (x) => x.charCodeAt(0)); return new Response(b, { headers: { "content-type": "image/png", "content-length": String(b.length), "cache-control": "public, max-age=300" } }); }
     let s = ""; for (let i = 0; i < png.length; i += 0x8000) s += String.fromCharCode(...png.subarray(i, i + 0x8000));
     if (png.length < 700000) await cachePut(env, key, { b64: btoa(s) }, 7 * DAY_MS).catch(() => {});
   }
   return new Response(png, { headers: { "content-type": "image/png", "content-length": String(png.length), "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" } });
 }
+// AB-15: the OG and Twitter tags for one page (the same shape for every shared link, in the first part of <head>).
+function ogMeta({ title, desc, pageUrl, img, type }) {
+  return `<!--OG--><meta property="og:type" content="website">\n<meta property="og:site_name" content="Deal or Dud?">\n<meta property="og:locale" content="en_ZA">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:url" content="${escHtml(pageUrl)}">\n<meta property="og:image" content="${escHtml(img)}">\n<meta property="og:image:secure_url" content="${escHtml(img)}">\n<meta property="og:image:type" content="${type}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="Deal or Dud? price check">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:title" content="${escHtml(title)}">\n<meta name="twitter:description" content="${escHtml(desc)}">\n<meta name="twitter:image" content="${escHtml(img)}"><!--/OG-->`;
+}
+// AB-15: a shared search or Ask AI link (/?q=…&c=ZA, &m=ai): its own title, words and og:url (the fixed card image).
+function ogSearchMeta(url, html) {
+  const sp = url.searchParams;
+  const q = ogClean(String(sp.get("q") || "")).replace(/[<>"]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (q.length < 2) return html;
+  const c = /^(gb|uk)$/i.test(sp.get("c") || "") ? "GB" : "ZA", ai = sp.get("m") === "ai";
+  const where = c === "GB" ? "the UK" : "South Africa";
+  const pageUrl = url.origin + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c + (ai ? "&m=ai" : "");
+  const title = ai ? `Ask AI: \u201c${q}\u201d · Deal or Dud?` : `Prices for \u201c${q}\u201d · Deal or Dud?`;
+  const desc = ai ? `Top picks from real products at shops in ${where}, with today's prices. Tap to see them.` : `Today's prices for \u201c${q}\u201d at shops in ${where}. Tap to see them and compare.`;
+  return html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => ogMeta({ title, desc, pageUrl, img: url.origin + "/og-home.jpg", type: "image/jpeg" }));
+}
 // Server-side meta tags for shared links (/?u=...), so chat apps show the verdict and price.
 async function homeWithMeta(req, env, html, ctx) {
   const url = new URL(req.url);
   const u = url.searchParams.get("u") || url.searchParams.get("url");
-  if (!u) return html;
+  if (!u) return url.searchParams.get("q") ? ogSearchMeta(url, html) : html;
   const vv = validateUrl(u); if (!vv.url) return html;
   const canon = canonicalize(vv.url).canon;
+  const pageUrl = url.origin + "/?u=" + encodeURIComponent(u);
   let info = null;
   try { const tr = await env.DB.prepare("SELECT url FROM tracked WHERE url = ?").bind(canon).first(); if (tr) info = await ogInfo(env, canon); } catch {}
-  if (!info) return html;
+  if (!info) {
+    // AB-15: a product we have not checked yet: the fixed card, but the link's own og:url and the shop's name
+    let host = ""; try { host = stripWww(new URL(canon).hostname.toLowerCase()); } catch {}
+    return html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => ogMeta({ title: `Is this a good deal?${host ? " A product at " + host : ""}`, desc: "Tap to check today's price and compare it with older prices from the same shop.", pageUrl, img: url.origin + "/og-home.jpg", type: "image/jpeg" }));
+  }
   const money = (v) => ogMoney(v, info.currency);
   const title = `${info.verdict ? info.verdict + ": " : ""}${info.title || info.host}`.slice(0, 120);
   const desc = [info.price ? `Now ${money(info.price)}` : "", info.was ? `the shop says it was ${money(info.was)}` : "", info.verdict === "Fake discount" && info.high90 ? `but the highest price in 90 days was ${money(info.high90)}` : info.low ? `lowest we found ${money(info.low)}` : ""].filter(Boolean).join(", ") + ".";
-  // Chat apps wait only a short time for the image. Use the product card only when it is already made; else use the fixed card and make it now.
-  const dyn = `${url.origin}/og.png?u=${encodeURIComponent(canon)}&v=${info.updated_at || 0}`;
-  const ready = await cacheGet(env, "og-v3:" + canon + ":" + (info.updated_at || 0)).catch(() => null);
-  if (!ready && ctx) ctx.waitUntil(apiOg(new Request(dyn), env).catch(() => {}));
-  const img = ready ? dyn : `${url.origin}/og-home.jpg`;
-  const pageUrl = url.origin + "/?u=" + encodeURIComponent(u);
-  const meta = `<!--OG--><meta property="og:type" content="website">\n<meta property="og:site_name" content="Deal or Dud?">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:url" content="${escHtml(pageUrl)}">\n<meta property="og:image" content="${escHtml(img)}">\n<meta property="og:image:secure_url" content="${escHtml(img)}">\n<meta property="og:image:type" content="${ready ? "image/png" : "image/jpeg"}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="Deal or Dud? price check">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${escHtml(img)}"><!--/OG-->`;
+  // AB-15: the product card is always the image. /og.png makes it on the first request (about 0.2 s) and keeps it in
+  // the Cloudflare cache (og-v3, AB-44), so the first share of a product shows its own card too, also on a cold cache.
+  const img = `${url.origin}/og.png?u=${encodeURIComponent(canon)}&v=${info.updated_at || 0}`;
+  if (ctx && ctx.waitUntil) ctx.waitUntil(cacheGet(env, "og-v3:" + canon + ":" + (info.updated_at || 0)).then((r) => (r ? null : apiOg(new Request(img), env))).catch(() => {}));
+  const meta = ogMeta({ title, desc, pageUrl, img, type: "image/png" });
   const ns = `<noscript><div class="card" style="margin-top:20px"><p class="small">${escHtml(info.host || "")}</p><h2>${escHtml(info.title || "")}</h2>${info.verdict ? `<p><b>${escHtml(info.verdict)}</b></p>` : ""}<p class="num">${escHtml(desc)}</p><p class="small">Turn on JavaScript to see the full price history.</p></div></noscript>`;
   return html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => meta).replace("<!--NOSCRIPT-->", ns);
 }

@@ -70,4 +70,56 @@ describe("link previews (WhatsApp chat and Status)", () => {
     const r = await get(env, "/robots.txt", { "user-agent": UAS[0] });
     assert.match(await r.text(), /User-agent: \*\nAllow: \//);
   });
+  // AB-15: shared result and search links get their own tags; the product card works on a cold cache.
+  const DAY = 864e5;
+  const P = "https://www.takealot.com/apple-airpods-4/PLID95957224";
+  function seedProduct(db) {
+    const t = Date.now();
+    db.prepare("INSERT INTO verdicts (url, host, title, verdict, price, was, currency, low, med, high, high90, n, gap, archived, low_t, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?)")
+      .run(P, "takealot.com", "Apple AirPods 4", "Real deal", 1499, 2499, "ZAR", 1999, 2148.5, 2499, 2499, 6, t - 30 * DAY, t - DAY);
+    db.prepare("INSERT INTO tracked (url, title, added_at, last_checked, last_status, host) VALUES (?, ?, ?, ?, ?, ?)").run(P, "Apple AirPods 4", t - 60 * DAY, t - 3600e3, "ok", "takealot.com");
+    for (const [d, pr] of [[50, 2499], [30, 1999], [10, 2299]]) db.prepare("INSERT INTO checks (url, ts, price, currency) VALUES (?, ?, ?, ?)").run(P, t - d * DAY, pr, "ZAR");
+  }
+  for (const ua of [UAS[0], UAS[3]]) test(`${ua}: a shared product link: title, price, its own og:url and the product card (PNG) early in <head>`, async (t) => {
+    const { db, env } = testDb(t); seedProduct(db);
+    const html = await (await get(env, "/?u=" + encodeURIComponent(P), { "user-agent": ua })).text();
+    const head = html.slice(0, html.indexOf("</head>"));
+    assert.deepEqual(metas(head, "og:title"), ["Real deal: Apple AirPods 4"]);
+    assert.match(metas(head, "og:description")[0], /^Now R\s?1\s?499/);
+    assert.deepEqual(metas(head, "og:url"), ["https://site.test/?u=" + encodeURIComponent(P)]);
+    const img = metas(head, "og:image");
+    assert.equal(img.length, 1); assert.match(img[0], /^https:\/\/site\.test\/og\.png\?u=/);
+    assert.deepEqual(metas(head, "og:image:type"), ["image/png"]);
+    assert.ok(head.indexOf('property="og:image"') < 2500, "og:image early in <head>");
+    assert.match(head, /<meta name="twitter:card" content="summary_large_image">/);
+    // the image on a cold cache: made now, PNG 1200x630, small, with length and cache
+    const r = await get(env, img[0].replace("https://site.test", "").replace(/&amp;/g, "&"), { "user-agent": ua });
+    const b = Buffer.from(await r.arrayBuffer());
+    assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "image/png");
+    assert.equal(Number(r.headers.get("content-length")), b.length);
+    assert.equal(b.slice(1, 4).toString(), "PNG"); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [1200, 630]);
+    assert.ok(b.length < 300 * 1024, b.length + " bytes");
+  });
+  test("a product we have not checked: the fixed card, the link's own og:url, the shop name", async (t) => {
+    const { env } = testDb(t);
+    const u = "https://www.takealot.com/x/PLID1";
+    const head = (await (await get(env, "/?u=" + encodeURIComponent(u), { "user-agent": UAS[0] })).text()).split("</head>")[0];
+    assert.deepEqual(metas(head, "og:url"), ["https://site.test/?u=" + encodeURIComponent(u)]);
+    assert.deepEqual(metas(head, "og:image"), ["https://site.test/og-home.jpg"]);
+    assert.match(metas(head, "og:title")[0], /takealot\.com/);
+  });
+  test("a shared search and an Ask AI link: their own title, words and og:url; words are escaped", async (t) => {
+    const { env } = testDb(t);
+    let head = (await (await get(env, "/?q=air+fryer&c=ZA", { "user-agent": UAS[0] })).text()).split("</head>")[0];
+    assert.deepEqual(metas(head, "og:title"), ["Prices for \u201cair fryer\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(head, "og:url"), ["https://site.test/?q=air+fryer&amp;c=ZA"]);
+    assert.match(metas(head, "og:description")[0], /South Africa/);
+    assert.deepEqual(metas(head, "og:image"), ["https://site.test/og-home.jpg"]);
+    head = (await (await get(env, "/?q=good+coffee+machine&c=ZA&m=ai", { "user-agent": UAS[3] })).text()).split("</head>")[0];
+    assert.deepEqual(metas(head, "og:title"), ["Ask AI: \u201cgood coffee machine\u201d · Deal or Dud?"]);
+    assert.match(metas(head, "og:url")[0], /&amp;m=ai$/);
+    head = (await (await get(env, "/?q=" + encodeURIComponent('"><script>x</script>') + "&c=ZA", { "user-agent": UAS[0] })).text()).split("</head>")[0];
+    assert.ok(!/<script>x/.test(head));
+  });
 });
+
