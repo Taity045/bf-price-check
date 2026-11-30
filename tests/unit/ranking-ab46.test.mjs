@@ -87,4 +87,25 @@ describe("AB-46: Ask AI: no books, no strays in All matching results, no top pri
     const picks = [{ i: 4 }, { i: 0 }];
     assert.deepEqual(W.asNoTopTier(W.asRules("best bike", "ZA"), "best bike", list, picks, new Set([0, 1, 2, 3, 4])), picks);
   });
+  test("AB-47: picks but no keep list (missing or empty): All matching results come from the rules, without strays, books or picks", async (t) => {
+    quiet(t);
+    const q = "good coffee machine under R3000", intent = W.asRules(q, "ZA");
+    const list = [["Kenwood Espresso Coffee Machine", 2399], ["Bennett Read 20 Bar Coffee Machine", 1999], ["Mellerware Coffee Maker", 899], ["Bennett Read Electric Coffee Grinder", 499], ["Coffee Machine Descaler", 99], ["The Coffee Machine Cookbook (Paperback)", 299], ["Russell Hobbs Coffee Machine", 3499]]
+      .map(([title, price], i) => ({ title, price, currency: "ZAR", shop: "Takealot", url: "https://www.takealot.com/x/PLID" + i, fit: W.asFits(intent, title, intent.searchQueries[0]), rel: 1 }));
+    for (const reply of [{ picks: [{ i: 1 }, { i: 2 }] }, { picks: [{ i: 1 }, { i: 2 }], keep: [] }]) {
+      const env = { AI: fakeAI([JSON.stringify(reply)]) };
+      W.asAiReset(); W.asOrReset();
+      const r = await W.asAiPick(env, q, intent, list, false);
+      assert.equal(r.ok, true);
+      const more = r.rest.map((p) => p.title);
+      assert.deepEqual(r.top.map((p) => p.title), ["Kenwood Espresso Coffee Machine", "Bennett Read 20 Bar Coffee Machine"]);
+      assert.deepEqual(more, ["Mellerware Coffee Maker"], JSON.stringify(reply) + " -> " + more.join(" / "));
+      assert.equal(r.total, 3);
+    }
+    // a keep list from the AI is used as it is (no rule fill)
+    const env = { AI: fakeAI([JSON.stringify({ picks: [{ i: 1 }], keep: [1] })]) };
+    W.asAiReset(); W.asOrReset();
+    assert.deepEqual((await W.asAiPick(env, q, intent, list, false)).rest, []);
+  });
 });
+
