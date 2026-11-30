@@ -11,6 +11,10 @@ const STATS_HOST_DEFAULT = "stats.veldwire.com";
 const M_OFFSET_MS = 2 * 3600e3;            // Africa/Johannesburg is UTC+2 all year (no daylight saving)
 const M_KEEP_DAYS = 400;
 const M_CLICKS = ["share", "share_whatsapp", "share_copy", "share_more", "save", "compare_open", "request_open", "saved_open", "shops_open", "example", "search_check", "search_open"];
+// AB-48: counts the page sends with the same beacon, stored as daily events (aggregate only, never item data):
+// favourite_add = one tap that saves a product (the product is not sent); return_visit = at most one a day per
+// browser, when the browser's own first-visit date (localStorage, never sent) is before today.
+const M_EVENTS = ["favourite_add", "return_visit"];
 const M_OUTCOMES = ["ok", "noprice", "blocked", "error", "invalid", "rate_limited"];
 const M_BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|slack|skype|headless|lighthouse|pagespeed|pingdom|uptime|monitor|curl|wget|python|node|axios|undici|go-http|java\/|okhttp|scrapy|httpx|libwww|smoke|playwright|puppeteer|phantom/i;
 
@@ -129,6 +133,8 @@ function statsTap(req, env, ctx, kind, res) {
         if (status === 400) return void await mInc(env, day, "outcome", "invalid").run();
         if (status === 429) return void await mInc(env, day, "outcome", "rate_limited").run();
         if (status !== 200) return void await mInc(env, day, "outcome", "error").run();
+        // AB-48: the Saved list checks saved products again in the background (bg=1): not a person's check
+        if (new URL(req.url).searchParams.get("bg") === "1") return;
         const d = await copy.json();
         const st = d.current && d.current.status;
         const outcome = st === "ok" || st === "noprice" || st === "blocked" ? st : "error";
@@ -161,7 +167,8 @@ function statsTap(req, env, ctx, kind, res) {
 // email or one visitor's row. No D1 writes; the answer is kept 5 minutes (memory + Cloudflare cache) and each
 // isolate answers at most AGG_RL_MIN requests a minute.
 const AGG_TTL = 5 * 60e3, AGG_RL_MIN = 30;
-const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""] };
+const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""],
+  favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"] };   // AB-48
 let aggRl = { min: 0, n: 0 };
 async function apiAggStats(req, env) {
   const no = () => json({ error: "not found" }, 404);
@@ -176,22 +183,26 @@ async function apiAggStats(req, env) {
   if (aggRl.min !== min) aggRl = { min, n: 0 };
   if (++aggRl.n > AGG_RL_MIN) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60", "cache-control": "no-store" });
   const to = mDay(), from = mDay(now() - (days - 1) * 864e5);
-  const ck = "agg-stats-v1:" + days + ":" + to;
+  const ck = "agg-stats-v2:" + days + ":" + to;
   let out = await cacheGet(env, ck).catch(() => null);
   if (!out) {
     await mTables(env);
-    const r = await env.DB.prepare("SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN ('product_search', 'ask_ai')))").bind(from, to).all();
+    const r = await env.DB.prepare("SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN ('product_search', 'ask_ai', 'favourite_add', 'return_visit')))").bind(from, to).all();
     const by = new Map();
     for (const x of r.results || []) by.set(x.day + "|" + x.metric + "|" + x.key, Number(x.n) || 0);
-    const daily = [], totals = { visitors: 0, page_views: 0, searches: 0, ask_ai_calls: 0, checks: 0 };
+    const daily = [], totals = Object.fromEntries(Object.keys(AGG_FIELDS).map((f) => [f, 0]));
     for (let i = days - 1; i >= 0; i--) {
       const date = mDay(now() - i * 864e5), row = { date };
       for (const [f, [m, k]] of Object.entries(AGG_FIELDS)) { row[f] = Math.max(0, by.get(date + "|" + m + "|" + k) || 0); totals[f] += row[f]; }
       daily.push(row);
     }
-    const askSince = (await env.DB.prepare("SELECT MIN(day) AS d FROM m_counts WHERE metric = 'event' AND key = 'ask_ai'").first().catch(() => null)) || {};
+    const since = async (k) => ((await env.DB.prepare("SELECT MIN(day) AS d FROM m_counts WHERE metric = 'event' AND key = ?").bind(k).first().catch(() => null)) || {}).d;
+    const [askSince, favSince, retSince] = [await since("ask_ai"), await since("favourite_add"), await since("return_visit")];
+    const cnt = (d) => (d ? "Counted since " + d + "." : "Not counted yet.");
     out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
-      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: askSince.d ? "Counted since " + askSince.d + "." : "Not counted yet." },
+      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: cnt(askSince),
+        favourite_adds: cnt(favSince) + " One count each time someone saves a product. No product data is sent.",
+        return_visits: cnt(retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser)." },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
   }
@@ -205,8 +216,8 @@ async function statsBeacon(req, env, ctx) {
   const origin = req.headers.get("origin");
   if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") return done;
   const name = (await req.text().catch(() => "")).slice(0, 40).trim();
-  if (!M_CLICKS.includes(name)) return done;
-  ctx.waitUntil(mTables(env).then(() => mInc(env, mDay(), "click", name).run()).catch(() => {}));
+  if (!M_CLICKS.includes(name) && !M_EVENTS.includes(name)) return done;
+  ctx.waitUntil(mTables(env).then(() => mInc(env, mDay(), M_EVENTS.includes(name) ? "event" : "click", name).run()).catch(() => {}));
   return done;
 }
 
@@ -357,7 +368,7 @@ function statsHtml(d, base = "", phone = false) {
   const outcomeTotal = d.outcomes.reduce((a, o) => a + o.n, 0);
   const OUT = { ok: ["Price read", "o1"], noprice: ["No price found", "o2"], blocked: ["Shop blocked us", "o3"], error: ["Error", "o4"], invalid: ["Bad link", "o5"], rate_limited: ["Rate limited", "o6"] };
   const CLICK = { share: "Share (opened)", share_whatsapp: "Share → WhatsApp", share_copy: "Share → Copy link", share_more: "Share → More apps", save: "Save", compare_open: "Other shop opened (compare)", request_open: "Request a shop (opened)", saved_open: "Saved list opened", shops_open: "Shops list opened", example: "Example link", search_check: "Search → Check price history", search_open: "Search → Open at shop" };
-  const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)" };
+  const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)", ask_ai: "Ask AI answers", favourite_add: "Products saved (heart)", return_visit: "Return visits (browser seen on an earlier day)" };
   const kpi = (label, v, prev, extra = "") => `<div class="kpi"><div class="kl">${label}</div><div class="kv num">${v}</div><div class="ks">${extra}${prev}</div></div>`;
   const updated = new Date(d.generated + M_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
   const range = [7, 30, 90].map((n) => `<a href="${base}/?days=${n}"${n === d.days ? ' aria-current="page"' : ""}>${n} days</a>`).join("");
