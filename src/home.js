@@ -40,7 +40,7 @@ function homeDropItem(x) {
   try { shop = shopName(x.host); } catch {}
   return { kind: "drop", cc, shop, title: String(x.title).slice(0, 140), price: x.price, currency: x.currency, label,
     good: x.verdict === "Real deal", usual: homeRound(x.med), saving: homeRound(x.med - x.price), pct: Math.round(((x.med - x.price) / x.med) * 100),
-    n: x.n || 0, checked: x.checked, href: "/?u=" + encodeURIComponent(x.url) };
+    n: x.n || 0, checked: x.checked, url: x.url, href: "/?u=" + encodeURIComponent(x.url) };
 }
 
 // Live flyer deals with a printed normal price above the deal price. The saving is the flyer's own numbers.
@@ -114,20 +114,36 @@ function homeCard(x, t) {
   return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}${fly ? " · flyer" : ""}</span>`
     + `<span class="dtag${fly ? " fly" : ""}">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b><span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a>`;
 }
+// AB-48: a heart (Save) on a price-drop card: the page keeps the product in this browser only (localStorage).
+// Flyer deals have no product page to check again, so they have no heart. The page sets the pressed state.
+const HOME_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+function homeHeart(x) {
+  if (x.kind !== "drop" || !x.url) return "";
+  const e = escHtml;
+  return `<button type="button" class="fav fi" aria-pressed="false" aria-label="Save" data-fu="${e(x.url)}" data-fn="${e(x.title)}" data-fs="${e(x.shop)}" data-fp="${x.price}" data-fc="${e(x.currency)}" data-fcc="${e(x.cc)}">${HOME_HEART}</button>`;
+}
+// AB-48: the kind of product (the compare rules, cmpCatOf) and the price, for the "For you" strip on the page.
+const homeCat = (x) => { try { return cmpCatOf(x.title) || ""; } catch { return ""; } };
+// The rules the page uses to find the kind of product in a recent search or a saved name (the same as cmpCatOf).
+function homeCatRules() {
+  const j = JSON.stringify({ cats: CMP_CATS.map(([c, re]) => [c, re.source]), notGrocery: CMP_NOT_GROCERY.source, liquor: CMP_LIQUOR.source, notCycling: CMP_NOT_CYCLING.source });
+  return `<script type="application/json" id="fyCats">${j.replace(/</g, "\\u003c")}</script>`;
+}
 // The list for the page: one <li> per deal (data-cc, data-until). AB-46: the home page is South Africa first, so
 // only South African deals are in the page, and the empty note is in the page ONLY when there is no deal.
 const HOME_EMPTY = "No genuine deals to show now. Search for a product or paste a link to check it.";
 const homeEmptyLi = () => `<li class="dempty" data-empty="ZA">${HOME_EMPTY}</li>`;
 function homeListHtml(val, t = now()) {
   const live = (val && val.deals ? val.deals : []).filter((x) => x.cc === "ZA" && (!x.until || x.until > t));
-  const items = live.map((x, i) => `<li data-cc="${x.cc}" data-kind="${x.kind}"${x.until ? ` data-until="${x.until}"` : ""}${i >= HOME_FIRST ? " hidden" : ""}>${homeCard(x, t)}</li>`).join("");
+  const items = live.map((x, i) => { const h = homeHeart(x), c = homeCat(x);
+    return `<li${h ? ' class="hf"' : ""} data-cc="${x.cc}" data-kind="${x.kind}"${c ? ` data-cat="${c}"` : ""} data-p="${x.price}"${x.until ? ` data-until="${x.until}"` : ""}${i >= HOME_FIRST ? " hidden" : ""}>${homeCard(x, t)}${h}</li>`; }).join("");
   return items || homeEmptyLi();
 }
 // The home page with today's deals in it. Only on the plain home page (not on a shared result or search link).
 async function homeInPage(req, env, html) {
   const url = new URL(req.url);
   const sp = url.searchParams;
-  if (url.pathname !== "/" || sp.get("u") || sp.get("url") || sp.get("q")) return html;
+  if (url.pathname !== "/" || sp.get("u") || sp.get("url") || sp.get("q") || sp.has("saved")) return html;
   const t = now();
   let val = HOME_MEM && HOME_MEM.exp > t ? HOME_MEM.val : null;
   if (!val) { val = await homeDeals(env, t); HOME_MEM = { exp: val.expires_at, val }; }
@@ -137,5 +153,6 @@ async function homeInPage(req, env, html) {
   return html.replace('<ul class="dgrid" id="dealList"></ul>', `<ul class="dgrid" id="dealList">${homeListHtml(val, t)}</ul>`)
     .replace(/<button type="button" class="linkbtn more hidden" id="dealsAll" aria-expanded="false" aria-controls="dealList">View all<\/button>/,
       `<button type="button" class="linkbtn more${za.length > HOME_FIRST ? "" : " hidden"}" id="dealsAll" aria-expanded="false" aria-controls="dealList">View all (${za.length})</button>`)
-    .replace(/(<p class="small dnote" id="dealsNote">)[^<]*(<\/p>)/, `$1${escHtml(note)}$2`);
+    .replace(/(<p class="small dnote" id="dealsNote">)[^<]*(<\/p>)/, `$1${escHtml(note)}$2`)
+    .replace("<!--FYCATS-->", () => homeCatRules());   // a function: the rules hold "$" signs
 }

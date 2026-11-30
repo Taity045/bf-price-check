@@ -38,11 +38,11 @@ describe("AB-5: /api/agg-stats", () => {
     assert.equal(r.status, 200); assert.match(r.headers.get("cache-control"), /no-store/);
     const d = await r.json();
     assert.equal(d.days, 7); assert.equal(d.daily.length, 7); assert.equal(d.to, today); assert.equal(d.timezone, "Africa/Johannesburg");
-    assert.deepEqual(d.daily[6], { date: today, visitors: 5, page_views: 9, searches: 4, ask_ai_calls: 2, checks: 3 });
-    assert.deepEqual(d.daily[5], { date: yday, visitors: 7, page_views: 11, searches: 1, ask_ai_calls: 0, checks: 0 });
-    assert.deepEqual(d.totals, { visitors: 12, page_views: 20, searches: 5, ask_ai_calls: 2, checks: 3 }, "the 20-day-old row is not in 7 days");
+    assert.deepEqual(d.daily[6], { date: today, visitors: 5, page_views: 9, searches: 4, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 });
+    assert.deepEqual(d.daily[5], { date: yday, visitors: 7, page_views: 11, searches: 1, ask_ai_calls: 0, checks: 0, favourite_adds: 0, return_visits: 0 });
+    assert.deepEqual(d.totals, { visitors: 12, page_views: 20, searches: 5, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 }, "the 20-day-old row is not in 7 days");
     assert.ok(!/reddit|"ZA"|takealot|ip|user.?agent|email/i.test(JSON.stringify(d.daily) + JSON.stringify(d.totals)));
-    assert.equal(Object.keys(d.daily[0]).join(","), "date,visitors,page_views,searches,ask_ai_calls,checks");
+    assert.equal(Object.keys(d.daily[0]).join(","), "date,visitors,page_views,searches,ask_ai_calls,checks,favourite_adds,return_visits");
     const d30 = await (await call("/api/agg-stats?days=30", auth)).json();
     assert.equal(d30.daily.length, 30); assert.equal(d30.totals.page_views, 120);
   });

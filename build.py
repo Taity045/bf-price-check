@@ -50,6 +50,9 @@ SCORE_JS = (root / "src/score.js").read_text()
 LAZY_JS = esbuild((root / "public/result.js").read_text().replace("/*DEAL_SCORE*/", SCORE_JS), "js")
 lazy_name = "result." + hashlib.sha1(LAZY_JS.encode()).hexdigest()[:10] + ".js"
 html = html.replace("/*LAZY*/", "/" + lazy_name)
+# AB-48: the small inline script (saved products, recent searches, For you) runs before the first paint: minified in place.
+m = re.search(r"<script data-i>([\s\S]*?)</script>", html)
+if m: html = html[:m.start()] + "<script data-i>" + esbuild(m.group(1), "js") + "</script>" + html[m.end():]
 m = re.search(r"<script>([\s\S]*)</script>", html)
 APP_JS = esbuild(m.group(1), "js")
 app_name = "app." + hashlib.sha1(APP_JS.encode()).hexdigest()[:10] + ".js"

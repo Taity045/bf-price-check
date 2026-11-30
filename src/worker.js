@@ -1230,6 +1230,8 @@ async function pageHtml(req, env, ctx) {
   if (new URL(req.url).pathname === "/") { try { html = await homeInPage(req, env, html); } catch {} }
   // A shared or bookmarked result link (?u= / ?url=): the page starts in its result layout, so nothing moves when the result appears.
   { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && (q.get("u") || q.get("url") || q.get("q"))) { html = html.replace('<html lang="en">', '<html lang="en" class="q">'); } }
+  // AB-48: the Saved page (/?saved) starts in its own layout (the home sections stay hidden), so nothing moves.
+  { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && q.has("saved") && !q.get("u") && !q.get("url") && !q.get("q")) html = html.replace('<html lang="en">', '<html lang="en" class="sv">'); }
   return html.replace("<!--NOSCRIPT-->", '<noscript><p class="note" style="text-align:center">Turn on JavaScript to see price history. You can still paste a link and press Check price.</p></noscript>');
 }
 

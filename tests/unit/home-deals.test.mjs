@@ -138,7 +138,7 @@ describe("home page: deal cards written into the page", () => {
     ]);
     const r = await worker.fetch(new Request("https://site.test/"), env, { waitUntil() {} });
     const html = await r.text();
-    const lis = [...html.matchAll(/<li data-cc="(ZA|GB)" data-kind="(drop|flyer)"(?: data-until="\d+")?( hidden)?><a class="dcard" href="([^"]+)"/g)];
+    const lis = [...html.matchAll(/<li(?: class="hf")? data-cc="(ZA|GB)" data-kind="(drop|flyer)"(?: data-cat="[a-z]+")? data-p="[\d.]+"(?: data-until="\d+")?( hidden)?><a class="dcard" href="([^"]+)"/g)];
     const za = lis.filter((m) => m[1] === "ZA"), gb = lis.filter((m) => m[1] === "GB");
     assert.ok(za.length >= 5, `${za.length} ZA cards`);
     assert.equal(za.filter((m) => !m[3]).length, 4, "4 shown at first");
@@ -189,7 +189,8 @@ describe("home page: the built page", () => {
   });
   test("bottom bar and top bar: Home, Deals, AI, Saved (no Alerts)", () => {
     const bnav = html.match(/<nav class="bnav"[\s\S]*?<\/nav>/)[0];
-    assert.deepEqual([...bnav.matchAll(/<\/svg>(\w+)<\/(?:a|button)>/g)].map((m) => m[1]), ["Home", "Deals", "AI", "Saved"]);
+    assert.deepEqual([...bnav.matchAll(/<\/svg>(\w+)(?:<span class="ddot[^"]*" id="\w+"><span class="sr">[^<]+<\/span><\/span>)?<\/(?:a|button)>/g)].map((m) => m[1]), ["Home", "Deals", "AI", "Saved"]);
+    assert.match(bnav, /<a href="\/\?saved" id="savedTab"/, "AB-48: Saved is a page");
     assert.ok(!/Alerts/.test(bnav));
     const top = html.match(/<nav class="topnav"[\s\S]*?<\/nav>/)[0];
     assert.ok(/>Home</.test(top) && />Deals</.test(top) && />AI</.test(top) && /id="savedBtn"/.test(top) && !/Alerts/.test(top));
