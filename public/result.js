@@ -62,7 +62,8 @@ function shareInfo() {
   // AB-47: then the lowest price we found (only when we have older prices)
   if (p && p.price && v.low != null && v.C === p.currency) lines.push(`Lowest we found: ${money(v.low, v.C)}.`);
   if (state.deal && state.deal.score != null) lines.push(`Deal Score: ${state.deal.score}/100. ${state.deal.action}.`);
-  if (cmp && cmp.best) lines.push(`Cheaper at ${cmp.best.name}: ${money(cmp.best.price, cmp.best.C)}${cmp.best.note ? " " + cmp.best.note : ""} (save ${money(cmp.best.save, cmp.best.C)}).`);
+  if (cmp && cmp.liveSummary) lines.push(cmp.liveSummary);
+  else if (cmp && cmp.best) lines.push(`Cheaper at ${cmp.best.name}: ${money(cmp.best.price, cmp.best.C)}${cmp.best.note ? " " + cmp.best.note : ""} (save ${money(cmp.best.save, cmp.best.C)}).`);
   else {
     if (v.big === "Fake discount" && v.W) lines.push(`Verdict: Fake discount. The shop says it was ${money(v.W, v.C)}, but we did not see that price in the last 90 days.`);
     else if (v.big === "Likely inflated was price" && v.W) lines.push(`Verdict: The "was" price is likely too high. It cost ${money(v.low, v.C)} on ${fmtDate(v.evT)}.`);
@@ -532,6 +533,67 @@ function cmpHeadline(plan, shops, results, herePrice, LEVEL) {
   if (cant.length) line += ` We can't search ${andList(cant)}.`;
   return ["", "No cheaper exact match found", line, true, { none: n }];
 }
+function renderLiveOffers(plan, shops, results) {
+  const cur = plan.product.currency, ts = Date.now();
+  const source = { ...plan.source_offer, title: plan.product.title, name: state.shop?.name || state.host, level: "source" };
+  const rows = [source, ...shops.map(s => results[s.id]?.match).filter(Boolean)];
+  const ranked = rankLiveOffers(rows, cur, ts), count = ranked.eligible.length;
+  const names = items => items.map(o => o.name).join(" and ");
+  const fmt = value => money(value, cur);
+  const total = o => (Math.round(o.price * 100) + Math.round(o.delivery * 100)) / 100;
+  const done = shops.filter(s => results[s.id]).length, waiting = shops.length - done;
+  const noIdentity = !plan.product.gtin && !(plan.product.brand && plan.product.codes.length);
+  let title, line;
+  if (plan.variant_required) {
+    title = "Which option are you comparing?";
+    line = "This page lists several options or a conditional price. Paste a link showing one model and its public price.";
+  } else if (noIdentity) {
+    title = "We need the exact model";
+    line = "Try a product link that lists a barcode or the brand and model number.";
+  } else if (count < 2) {
+    title = waiting ? "Checking prices for this model…" : count ? "One confirmed in-stock offer" : "No confirmed in-stock offers";
+    line = count ? names(ranked.eligible) + " · " + fmt(ranked.item[0].price) + " before delivery." : "A price enters the comparison when the shop confirms the item is in stock.";
+  } else {
+    title = "Lowest item price " + fmt(ranked.item[0].price);
+    line = names(ranked.item) + " before delivery" + (waiting ? " so far." : ".");
+    if (ranked.quoted) {
+      const label = ranked.quoted === 1 ? "Only quoted delivered total" : "Lowest quoted delivered total";
+      line += " " + label + " is " + fmt(total(ranked.delivered[0])) + " at " + names(ranked.delivered) + ".";
+    } else line += " Delivery is confirmed at checkout.";
+  }
+  setCmpHead("", title, line, rows.length > 1);
+  state.cmp = waiting ? null : { liveSummary: title + ". " + line };
+  state.cmpScore = null;
+  const eligible = new Set(ranked.eligible);
+  rows.sort((a, b) => Number(eligible.has(b)) - Number(eligible.has(a)) || a.price - b.price);
+  $("otherList").innerHTML = plan.variant_required ? "" : rows.map(o => {
+    const here = o === source;
+    const stock = o.in_stock === true ? "In stock" : o.in_stock === false ? "Out of stock" : "Stock unconfirmed";
+    const age = Math.max(0, Math.floor((ts - o.checked_at) / 60000));
+    const time = !Number.isFinite(age) ? "Check time unknown" : age === 0 ? "Checked just now" : "Checked " + age + " min ago" + (liveOfferFresh(o.checked_at, ts) ? "" : " · Price expired");
+    const proof = here ? "Pasted link" : o.level === "barcode" ? "Same barcode" : "Same brand and model";
+    let delivery = Number.isFinite(o.delivery) ? (o.delivery === 0 ? "Free delivery" : fmt(o.delivery) + " delivery") + " · " + fmt(total(o)) + " delivered" : "Delivery at checkout";
+    if (eligible.has(o) && o.delivery == null && ranked.quoted) {
+      const gap = (Math.round(total(ranked.delivered[0]) * 100) - Math.round(o.price * 100)) / 100;
+      if (gap > 0) delivery += " · Cheaper delivered if shipping is under " + fmt(gap);
+    }
+    const link = !here && o.url ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener nofollow">View at ' + esc(o.name) + ' ↗</a>' : "";
+    return '<li class="live-row ' + (here ? 'here' : '') + '"><span class="os"><b>' + esc(o.name) + '</b><span class="ot">' + esc(o.title) + '</span><span class="tag">' + esc(proof) + '</span><span class="ot">' + esc(stock + " · " + time) + '</span></span><span class="op"><b class="num">' + esc(money(o.price, o.currency)) + '</b><span class="small">' + esc(delivery) + '</span>' + link + '</span></li>';
+  }).join("");
+  $("cmpProg").classList.toggle("hidden", !waiting);
+  $("cmpProg").firstElementChild.style.width = (shops.length ? done * 100 / shops.length : 0) + "%";
+  $("others").setAttribute("aria-busy", String(!!waiting));
+  $("cmpStatus").textContent = shops.length ? done + " of " + shops.length + " shop checks finished" : "";
+  const summary = [];
+  for (const [label, statuses] of [["Checking", [undefined]], ["No verified match at", ["none"]], ["Couldn’t check", ["error", "busy", "blocked", "robots", "skipped"]]]) {
+    const group = shops.filter(s => statuses.includes(results[s.id]?.status));
+    if (group.length) summary.push(label + " " + group.map(s => s.name).join(", ") + ".");
+  }
+  if (shops.length && plan.notSearched?.length) summary.push("Outside this comparison: " + plan.notSearched.map(s => s.name).join(", ") + ".");
+  $("cmpSum").textContent = summary.join(" ");
+  renderDeal(); renderShareLab();
+}
+
 async function loadOthers(my) {
   if (!state.tracked || !state.current || state.current.status !== "ok") return;
   const canon = state.canonical, sec = $("others");
@@ -542,6 +604,7 @@ async function loadOthers(my) {
   if (!plan || !plan.product) { state.cmpScore = null; renderDeal(); return setCmpSlim("we couldn't read enough about this product."); }
   const here = curPrice(), shops = plan.shops || [], results = Object.assign({}, plan.results || {});
   sec.classList.remove("hidden");
+  if (plan.live_offers && !shops.length) return renderLiveOffers(plan, shops, results);
   if (!shops.length) {
     state.cmpScore = null; renderDeal();
     $("otherList").innerHTML = ""; $("cmpProg").classList.add("hidden"); $("cmpStatus").textContent = "";
@@ -554,6 +617,7 @@ async function loadOthers(my) {
   // ai = the names are not the same word for word, and an AI check says it is the same product (src/compare.js).
   const LEVEL = { barcode: "Same barcode", model: "Same model number", name: ["groceries", "baby"].includes(plan.product.category) ? "Same name and size" : "Same name and specs", ai: "Same product (AI check)" };
   const render = () => {
+    if (plan.live_offers) return renderLiveOffers(plan, shops, results);
     const done = shops.filter((s) => results[s.id]).length;
     const matches = shops.map((s) => results[s.id]).filter((r) => r && r.status === "match" && r.match);
     const inStock = matches.filter((r) => r.match.in_stock).map((r) => r.match.price);
@@ -620,6 +684,17 @@ async function loadOthers(my) {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (plan.live_offers && my === runId) {
+    // Expire winner labels even if the tab stays open. A new check can fetch new prices.
+    const expire = () => {
+      if (my !== runId || state.canonical !== canon) return;
+      render();
+      const upcoming = [plan.source_offer, ...Object.values(results).map(r => r.match)]
+        .filter(Boolean).map(o => o.checked_at + LIVE_OFFER_TTL - Date.now()).filter(ms => ms > 0);
+      if (upcoming.length) setTimeout(expire, Math.min(...upcoming) + 1);
+    };
+    expire();
+  }
 }
 
 // ---------- saved products (AB-48: this browser only, see window.DODP in index.html) ----------

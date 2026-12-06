@@ -206,9 +206,24 @@ function typeHas(node, names) {
   return arr.some((x) => names.includes(String(x).replace(/^https?:\/\/schema\.org\//, "")));
 }
 
+// A public, flat, country-wide charge for one offer. Regional rates, tiers, minimum
+// baskets and collections need checkout context. Zero is meaningful only when explicit.
+function liveDelivery(offer, currency) {
+  if (currency !== "ZAR" || offer.validForMemberTier || offer.eligibleQuantity || offer.eligibleTransactionVolume) return null;
+  const ds = Array.isArray(offer.shippingDetails) ? offer.shippingDetails : [offer.shippingDetails];
+  if (ds.length !== 1 || !ds[0]) return null;
+  const d = ds[0], dest = d.shippingDestination, rate = d.shippingRate;
+  if (Object.keys(d).some(k => !["@type", "shippingRate", "shippingDestination", "deliveryTime"].includes(k))
+      || !dest || dest.addressCountry !== "ZA" || Object.keys(dest).some(k => !["@type", "addressCountry"].includes(k))
+      || !rate || rate.currency !== currency || Object.keys(rate).some(k => !["@type", "currency", "value"].includes(k))
+      || !/^\d+(?:\.\d{1,2})?$/.test(String(rate.value))) return null;
+  const n = Number(rate.value);
+  return Number.isSafeInteger(Math.round(n * 100)) ? n : null;
+}
 function readOffer(o, out) {
   if (!o || typeof o !== "object") return;
   if (Array.isArray(o)) { for (const x of o) readOffer(x, out); return; }
+  if (!out.price && (o.lowPrice != null || typeHas(o, ["AggregateOffer"]) || (Array.isArray(o.offers) && o.offers.length > 1))) out.variant_required = true;
   if (o.offers) readOffer(o.offers, out);
   let price = parsePrice(o.price ?? o.lowPrice);
   let cur = o.priceCurrency;
@@ -219,9 +234,19 @@ function readOffer(o, out) {
     const pt = String(sp.priceType || "");
     if (!cur && sp.priceCurrency) cur = sp.priceCurrency;
     if (/Strikethrough|ListPrice|MSRP|SRP|Regular/i.test(pt)) { if (p && !out.was) out.was = p; }
-    else if (p && !price) price = p;
+    else if (p && !price) { price = p; if (sp.validForMemberTier || sp.eligibleQuantity || sp.eligibleTransactionVolume || sp.referenceQuantity) out.variant_required = true; }
   }
-  if (price && !out.price) { out.price = price; out.currency = out.currency || cur; }
+  if (price && !out.price) {
+    out.price = price; out.currency = out.currency || cur;
+    if (o.lowPrice != null || typeHas(o, ["AggregateOffer"]) || o.validForMemberTier || o.eligibleQuantity || o.eligibleTransactionVolume) out.variant_required = true;
+    if (!out.variant_required) {
+      const availability = String(o.availability || "").split("/").pop();
+      if (availability === "InStock") out.in_stock = true;
+      if (["OutOfStock", "SoldOut", "Discontinued"].includes(availability)) out.in_stock = false;
+      const fee = liveDelivery(o, cur);
+      if (fee != null) out.delivery = fee;
+    }
+  }
   else if (!out.currency && cur) out.currency = cur;
 }
 
@@ -230,6 +255,7 @@ function walkLd(node, out, depth = 0) {
   if (Array.isArray(node)) { for (const n of node) walkLd(n, out, depth + 1); return; }
   if (node["@graph"]) walkLd(node["@graph"], out, depth + 1);
   if (typeHas(node, ["Product", "ProductGroup", "IndividualProduct", "ProductModel", "Book", "Vehicle", "SomeProducts"])) {
+    if (!out.price && (typeHas(node, ["ProductGroup"]) || (Array.isArray(node.hasVariant) && node.hasVariant.length > 1) || (Array.isArray(node.offers) && node.offers.length > 1))) out.variant_required = true;
     if (!out.title && node.name) out.title = String(node.name);
     if (!out.gtin) { const g = node.gtin13 || node.gtin || node.gtin12 || node.gtin14 || node.gtin8 || node.ean; if (g && /^\d{8,14}$/.test(String(g).trim())) out.gtin = String(g).trim(); }
     if (!out.mpn && node.mpn) out.mpn = String(node.mpn).slice(0, 60);
@@ -650,7 +676,9 @@ const takealotApiUrl = (plid) => `https://api.takealot.com/rest/v-1-14-0/product
 async function takealotApi(plid, agent, verifiedHost) {
   const r = await fetchStore(takealotApiUrl(plid), { ...(agent || { "user-agent": UA }), accept: "application/json" }, 12000, verifiedHost);
   if (!r.ok) { await r.body?.cancel(); return { error: `Takealot API answered HTTP ${r.status}.` }; }
-  const d = JSON.parse(await readLimitedText(r));
+  return takealotOffer(JSON.parse(await readLimitedText(r)));
+}
+function takealotOffer(d) {
   const items = (d.buybox && d.buybox.items) || [];
   const it = items.find((x) => x.is_selected) || items[0];
   if (!it) return { error: "Takealot shows no offer for this product now. This usually means it is out of stock." };
@@ -659,7 +687,12 @@ async function takealotApi(plid, agent, verifiedHost) {
   const gtin = takealotBarcode(d), model = takealotAttr(d, "model_number");
   // "Model" is often just the barcode again; keep it only when it is a real model number.
   const mpn = model && /[a-z]/i.test(model) && model.length <= 40 ? model.replace(/\\/g, "") : undefined;
-  return { price, was: was && price && was > price ? was : null, currency: "ZAR", title: (d.core && d.core.title) || d.title, image: img ? img.replace("{size}", "pdpxl") : null, source: "takealot-api", gtin, mpn, brand: (d.core && d.core.brand) || undefined };
+  const availability = it.stock_availability || {};
+  let stock = typeof it.is_in_stock === "boolean" ? it.is_in_stock : undefined;
+  if (it.is_preorder || availability.is_leadtime) stock = undefined;
+  else if (/^out of stock$/i.test(availability.status)) stock = false;
+  else if (/^in stock$/i.test(availability.status) && stock !== false) stock = true;
+  return { price, was: was && price && was > price ? was : null, currency: "ZAR", title: (d.core && d.core.title) || d.title, image: img ? img.replace("{size}", "pdpxl") : null, source: "takealot-api", in_stock: stock, gtin, mpn, brand: (d.core && d.core.brand) || undefined };
 }
 
 // Shopify shops can price for the visitor's country: our servers abroad saw Lakeland without UK VAT and
@@ -697,6 +730,8 @@ async function getCurrent(canonInfo, origUrl, verifiedHost, agent) {
     const ex = extractFromHtml(pg.html, host);
     const pr = rd ? readPage(rd, pg.html) : null;
     if (pr && pr.price) {
+      if (pr.price !== ex.price || (pr.currency && pr.currency !== ex.currency)) { delete ex.delivery; delete ex.in_stock; }
+      if (typeof pr.in_stock === "boolean") ex.in_stock = pr.in_stock;
       ex.price = pr.price; ex.was = pr.was || null; ex.currency = pr.currency || ex.currency; ex.source = pr.source;
       // titleFirst: the reader's name, brand and category are better than the page's general ones
       if (pr.title && (!ex.title || pr.titleFirst)) ex.title = pr.title;
@@ -705,10 +740,26 @@ async function getCurrent(canonInfo, origUrl, verifiedHost, agent) {
     }
     let currency = ex.currency, currencyGuessed = false;
     if (!currency && ex.price) { currency = tldCur; currencyGuessed = !!currency && canonInfo.kind !== "amazon"; }
+    if (liveAppliance({ ...ex, currency })) {
+      const offer = livePageOffer(pg.html, origUrl);
+      // A page reader's price can refer to a different offer than its JSON-LD.
+      // Use stock and delivery only when bound to this exact product and price.
+      ex.in_stock = undefined; ex.delivery = undefined;
+      if (offer?.selected_variant && !offer.variant_required && offer.price && offer.currency === currency && offer.title) {
+        // A variant-specific URL can carry the parent price in metadata. Use the selected child's complete offer.
+        Object.assign(ex, { title: offer.title, price: offer.price, was: offer.was, gtin: offer.gtin, mpn: offer.mpn,
+          brand: offer.brand || ex.brand, variant_required: false, source: "json-ld" });
+      }
+      if (offer?.variant_required) ex.variant_required = true;
+      if (offer?.title && !offer.variant_required && offer.price === ex.price && offer.currency === currency
+          && cmpNorm(offer.title) === cmpNorm(ex.title) && (!ex.gtin || !offer.gtin || ex.gtin === offer.gtin)) {
+        ex.in_stock = offer.in_stock; ex.delivery = offer.delivery;
+      }
+    }
     if (ex.price && canonInfo.kind === "amazon" && tldCur && currency !== tldCur) return { ...res, status: "noprice", http: pg.status, title: ex.title, image: ex.image, message: `Amazon showed us a price in ${currency} instead of ${tldCur} (it does this for visitors outside the country), so we can't read the local price.` };
     if (!ex.price && canonInfo.kind === "amazon") return { ...res, status: "noprice", http: pg.status, title: ex.title, image: ex.image, message: "Amazon didn't show a buy price to us. It often hides the price for visitors outside the country (our checker runs on servers abroad), or the item is unavailable." };
     if (!ex.price) return { ...res, status: "noprice", http: pg.status, title: ex.title, image: ex.image, message: "We loaded the page, but it has no price we can read. Some shops add the price later with JavaScript. Type the price you see." };
-    return { ...res, price: ex.price, was: ex.was || null, currency, currency_guessed: currencyGuessed, title: ex.title, image: ex.image, source: ex.source, http: pg.status, gtin: ex.gtin, mpn: ex.mpn, brand: ex.brand, category: ex.category || undefined };
+    return { ...res, in_stock: ex.in_stock, delivery: ex.delivery, variant_required: ex.variant_required, price: ex.price, was: ex.was || null, currency, currency_guessed: currencyGuessed, title: ex.title, image: ex.image, source: ex.source, http: pg.status, gtin: ex.gtin, mpn: ex.mpn, brand: ex.brand, category: ex.category || undefined };
   } catch (e) {
     if (e instanceof PageReadError) return { ...res, status: "error", message: e.message };
     return { ...res, status: "error", message: /timed? ?out|abort/i.test(String(e)) ? "The store took too long to answer." : "The shop did not answer." };
@@ -1123,6 +1174,7 @@ async function apiCheck(req, env, ctx) {
   const fresh = params.get("fresh") === "1";
   const ckey = LIVE_CACHE_PREFIX + canonInfo.canon;
   let current = fresh ? null : await cacheGet(env, ckey);
+  if (current && liveAppliance(current) && !liveOfferFresh(current.checked_at, now())) current = null;
   let cached = !!current;
   if (!current) {
     current = await getCurrent(canonInfo, v.url.toString(), host);

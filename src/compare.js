@@ -406,12 +406,12 @@ function cmpMatch(src, cand, opts = {}) {
   const cTitle = String(cand.title || "");
   const sb = src.brand, cb = cmpBrand(cand.brand);
   const sn = cmpNorm(src.title), cn = cmpNorm(cTitle);
-  if (gtinSame) return { level: "barcode" };
+  if (gtinSame && !opts.live) return { level: "barcode" };
   // both have barcodes and they differ: a different product or variant
-  if (sg.size && cg.size) return { level: null, why: "different barcode" };
+  if (!gtinSame && sg.size && cg.size) return { level: null, why: "different barcode" };
   const brandInName = sb && (cmpHasWord(cn, sb) || cmpHasWord(cTitle.toLowerCase(), sb) || sb.split(" ").some((w) => w.length >= 3 && (cmpHasWord(cn, w) || cmpHasWord(cTitle.toLowerCase(), w))));
   if (sb && cb && sb !== cb && !cb.includes(sb) && !sb.includes(cb) && !brandInName) return { level: null, why: "different brand" };
-  if (sb && !cb && !brandInName) return { level: null, why: "brand not in name" };
+  if (sb && !cb && !brandInName && !(opts.live && gtinSame)) return { level: null, why: "brand not in name" };
   // (groceries: "Skin Soft" nappies and "Refill" packs are not accessories; a refill is caught as another word)
   const acc = opts.grocery ? CMP_ACCESSORY_GROCERY : CMP_ACCESSORY;
   if (acc.test(cn) && !acc.test(sn)) return { level: null, why: "accessory" };
@@ -419,7 +419,7 @@ function cmpMatch(src, cand, opts = {}) {
   if (CMP_BUNDLE.test(cTitle) && !CMP_BUNDLE.test(src.title)) return { level: null, why: "bundle" };
   if (!setEq(cmpEditions(src.title), cmpEditions(cTitle))) return { level: null, why: "different edition" };
   // groceries: "soft drink" is a plain describing phrase ("Nivea Soft" is a name, so not "soft" alone)
-  const gT = (t) => (opts.grocery ? String(t).replace(/\bsoft[\s-]+drinks?\b/gi, "drink") : t);
+  const gT = (t) => opts.live ? String(t).replace(/(\d+)[- ]pack\b/gi, "$1pack") : (opts.grocery ? String(t).replace(/\bsoft[\s-]+drinks?\b/gi, "drink") : t);
   const A = cmpAttrs(gT(src.title)), B = cmpAttrs(gT(cTitle));
   if (opts.grocery) { const g = cmpGroceryCheck(src, cand, A, B); if (g) return { level: null, why: g }; }
   for (const k of ["storage", "inch", "ml", "g", "pack", "year", "gender"]) if (A[k].size && B[k].size && !setEq(A[k], B[k])) return { level: null, why: "different " + k };
@@ -433,6 +433,20 @@ function cmpMatch(src, cand, opts = {}) {
   if (A.colour.size && B.colour.size && !overlap(A.colour, B.colour)) return { level: null, why: "different colour" };
   const strong = (s) => new Set([...s].filter((x) => CMP_VARIANT_STRONG.has(x)));
   if (!setEq(strong(A.variant), strong(B.variant))) return { level: null, why: "different variant" };
+  if (opts.live) {
+    const sourceKind = liveKind(src.title), candidateKind = liveKind(cTitle);
+    if (liveAccessory(cTitle) !== liveAccessory(src.title) || (sourceKind && candidateKind && candidateKind !== sourceKind)) return { level: null, why: "different appliance or accessory" };
+    const model = liveModelMatch(src, cand);
+    if (model.conflict || (sb && cb && sb !== cb)) return { level: null, why: "different model or brand" };
+    if (A.watt.size && B.watt.size && !setEq(A.watt, B.watt)) return { level: null, why: "different power" };
+    if (!setEq(A.pack.size ? A.pack : new Set([1]), B.pack.size ? B.pack : new Set([1]))
+        || CMP_BUNDLE.test(cTitle) !== CMP_BUNDLE.test(src.title)
+        || CMP_CONDITION.test(cn) !== CMP_CONDITION.test(sn)
+        || CMP_ACCESSORY.test(cn) !== CMP_ACCESSORY.test(sn)) return { level: null, why: "different pack or condition" };
+    if (gtinSame && cg.size === 1 && cmpGtinCheck([...cg][0])) return { level: "barcode" };
+    if (sb && model.code && (sb === cb || brandInName)) return { level: "model", code: model.code };
+    return { level: null, why: "needs a verified barcode or model" };
+  }
   const price = cand.price, sp = src.price;
   const ratio = price && sp ? price / sp : 1;
   const sCodes = src.codes.concat(src.urlCodes || []), cCodes = cmpCodes(cTitle + " " + (cand.mpn || "") + " " + (cand.codeText || ""), cb || sb);
@@ -507,15 +521,15 @@ function cmpCodesConflict(a, b) {
 function cmpHasWord(text, w) { const e = String(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return new RegExp("(^|[^a-z0-9])" + e + "($|[^a-z0-9])").test(text); }
 
 // ---------- shop searches ----------
-async function cmpFetch(url, { accept = "application/json", timeout = 10000, method = "GET", body, headers = {} } = {}) {
+async function cmpFetch(url, { accept = "application/json", timeout = 10000, method = "GET", body, headers = {}, redirects = 1, cacheTtl = 600 } = {}) {
   const u = new URL(url);
-  const r = await fetch(u.href, { method, body, headers: { "user-agent": CMP_UA, accept, "accept-language": "en-ZA,en-GB;q=0.9,en;q=0.8", ...headers }, redirect: "manual", signal: AbortSignal.timeout(timeout), cf: { cacheTtl: 600, cacheEverything: method === "GET" } });
+  const r = await fetch(u.href, { method, body, headers: { "user-agent": CMP_UA, accept, "accept-language": "en-ZA,en-GB;q=0.9,en;q=0.8", ...headers }, redirect: "manual", signal: AbortSignal.timeout(timeout), cf: { cacheTtl, cacheEverything: method === "GET" } });
   if ([301, 302, 303, 307, 308].includes(r.status)) {
     // follow one redirect, only within the same shop
     const loc = r.headers.get("location"); await r.body?.cancel();
     const next = loc && new URL(loc, u);
-    if (!next || stripWww(next.hostname) !== stripWww(u.hostname)) throw new CmpError("redirected", "error");
-    return cmpFetch(next.href, { accept, timeout, method, body, headers });
+    if (!redirects || !next || next.protocol !== "https:" || next.username || next.password || next.port || stripWww(next.hostname) !== stripWww(u.hostname)) throw new CmpError("redirected", "error");
+    return cmpFetch(next.href, { accept, timeout, method, body, headers, redirects: redirects - 1, cacheTtl });
   }
   if (r.status === 403 || r.status === 429 || r.status === 503) { await r.body?.cancel(); throw new CmpError("HTTP " + r.status, "blocked"); }
   if (!r.ok) { await r.body?.cancel(); throw new CmpError("HTTP " + r.status, "error"); }
@@ -906,9 +920,9 @@ const cmpIpLimited = (env, ip) => overLimit(env, "cmp", ip, CMP_PER_IP_PER_MIN);
 // The identity of a checked product (cached). For Shopify shops the product's own .js gives the barcode.
 async function cmpIdentityFor(env, canon) {
   const key = "cmpid-" + CMP_VER + ":" + canon;
-  const c = await cacheGet(env, key);
-  if (c) return c;
   const cur = await latestCurrent(env, canon);
+  const c = await cacheGet(env, key);
+  if (c && c.observed === cur?.checked_at) return c;
   if (!cur || cur.status !== "ok" || !cur.title || !cur.price) return null;
   const id = await cmpIdentityFromCurrent(cur, canon);
   await cachePut(env, key, id, CMP_TTL);
@@ -919,12 +933,17 @@ async function cmpIdentityFromCurrent(cur, canon) {
   const currency = cur.currency || tldCurrency(host);
   const extra = { ...cur };
   const from = cmpShopForHost(host);
-  if (from && from.kind === "shopify" && !cur.gtin) {
+  if (from && from.kind === "shopify" && !cur.gtin && !liveAppliance(cur)) {
     const h = new URL(canon).pathname.match(/\/products\/([^/?#]+)/);
     if (h) { try { const d = await CMP_DETAIL.shopify(from, { handle: decodeURIComponent(h[1]) }); if (d && d.single) { extra.gtin = d.gtins[0] || null; extra.mpn = extra.mpn || d.mpn; } } catch {} }
   }
   const id = cmpIdentity(extra, canon);
   id.currency = currency;
+  id.observed = cur.checked_at;
+  if (liveAppliance(id)) {
+    id.live_source = { price: cur.price, currency: cur.currency_guessed ? null : currency, checked_at: cur.checked_at, in_stock: cur.in_stock ?? null, delivery: cur.delivery ?? null };
+    id.variant_required = !!extra.variant_required;
+  }
   return id;
 }
 
@@ -944,12 +963,13 @@ async function apiCompare(req, env) {
   if (!id) return json({ product: null, shops: [], skipped: [], results: {}, reason: "no price" });
   const host = new URL(g.canon).hostname;
   const plan = cmpPlan(id, host, id.currency);
+  if (id.variant_required || (id.live_source && !id.gtin && !(id.brand && id.codes.length))) plan.shops = [];
   const results = {};
   if (plan.shops.length) {
-    const keys = plan.shops.filter((s) => !(cmpShopById(s.id) || {}).flyer).map((s) => "cmp-" + CMP_VER + ":" + s.id + ":" + g.canon);
+    const keys = plan.shops.filter((s) => !(cmpShopById(s.id) || {}).flyer).map((s) => cmpOfferKey(id, s.id, g.canon));
     for (const v of await cacheGetMany(env, keys)) if (v && v.shop) results[v.shop] = v;
   }
-  return json({ product: { title: id.title, brand: id.brand, gtin: id.gtin, codes: id.codes, currency: id.currency, category: plan.category }, noun: plan.noun, shopNoun: plan.shopNoun, specialists: plan.specialists, shops: plan.shops, skipped: plan.skipped, notSearched: plan.notSearched || [], results, reason: plan.ownBrand ? "own brand" : plan.shops.length ? null : "no shops" });
+  return json({ ...(id.live_source ? { live_offers: true, source_offer: id.live_source, variant_required: id.variant_required } : {}), product: { title: id.title, brand: id.brand, gtin: id.gtin, codes: id.codes, currency: id.currency, category: plan.category }, noun: plan.noun, shopNoun: plan.shopNoun, specialists: plan.specialists, shops: plan.shops, skipped: plan.skipped, notSearched: plan.notSearched || [], results, reason: plan.ownBrand ? "own brand" : plan.shops.length ? null : "no shops" });
 }
 
 // GET /api/compare/shop?url=&shop=  -> one shop's answer
@@ -957,27 +977,24 @@ async function apiCompareShop(req, env, ctx) {
   const g = await cmpGuard(req, env); if (g.error) return g.error;
   const shop = cmpShopById(new URL(req.url).searchParams.get("shop") || "");
   if (!shop) return json({ error: "unknown shop" }, 400);
-  // Flyer deals (src/flyer.js): read from memory, never cached or saved (they end with the flyer).
-  if (shop.flyer) {
-    const id = await cmpIdentityFor(env, g.canon);
-    if (!id) return json({ shop: shop.id, name: shop.name, status: "none" });
-    const plan = cmpPlan(id, new URL(g.canon).hostname, id.currency);
-    if (!plan.shops.some((s) => s.id === shop.id)) return json({ shop: shop.id, name: shop.name, status: "skipped" });
-    return json(flyerCompareAnswer(flyerById(shop.id), id), 200, { "cache-control": "no-store" });
-  }
-  const key = "cmp-" + CMP_VER + ":" + shop.id + ":" + g.canon;
-  const cached = await cacheGet(env, key);
-  if (cached) return json({ ...cached, cached: true });
   const ip = req.headers.get("cf-connecting-ip") || "0";
-  if (await cmpIpLimited(env, ip)) return json({ shop: shop.id, name: shop.name, status: "busy" }, 429);
+  if (!shop.flyer && await cmpIpLimited(env, ip)) return json({ shop: shop.id, name: shop.name, status: "busy" }, 429);
   const id = await cmpIdentityFor(env, g.canon);
   if (!id) return json({ shop: shop.id, name: shop.name, status: "none" });
   const plan = cmpPlan(id, new URL(g.canon).hostname, id.currency);
-  if (!plan.shops.some((s) => s.id === shop.id)) return json({ shop: shop.id, name: shop.name, status: "skipped" });
+  if (id.variant_required || !plan.shops.some(s => s.id === shop.id)) return json({ shop: shop.id, name: shop.name, status: "skipped" });
+  // Flyer prices end with the flyer and must never be cached.
+  if (shop.flyer) return json(flyerCompareAnswer(flyerById(shop.id), id), 200, { "cache-control": "no-store" });
+  const key = cmpOfferKey(id, shop.id, g.canon);
+  const cached = await cacheGet(env, key);
+  if (cached) return json({ ...cached, cached: true });
   let r;
-  try { r = await cmpSearchShop(env, shop, id); } catch (e) { r = { status: "error", message: "failed" }; }
+  try { r = id.live_source ? await liveShop(env, shop, id, g.canon) : await cmpSearchShop(env, shop, id); } catch (e) { r = { status: "error", message: "failed" }; }
   const out = { shop: shop.id, name: shop.name, status: r.status, match: r.match || null, checked_at: now(), message: r.status === "match" || r.status === "none" ? null : r.message || null, ai: r.ai || null };
-  await cachePut(env, key, out, ["match", "none", "robots"].includes(r.status) ? CMP_TTL : CMP_ERR_TTL);
+  const ttl = id.live_source
+    ? (r.match ? Math.max(0, r.match.checked_at + LIVE_OFFER_TTL - now()) : 60000)
+    : (["match", "none", "robots"].includes(r.status) ? CMP_TTL : CMP_ERR_TTL);
+  await cachePut(env, key, out, ttl);
   if (r.match) {
     const save = cmpSaveHistory(env, r.match).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(save); else await save;
@@ -993,7 +1010,7 @@ async function cmpSaveHistory(env, m) {
   if (m.multi) return;
   const v = validateUrl(m.url); if (v.error) return;
   const ci = canonicalize(v.url);
-  const cur = { status: "ok", checked_at: now(), price: m.price, was: m.was || null, currency: m.currency, source: "compare-" + m.shop, title: m.title };
+  const cur = { status: "ok", checked_at: m.checked_at ?? now(), price: m.price, was: m.was || null, currency: m.currency, source: "compare-" + m.shop, title: m.title };
   await recordCheck(env, ci.canon, cur);
   if (m.level === "barcode" || m.level === "model") await track(env, ci.canon, v.url.href, cur);
 }
