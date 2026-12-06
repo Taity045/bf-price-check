@@ -154,3 +154,69 @@ describe("compare API with mocked shops", () => {
     assert.ok(!calls.some((c) => /computermania\.co\.za\/search/.test(c.url)));
   });
 });
+
+describe("pasted SA appliance links", () => {
+  const title = "Philips Air Fryer HD9252/90 Black 4.1L";
+  const gtin = "4006381333931";
+  const retailerUrl = "https://www.hirschs.co.za/philips-hd9252";
+  const path = "/api/compare/shop?shop=hirschs&url=" + encodeURIComponent(CANON);
+  const current = () => ({ title, checked_at: Date.now(), status: "ok", price: 819, in_stock: true, delivery: 69, currency: "ZAR", gtin, brand: "Philips" });
+
+  test("discovers the detail page, caches its actual observation, then re-reads the saved link", async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    let price = 849, modelTitle = title;
+    const { env, calls, get } = setup(t, [
+      [/\/robots\.txt$/, () => new Response("", { status: 404 })],
+      [/hirschs\.co\.za\/graphql/, () => json({ data: { products: { items: [{ name: title, url_key: "philips-hd9252", stock_status: "IN_STOCK", price: { regularPrice: { amount: { value: 10, currency: "ZAR" } } } }] } } })],
+      [/hirschs\.co\.za\/philips-hd9252$/, () => new Response('<script type="application/ld+json">' + JSON.stringify({
+        "@type": "Product", name: modelTitle, url: retailerUrl, brand: "Philips", gtin13: gtin,
+        offers: { price, priceCurrency: "ZAR", availability: "https://schema.org/InStock", shippingDetails: {
+          shippingDestination: { addressCountry: "ZA" }, shippingRate: { currency: "ZAR", value: 0 },
+        } },
+      }) + "</script>")],
+    ]);
+    const seed = async (overrides = {}) => W.cachePut(env, W.LIVE_CACHE_PREFIX + CANON, { ...current(), ...overrides }, 3600e3);
+    await seed();
+    const plan = await (await get("/api/compare?url=" + encodeURIComponent(CANON))).json();
+    assert.equal(plan.live_offers, true); assert.equal(plan.source_offer.delivery, 69);
+    const first = await (await get(path)).json();
+    assert.equal(first.status, "match"); assert.deepEqual([first.match.price, first.match.in_stock, first.match.delivery], [849, true, 0]);
+    const originalTime = first.match.checked_at, callsBefore = calls.length;
+    t.mock.timers.tick(2 * 60000);
+    const second = await (await get(path)).json();
+    assert.equal(second.cached, true); assert.equal(second.match.checked_at, originalTime); assert.equal(calls.length, callsBefore);
+    t.mock.timers.tick(W.LIVE_OFFER_TTL); await seed(); price = 839;
+    const third = await (await get(path)).json();
+    assert.equal(third.match.price, 839); assert.ok(third.match.checked_at > originalTime);
+    assert.deepEqual(calls.slice(callsBefore).map(c => c.url), [retailerUrl]);
+    t.mock.timers.tick(W.LIVE_OFFER_TTL); await seed(); modelTitle = title.replace("Black", "White");
+    const fourth = await (await get(path)).json();
+    assert.equal(fourth.status, "none"); assert.equal(fourth.match, null);
+    await seed({ variant_required: true, checked_at: Date.now() + 1 });
+    const grouped = await (await get("/api/compare?url=" + encodeURIComponent(CANON))).json();
+    assert.equal(grouped.variant_required, true); assert.deepEqual(grouped.shops, []);
+    assert.equal((await (await get(path)).json()).status, "skipped");
+  });
+
+  test("uses the manufacturer model in the title when the source MPN is a shop SKU", async t => {
+    const title = "Philips 6.2l Black 1000 Series Analog Airfryer - NA130/00";
+    const { env, calls, get } = setup(t, [
+      [/\/robots\.txt$/, () => new Response("", { status: 404 })],
+      [/hirschs\.co\.za\/graphql/, () => json({ data: { products: { items: [] } } })],
+    ]);
+    await W.cachePut(env, W.LIVE_CACHE_PREFIX + CANON, { ...current(), title, mpn: "83259", gtin: null }, 3600e3);
+    await get(path);
+    const searches = calls.filter(c => c.url.includes("graphql")).map(c => new URL(c.url).searchParams.get("query"));
+    assert.match(searches[0], /philips na130\/00/i); assert.ok(searches.every(q => !q.includes("83259")));
+  });
+
+  test("a readable search card with a blocked product page reports the shop failure", async t => {
+    const { env, get } = setup(t, [
+      [/\/robots\.txt$/, () => new Response("User-agent: *\nDisallow: /philips-hd9252\n")],
+      [/hirschs\.co\.za\/graphql/, () => json({ data: { products: { items: [{ name: title, url_key: "philips-hd9252", price: { regularPrice: { amount: { value: 800, currency: "ZAR" } } } }] } } })],
+    ]);
+    await W.cachePut(env, W.LIVE_CACHE_PREFIX + CANON, current(), 3600e3);
+    const d = await (await get(path)).json();
+    assert.equal(d.status, "robots"); assert.equal(d.match, null);
+  });
+});

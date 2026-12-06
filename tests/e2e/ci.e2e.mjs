@@ -183,6 +183,25 @@ const CMP_SHOP = {
   computermania: { shop: "computermania", name: "Computer Mania", status: "match", checked_at: Date.now(), match: { title: "CI Test Kettle 1.7L <b>bold</b>", price: 799, currency: "ZAR", url: "https://shop.example.co.za/cm-kettle", in_stock: false, level: "name" } },
   firstshop: { shop: "firstshop", name: "First Shop", status: "blocked", checked_at: Date.now() },
 };
+for (const [name, viewport] of [["phone", mobile], ["desktop", desktop]]) await step("live offers " + name, async () => {
+  const p = await open(viewport), ts = Date.now();
+  const shops = [{ id: "hirschs", name: "Hirsch's" }, { id: "loot", name: "Loot" }, { id: "firstshop", name: "First Shop" }];
+  const offer = (name, price, delivery) => ({ name, level: "model", title: "CI Kettle CTK17", url: "https://shop.example.co.za/kettle", currency: "ZAR", price, delivery, in_stock: true, checked_at: ts });
+  const source = offer("Takealot", 819, 69);
+  await p.route(/\/api\/compare\?/, r => r.fulfill({ json: { ...CMP_PLAN, shops, live_offers: true, source_offer: source, results: {} } }));
+  await p.route(/\/api\/compare\/shop\?/, r => {
+    const id = new URL(r.request().url()).searchParams.get("shop");
+    return r.fulfill({ json: id === "firstshop" ? { status: "blocked" } : { status: "match", match: id === "loot" ? offer("Loot", 799, null) : offer("Hirsch's", 849, 0) } });
+  });
+  await p.goto(BASE + "/?u=" + encodeURIComponent(PRODUCT));
+  await p.waitForFunction(() => document.querySelector("#cmpStatus")?.textContent === "3 of 3 shop checks finished");
+  const head = (await p.textContent("#cmpHead")).replace(/\s/g, " "), rows = (await p.textContent("#otherList")).replace(/\s/g, " ");
+  ok("live " + name + " item and delivered winners", /Lowest item price R ?799/.test(head) && /delivered total is R ?849 at Hirsch's/.test(head), head);
+  ok("live " + name + " delivery break-even and failed shop", /shipping is under R ?50/.test(rows) && /Couldn’t check First Shop/.test(await p.textContent("#cmpSum")), rows);
+  ok("live " + name + " retailer link and layout", await p.getByRole("link", { name: "View at Loot" }).count() === 1 && await noSideScroll(p));
+  ok("live " + name + " has no browser errors", !p._errs.length, p._errs.join(" | "));
+  await p.context().close();
+});
 for (const [name, o] of [["desktop", desktop], ["phone", mobile], ["1440", { viewport: { width: 1440, height: 900 } }], ["390", { ...mobile, viewport: { width: 390, height: 844 } }]]) await step(`compare ${name}`, async () => {
   const p = await open(o);
   await p.route(/\/api\/compare\?/, (r) => r.fulfill({ json: CMP_PLAN }));

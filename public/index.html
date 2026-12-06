@@ -232,6 +232,8 @@ dialog.dlg-fb[open]{display:block;position:fixed;z-index:20;left:12px;right:12px
 .cmp .os b{font-size:16px}
 .cmp .ot{display:block;font-size:13px;color:var(--mut);overflow-wrap:anywhere;margin-top:2px}
 .cmp .op{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.cmp .live-row .op{max-width:48%}.cmp .live-row a{min-height:44px}
+@media(max-width:480px){.cmp .live-row{display:grid;gap:4px}.cmp .live-row .op{max-width:none;text-align:left;align-items:flex-start}}
 .cmp .op .num{font-size:17px;font-weight:600}
 .cmp .op a{min-height:32px}
 .cmp .tag{display:inline-block;margin:4px 6px 0 0;padding:1px 6px;font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.02em;border:1.5px solid var(--line);border-radius:2px;color:var(--mut);white-space:nowrap}
