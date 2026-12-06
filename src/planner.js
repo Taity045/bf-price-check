@@ -16,7 +16,7 @@
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p1";
+const PL_VER = "p2";                      // p2: each item carries its shops (general shops, then at most 2 specialists)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
@@ -24,6 +24,11 @@ const PL_DEADLINE = 22000;                // ms for the AI step (both tries, Ope
 const PL_OR_TIMEOUT = 12000, PL_CF_TIMEOUT = 10000;
 const PL_TRIES = 2;                       // AI answers per plan: one, and one more when the first is not valid JSON
 const PL_RATE = { ZAR: 1, GBP: 1 / 22 };  // rule price bands are in rand
+// Shop searches for plans (/api/plan/shop), per shop per minute for all visitors, kept apart from the normal search's
+// limits (CMP_SHOP_PER_MIN, CMP_SLOW_PER_MIN), so plans never use up a shop's searches for people searching by name.
+// Same numbers as RL_PLAN_SHOP and RL_PLAN_SLOW in wrangler.toml.
+const PL_SHOP_PER_MIN = 10, PL_SLOW_PER_MIN = 2;
+const PL_SPECIALISTS = 2;                 // specialist shops per item, asked only when the general shops have no pick
 
 // ---------- 1. Facts and hard requirements (rules, from the user's own words) ----------
 const PL_SEASON = [[/\b(winter|june|july|august|cold|freezing|snow)\b/, "winter"], [/\b(summer|december|january|february|hot|heat)\b/, "summer"], [/\b(autumn|march|april|may)\b/, "autumn"], [/\b(spring|september|october|november)\b/, "spring"]];
@@ -199,7 +204,8 @@ function plRules(q, country) {
   if (goal) {
     items = goal.items.map(([item, why, sq, any, avoid, lo, hi, pri, ex]) => {
       const people = f.people || 2;
-      const qty = typeof ex.qty === "function" ? ex.qty(f) : ex.qty === "people" ? Math.min(people, 6) : ex.qty || 1;
+      // one of each per person; with no number of people in the request, one (never a guess that doubles the total)
+      const qty = typeof ex.qty === "function" ? ex.qty(f) : ex.qty === "people" ? Math.min(f.people || 1, 6) : ex.qty || 1;
       return { item, why, search_query: sq.replace("{people}", String(Math.min(Math.max(people, 1) === 1 ? 2 : people, 6))), match_any: any, avoid, required_attributes: [], nice_to_have: ex.nice ? ex.nice(f) : [],
         price_min: lo, price_max: hi, priority: pri, qty, _takes: ex.takes || [], ...(ex.req ? { required_attributes: ex.req.slice() } : {}) };
     });
@@ -313,6 +319,16 @@ async function plAi(env, q, country, rulesFacts) {
   return { plan: null, why: whys.join("; ") || "no AI", tries };
 }
 
+// The shops for one item: the general shops (they sell everything) and at most PL_SPECIALISTS specialist shops,
+// from the normal search's own plan (srchPlan: robots.txt, kinds of product, currency). No in-store flyers.
+function plShops(q, country) {
+  const list = srchPlan(q, country).shops.filter((s) => !s.flyer).map((s) => cmpShopById(s.id)).filter(Boolean);
+  const pick = (xs) => xs.map((s) => ({ id: s.id, name: s.name }));
+  const general = list.filter((s) => s.sells.includes("*"));
+  // no general shop (the UK list has none): a few more specialists, since they are all the item gets
+  return { general: pick(general), special: pick(list.filter((s) => !s.sells.includes("*")).slice(0, general.length ? PL_SPECIALISTS : PL_SPECIALISTS * 2)) };
+}
+
 // ---------- 4. The plan: AI or rules, then the checks that never trust the AI ----------
 const plCacheKey = (q, country) => `https://search-cache.eish.veldwire.com/plan-${PL_VER}/${country}/${encodeURIComponent(plNorm(q).slice(0, PL_MAX))}`;
 const plMem = new Map();
@@ -329,7 +345,7 @@ async function plMake(env, q, country) {
   items.sort((a, b) => a.priority - b.priority);
   items = items.slice(0, PL_ITEMS);
   const loose = plAttach(items, hard, q);   // a hard requirement is never dropped
-  const out = { facts, requirements: hard.map((h) => h.text), unplaced: loose, items: items.map(({ _takes, ...it }) => it), source: ai.plan ? "ai" : "rules", goal: rules.goal,
+  const out = { facts, requirements: hard.map((h) => h.text), unplaced: loose, items: items.map(({ _takes, ...it }) => ({ ...it, shops: plShops(it.search_query, country) })), source: ai.plan ? "ai" : "rules", goal: rules.goal,
     model: ai.plan ? ai.model : "rules", why: ai.why, ai_tries: ai.tries };
   return out;
 }
@@ -385,4 +401,43 @@ async function apiPlanVerdicts(req, env) {
     } catch { /* no verdicts: the page says not enough history */ }
   }
   return json({ verdicts: out }, 200, { "cache-control": "no-store" });
+}
+
+// GET /api/plan/shop?q=&c=&shop=  -> { shop, name, status, items }  (the same answer as /api/search/shop)
+// One item's search at one shop, for a plan. The same steps as the normal search (srchClean, the item's shops from
+// srchPlan, robots.txt, the per-visitor limit, the shop's own search with the SRCH_TIMEOUT wait and a background
+// fill, srchFilter) and the same cache entry, so a plan and a search share answers. The only difference: the per-shop
+// limit is the planner's own (PL_SHOP_PER_MIN / PL_SLOW_PER_MIN), so plans never make a shop "busy" for searches.
+async function apiPlanShop(req, env, ctx) {
+  const sp = new URL(req.url).searchParams;
+  const v = srchClean(sp.get("q")); if (v.error) return json({ error: v.error }, 400);
+  const country = srchCountry(sp.get("c") || srchVisitorCc(req)); if (!country) return json({ error: "Choose South Africa or the UK." }, 400);
+  const shop = cmpShopById(sp.get("shop") || "");
+  const ok = shop && !shop.flyer && Object.values(plShops(v.q, country)).some((xs) => xs.some((s) => s.id === shop.id));
+  if (!ok) return json({ error: "unknown shop" }, 400);
+  const base = { shop: shop.id, name: shop.name };
+  const key = srchCacheUrl(shop.id, country, v.q);
+  const hit = await srchCacheGet(key);
+  if (hit) return json({ ...hit, cached: true });
+  if (!isE2E(req, env) && await cmpIpLimited(env, srchIp(req))) return json({ ...base, status: "busy", items: [] }, 429);
+  const rb = await cmpRobotsOk(env, shop);
+  if (rb === false) { const out = { ...base, status: "robots", items: [], checked_at: now() }; await srchCachePut(key, out, 6 * 3600); return json(out); }
+  if (rb === "retry") return json({ ...base, status: "error", items: [] });
+  if (await overLimit(env, shop.slow ? "plslow" : "plshop", shop.id, shop.slow ? PL_SLOW_PER_MIN : PL_SHOP_PER_MIN)) return json({ ...base, status: "busy", items: [] });
+  let list, status = "ok", timer = null;
+  const run = CMP_SEARCH[shop.kind](shop, srchShopQ(v.q));
+  try {
+    list = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new CmpError("timeout", "slow")), SRCH_TIMEOUT); })]);
+  } catch (e) { status = e instanceof CmpError && e.kind === "blocked" ? "blocked" : e instanceof CmpError && e.kind === "slow" ? "slow" : "error"; }
+  finally { clearTimeout(timer); }
+  if (status === "slow" && ctx && ctx.waitUntil) ctx.waitUntil(run.then((l) => { const items = srchFilter(v.q, shop, l, {}); return srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL); }).catch(() => {}));
+  else if (status === "slow") run.catch(() => {});
+  if (status !== "ok") return json({ ...base, status, items: [] });
+  const info = {};
+  const items = srchFilter(v.q, shop, list, info);
+  const out = { ...base, status: items.length ? "ok" : "none", items, checked_at: now() };
+  if (info.hidden) out.hidden = info.hidden;
+  const put = srchCachePut(key, out, SRCH_TTL);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(put); else await put;
+  return json(out);
 }

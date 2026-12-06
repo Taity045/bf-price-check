@@ -958,7 +958,7 @@ async function keepPut(env, k, v, ttl) {
 // rows written per day. Without the binding (unit tests, old config) they fall back to the D1 table
 // `rl`. If the limiter itself fails, the request is allowed (fail open): a limiter outage must not
 // take the site down.
-const RL_BINDING = { check: "RL_CHECK", snap: "RL_SNAP", req: "RL_REQ", verdict: "RL_VERDICT", others: "RL_OTHERS", cmp: "RL_CMP_IP", cmpshop: "RL_CMP_SHOP", cmpslow: "RL_CMP_SLOW", search: "RL_SEARCH" };
+const RL_BINDING = { check: "RL_CHECK", snap: "RL_SNAP", req: "RL_REQ", verdict: "RL_VERDICT", others: "RL_OTHERS", cmp: "RL_CMP_IP", cmpshop: "RL_CMP_SHOP", cmpslow: "RL_CMP_SLOW", search: "RL_SEARCH", plshop: "RL_PLAN_SHOP", plslow: "RL_PLAN_SLOW" };
 async function overLimit(env, bucket, key, limit) {
   const b = env[RL_BINDING[bucket]];
   try {
@@ -1255,6 +1255,7 @@ export default {
       // AI Shopping Assistant (src/assist.js): GET ?q=&c= or POST {q, c}
       if (url.pathname === "/api/plan") return req.method === "GET" || req.method === "POST" ? await apiPlan(req, env, ctx) : json({ error: "method not allowed" }, 405);
       if (url.pathname === "/api/plan/verdicts") return await apiPlanVerdicts(req, env);
+      if (url.pathname === "/api/plan/shop") return await apiPlanShop(req, env, ctx);
       if (url.pathname === "/api/assist") return req.method === "GET" || req.method === "POST" ? statsTap(req, env, ctx, "assist", await apiAssist(req, env, ctx)) : json({ error: "method not allowed" }, 405);
       // AB-5: read-only daily totals (Bearer AGG_STATS_KEY; 404 without it)
       if (url.pathname === "/api/agg-stats") return await apiAggStats(req, env);
