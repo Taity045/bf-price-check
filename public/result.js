@@ -797,7 +797,9 @@ async function search(q, c, opt = {}) {
     // AB-43: no product with all of the words: the AI Shopping Assistant searches for the same words (once), so a
     // search is never a dead end. Not when no shop could answer (then the AI can't search them either).
     const answered = !shops.length || done.some((s) => ["ok", "none"].includes(results[s.id].status));
-    if (empty && plan.ai_fallback && answered && !fellBack && !opt.noAi) {
+    // a shop that failed or was too slow: no AI fallback (it would search the same shops again); Ask AI instead stays
+    const failed = done.some((s) => ["slow", "error", "busy", "blocked"].includes(results[s.id].status));
+    if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
       fellBack = true;
       assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
       return;
@@ -992,10 +994,12 @@ async function plan(q, c) {
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`
     + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${x.it.qty > 1 ? ` · ${x.it.qty} × = ${esc(money(p.price * x.it.qty, p.currency || cur))}` : ""}</span>${verdictTxt(x, p) ? `<span class="vd">${esc(verdictTxt(x, p))}</span>` : ""}</div>`
     + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></div>`;
+  // an item is done when every shop asked has answered and no specialist shop is still to be asked
+  const isDone = (x) => x.planned && x.shops.every((s) => x.results[s.id]) && (!x.waitSpecial || !!(x.res && x.res.pick));
   const render = () => {
     if (my !== searchId) return;
     $("plList").innerHTML = items.map((x) => {
-      const it = x.it, done = x.planned && x.shops.every((s) => x.results[s.id]);
+      const it = x.it, done = isDone(x);
       const specs = [(it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
       let body;
       if (x.res && x.res.pick) body = product(x, x.res.pick);
@@ -1007,9 +1011,9 @@ async function plan(q, c) {
         + (it.why ? `<p class="why">${esc(it.why)}</p>` : "") + (specs ? `<p class="small sh2">${esc(specs)}</p>` : "") + body
         + (done ? `<p class="small sshops">${esc(shopLine(x))}</p>` : "") + "</li>";
     }).join("");
-    const allDone = items.every((x) => x.planned && x.shops.every((s) => x.results[s.id]));
+    const allDone = items.every(isDone);
     const got = items.filter((x) => x.res && x.res.pick);
-    if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter((x) => x.planned && x.shops.every((s) => x.results[s.id])).length} done.`; return; }
+    if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
     const total = got.reduce((n, x) => n + x.res.pick.price * (x.it.qty || 1), 0), must = got.filter((x) => x.it.priority === 1).reduce((n, x) => n + x.res.pick.price * (x.it.qty || 1), 0);
     $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${((Date.now() - t0) / 1000).toFixed(1)} s).`;
     $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") : "";
@@ -1019,38 +1023,39 @@ async function plan(q, c) {
     $("plNote").classList.toggle("hidden", !missing.length);
   };
   render();
-  // Step 2: one search plan per item, then every shop of every item, PL_CONC requests at a time
-  const tasks = items.map((x) => ({ x }));
+  // Step 2: each item's general shops first (Takealot, Loot); then, only for items with no pick inside the band yet,
+  // at most 2 specialist shops. The plan lists both (from the normal search's shops). /api/plan/shop answers like
+  // /api/search/shop (same cache), with the planner's own per-shop limit. PL_CONC requests at a time.
   const ask = async (u) => { try { const r = await fetch(u, { signal }); return await r.json(); } catch { return null; } };
-  let looking = 0;   // item searches still in flight: they add shop searches, so a worker waits for them
-  const worker = async () => {
-    while (tasks.length || looking) {
-      if (my !== searchId) return;
-      if (!tasks.length) { await new Promise((ok) => setTimeout(ok, 60)); continue; }
-      const t = tasks.shift(), x = t.x;
-      if (!t.shop) {
-        looking++;
-        const sp = await ask(`/api/search?q=${encodeURIComponent(x.it.search_query)}&c=${c}`);
-        looking--;
+  const runShops = async (tasks) => {
+    const worker = async () => {
+      while (tasks.length) {
         if (my !== searchId) return;
-        x.shops = sp && Array.isArray(sp.shops) ? sp.shops.filter((s) => !s.flyer) : [];
-        x.q = sp && sp.q ? sp.q : x.it.search_query;
-        x.planned = true;
-        for (const s of x.shops) tasks.push({ x, shop: s });
-        x.res = plPick(x.it, x.rows); render(); continue;
+        const { x, shop } = tasks.shift();
+        const u = `/api/plan/shop?q=${encodeURIComponent(x.it.search_query)}&c=${c}&shop=${encodeURIComponent(shop.id)}`;
+        let r = await ask(u);
+        if (my !== searchId) return;
+        // a slow shop goes on in the background and fills the cache: ask once more before saying it was too slow
+        if (r && r.status === "slow") { await new Promise((ok) => setTimeout(ok, PL_SLOW_RETRY)); if (my !== searchId) return; r = (await ask(u)) || r; if (my !== searchId) return; }
+        x.results[shop.id] = r && r.status ? r : { status: "error", items: [] };
+        for (const it of x.results[shop.id].items || []) x.rows.push({ ...it, shop: shop.name });
+        x.res = plPick(x.it, x.rows);
+        render();
       }
-      const u = `/api/search/shop?q=${encodeURIComponent(x.q)}&c=${c}&shop=${encodeURIComponent(t.shop.id)}`;
-      let r = await ask(u);
-      if (my !== searchId) return;
-      // a slow shop goes on in the background and fills the cache: ask once more before saying it was too slow
-      if (r && r.status === "slow") { await new Promise((ok) => setTimeout(ok, PL_SLOW_RETRY)); if (my !== searchId) return; r = (await ask(u)) || r; if (my !== searchId) return; }
-      x.results[t.shop.id] = r && r.status ? r : { status: "error", items: [] };
-      for (const it of x.results[t.shop.id].items || []) x.rows.push({ ...it, shop: t.shop.name });
-      x.res = plPick(x.it, x.rows);
-      render();
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(PL_CONC, tasks.length) }, worker));
   };
-  await Promise.all(Array.from({ length: PL_CONC }, worker));
+  for (const x of items) { const sh = x.it.shops || {}; x.shops = (sh.general || []).slice(); x.waitSpecial = (sh.special || []).length > 0; x.planned = true; }
+  render();
+  await runShops(items.flatMap((x) => x.shops.map((shop) => ({ x, shop }))));
+  if (my !== searchId) return;
+  const more = [];
+  for (const x of items) {
+    if (!(x.res && x.res.pick)) for (const shop of (x.it.shops || {}).special || []) { x.shops.push(shop); more.push({ x, shop }); }
+    x.waitSpecial = false;
+  }
+  render();
+  await runShops(more);
   // the saved verdict of each pick, only when it was made at today's price; else "not enough history"
   const picks = items.filter((x) => x.res && (x.res.pick || x.res.closest)).map((x) => x.res.pick || x.res.closest);
   let vs = {};
