@@ -242,3 +242,21 @@ describe("AB-49: optional AI order (free models only)", () => {
     assert.deepEqual(d.order, [0, 1, 2, 3]); assert.equal(d.by, "rules");
   });
 });
+
+// Found by the hand-check of the live AFTER run (7 Dec): wrong items in the top 3
+describe("AB-49: hand-check fixes", () => {
+  test("a motorcycle part is after the headlamps; a stove is after the gas canisters; a seat cushion after the chairs", () => {
+    assert.deepEqual(titles("headlamp", [{ title: "LED Headlamp Rechargeable", price: 150 }, { title: "Square Halogen Headlight Headlamp for Honda Harley Motorcycle", price: 780 }]), ["LED Headlamp Rechargeable", "r2:Square Halogen Headlight Headlamp for Honda Harley Motorcycle"]);
+    assert.equal(titles("motorcycle headlamp", [{ title: "Headlamp for Honda Motorcycle", price: 780 }])[0], "Headlamp for Honda Motorcycle");
+    assert.deepEqual(titles("gas canister", [{ title: "Portable Single Butane Canister Gas Stove", price: 230 }, { title: "Butane Gas Canisters 220g", price: 129 }]), ["Butane Gas Canisters 220g", "r2:Portable Single Butane Canister Gas Stove"]);
+    assert.ok(W.srchPartOf("chair", ["gel", "seat", "cushion", "office", "chair", "black"], ["office", "chair"]));
+    assert.ok(!W.srchPartOf("bag", ["sleeping", "bag", "with", "pillow"], ["sleeping", "bag"]));
+    assert.ok(!W.srchPartOf("chair", ["arm", "chair"], ["chair"]), "an arm chair is a chair");
+  });
+  test("a second, looser search keeps both words of toilet paper and baby formula; k-way tent may drop k-way", () => {
+    const items = [{ title: "Kraft Paper Roll", price: 30 }];
+    assert.equal(W.srchMoreQ("toilet paper 9 roll", items), null);
+    assert.equal(W.srchMoreQ("baby formula", [{ title: "Braai Cleaner Formula", price: 100 }]), null);
+    assert.equal(W.srchMoreQ("k-way tent", []).q, "tent");
+  });
+});
