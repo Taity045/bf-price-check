@@ -482,6 +482,8 @@ function srchPartOf(head, tw, q) {
   const at = (w) => w === head || w === head + "s" || w === head + "es" || head === w + "s" || (SRCH_SYN_OF.get(head) || []).includes(w);
   const h = tw.findIndex(at);
   if (h < 0) return false;
+  // a cushion or cover before the main word is a part too ("Gel Seat Cushion ... Office Chair"), not "with a cushion"
+  for (let i = 0; i < h; i++) if (/^(?:cushions?|covers?)$/.test(tw[i]) && !qs.has(tw[i]) && !qs.has(tw[i].replace(/s$/, "")) && !tw.slice(i, h).some((w) => /^(?:with|incl|includes?|including|and|plus|free)$/.test(w))) return true;
   const nx = tw[h + 1];
   return !!nx && SRCH_PART.has(nx) && !qs.has(nx) && !qs.has(nx.replace(/s$/, ""));
 }
@@ -597,6 +599,9 @@ function srchFilter(q, shop, list, info) {
     else if (genAcc && srchGenAcc(title)) row.rank = 1;
     else if (brandOnly && SRCH_MINOR.test(cmpNorm(title))) row.rank = 1;
     if ((petLast && SRCH_PET.test(t)) || srchForOnly(head, title)) row.rank = 2;
+    // a motorcycle part is not a part for the thing searched ("Headlamp ... Motorcycle ... Honda Harley"); a stove is not a gas canister (AB-49)
+    if (!row.rank && /\b(?:motorcycles?|motorbikes?|harley|honda|yamaha|suzuki|kawasaki|automotive)\b/.test(t) && !/\b(?:motorcycles?|motorbikes?|harley|honda|yamaha|suzuki|kawasaki|automotive)\b/.test(nq)) row.rank = 2;
+    if (!row.rank && /^(?:canisters?|cartridges?)$/.test(head || "") && /\b(?:stoves?|burners?|cookers?|heaters?|lanterns?)\b/.test(t) && !/\b(?:stoves?|burners?|cookers?|heaters?|lanterns?)\b/.test(nq)) row.rank = 2;
     // a baby sleeping bag is after the sleeping bags for people, unless the search says baby (AB-49)
     if (humanSleepingBag && !row.rank && /\b(?:baby|babies|infant|newborn|toddler)\b|\b\d+ ?- ?\d+ ?months?\b/.test(t) && !/\b(?:baby|babies|infant|newborn|toddler)\b/.test(nq)) row.rank = 2;
     // AB-49: a part word right after the main word ("Tent Pegs", "Office Chair Castors"), and toys (pets: see petLast above)
@@ -614,13 +619,14 @@ function srchFilter(q, shop, list, info) {
 
 // AB-49: the second shop search when fewer than 3 products have every word, or null. With soft words: the core
 // words only ("grey tent" -> "tent"). No product with every core word, for a kind of product we know: the main
-// word only ("k-way tent" -> "tent"), and the other words may be missing (loose).
+// word only ("k-way tent" -> "tent"), and the other words may be missing (loose). Only when the main word alone names the
+// kind of product (tent, bike): "toilet paper" or "baby formula" must keep both words.
 function srchMoreQ(q, items) {
   const full = (items || []).filter((i) => !i.near && !((i.rank || 0) >= 2)).length;
   if (full >= 3) return null;
   const { core, soft } = srchSplit(q), fq = srchShopQ(q);
   const head = srchDevice(fq) ? null : srchHead(q);
-  if (!full && core.length >= 2 && head && cmpCatOf(fq)) return { q: srchShopQ(head), loose: core.filter((w) => w !== head) };
+  if (!full && core.length >= 2 && head && cmpCatOf(head)) return { q: srchShopQ(head), loose: core.filter((w) => w !== head) };
   if (soft.length) return { q: srchShopQ(core.join(" ")), loose: null };
   return null;
 }
