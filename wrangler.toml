@@ -101,6 +101,7 @@ binding = "AI"
 SITE_URL = "https://bf-price-check.tm-deal-lab.workers.dev"
 MAIL_FROM = "no-reply@veldwire.com"
 ALERTS = "off"
+SEARCH_RERANK = "off"   # AB-49: "on" = an AI order for searches with low rule confidence (free models only)
 AI_MATCH = "on"   # "off" = compare uses the rules only (no Workers AI calls)
 WALL = "off"   # turn on when there are at least ~10 real fake-discount catches from ZA/UK shops
 
