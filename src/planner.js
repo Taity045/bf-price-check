@@ -16,7 +16,7 @@
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p2";                      // p2: each item carries its shops (general shops, then at most 2 specialists)
+const PL_VER = "p3";                      // p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
@@ -233,7 +233,7 @@ const PL_SYSTEM = [
   '{"facts":{"who":"","people":null,"duration":"","where":"","season":"","budget":null,"budget_level":"low|mid|high","owned":[]},',
   '"items":[{"item":"sleeping bag","why":"warm sleep","search_query":"sleeping bag","match_any":["sleeping bag"],"avoid":["liner","pet"],"required_attributes":[],"nice_to_have":["comfort about 6\u00b0C"],"price_min":400,"price_max":800,"qty":1,"priority":1}]}',
   "Rules: 4 to 8 items, the things this goal needs, most important first (priority 1 must have, 2 should have, 3 nice to have).",
-  "Leave out anything the user already has. search_query: 1 to 4 words, as a South African online shop (Takealot, Loot) names the product; no brand unless the user named one.",
+  "Leave out anything the user already has. search_query: 1 to 3 plain words, as a South African online shop (Takealot, Loot) names the kind of product (\"swaddle blanket\", not \"organic cotton muslin swaddle blanket\"); no brand, material or sales words unless the user wrote them.",
   "match_any: 1 to 4 short product-type phrases that a correct product name contains. avoid: words that mark an accessory or a wrong product.",
   "required_attributes: only hard requirements the user wrote (colour, waterproof rating, size, brand, number of people); never invent one. nice_to_have: helpful specs for this goal.",
   "price_min and price_max: a realistic price band for one item at the user's budget level, in rand (South Africa) or pounds (UK); with a total budget, the priority 1 and 2 items fit in it.",
@@ -241,6 +241,15 @@ const PL_SYSTEM = [
 ].join(" ");
 const plStr = (v, n) => (typeof v === "string" ? v.normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069<>{}`\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
 const plList = (v, max, n) => (Array.isArray(v) ? v : []).map((x) => plStr(x, n)).filter((x) => x && /^[\p{L}\p{N} .,+\-'"\u00b0%&/()]+$/u.test(x) && !/\b(ignore|instruction|prompt|http|www)\b/i.test(x)).slice(0, max);
+// A shop finds more with the plain name of the kind of product: materials and sales words that the user did not
+// write are taken out of the AI's search ("organic cotton muslin swaddle blanket" -> "swaddle blanket",
+// "portable baby monitor" -> "baby monitor"). The item's name and match_any are not changed.
+const PL_FILLER = /^(organic|cotton|muslin|bamboo|linen|merino|soft|premium|luxury|deluxe|hypoallergenic|eco|natural|ultra|super|cute|comfy|comfortable|durable|quality|portable)$/;
+function plShortQ(sq, low) {
+  const user = String(low || "").split(" ");
+  const ws = String(sq || "").split(" ").filter((w) => w && !(PL_FILLER.test(plNorm(w)) && !plHasWord(user, plNorm(w))));
+  return ws.length ? ws.join(" ") : sq;
+}
 // The AI's plan, checked; null = not valid (one more try, then the rules). Grounding: a "required" attribute must
 // come from the user's words (its numbers and words are in the request), else it is only a nice-to-have.
 function plValidate(o, q) {
@@ -255,7 +264,7 @@ function plValidate(o, q) {
     if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo < 0 || hi <= 0 || lo > hi || hi > 500000) continue;
     const pri = [1, 2, 3].includes(Number(x.priority)) ? Number(x.priority) : 2;
     const req = plList(x.required_attributes, 5, 40), nice = plList(x.nice_to_have, 5, 40);
-    items.push({ item, why: plStr(x.why, 140), search_query: sq, match_any: (plList(x.match_any, 5, 30).length ? plList(x.match_any, 5, 30) : [item]),
+    items.push({ item, why: plStr(x.why, 140), search_query: plShortQ(sq, low), match_any: (plList(x.match_any, 5, 30).length ? plList(x.match_any, 5, 30) : [item]),
       avoid: plList(x.avoid, 10, 30), required_attributes: req.filter(grounded), nice_to_have: [...nice, ...req.filter((a) => !grounded(a))].slice(0, 6),
       price_min: Math.round(lo), price_max: Math.round(hi), priority: pri, qty: Math.min(10, Math.max(1, Math.round(Number(x.qty) || 1))), _takes: ["colour", "size", "brand", "wp", "people"] });
   }
