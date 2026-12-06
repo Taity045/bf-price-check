@@ -175,9 +175,9 @@ describe("home page: the built page", () => {
   execFileSync("python3", ["build.py"], { cwd: new URL("../../", import.meta.url), stdio: "ignore" });
   const worker2 = readFileSync(new URL("../../dist/worker.js", import.meta.url), "utf8");
   const html = JSON.parse(worker2.match(/\nconst HTML = (".*");\n/)[1]);
-  test("3 mode pills: Find a product, Verify a deal, Ask AI; no camera button", () => {
+  test("4 mode pills: Find a product, Verify a deal, Ask AI, Plan a list (the shopping planner); no camera button", () => {
     const pills = [...html.matchAll(/<button type="button" class="mode" data-m="(\w+)" aria-pressed="false">([^<]+)<\/button>/g)].map((m) => m[1] + ":" + m[2]);
-    assert.deepEqual(pills, ["find:Find a product", "verify:Verify a deal", "ai:Ask AI"]);
+    assert.deepEqual(pills, ["find:Find a product", "verify:Verify a deal", "ai:Ask AI", "plan:Plan a list"]);
     assert.ok(!/camera|type="file"|capture=/i.test(html), "no camera or image upload");
   });
   test("today's genuine deals, quick searches, the AI block with the law student example", () => {
