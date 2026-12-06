@@ -103,3 +103,15 @@ MAIL_FROM = "no-reply@veldwire.com"
 ALERTS = "off"
 AI_MATCH = "on"   # "off" = compare uses the rules only (no Workers AI calls)
 WALL = "off"   # turn on when there are at least ~10 real fake-discount catches from ZA/UK shops
+
+# Shopping planner (src/planner.js /api/plan/shop): its own per-shop searches per minute (PL_SHOP_PER_MIN,
+# PL_SLOW_PER_MIN), apart from the normal search's, so plans never make a shop busy for people searching by name.
+[[ratelimits]]
+name = "RL_PLAN_SHOP"
+namespace_id = "7111"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "RL_PLAN_SLOW"
+namespace_id = "7112"
+simple = { limit = 2, period = 60 }

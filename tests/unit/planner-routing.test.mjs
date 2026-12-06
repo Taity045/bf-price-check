@@ -1,0 +1,129 @@
+// The search box modes and the planner's shop searches:
+//   - a goal ("solo camping 2 nights", "set up a home office") goes to the planner with no pill or with Ask AI;
+//     a product name or a one-product need does not; Find a product keeps the normal search;
+//   - Verify a deal checks links only;
+//   - the planner asks each item's general shops first and at most 2 specialist shops after, through
+//     /api/plan/shop, which has its own per-shop limit (never the normal search's);
+//   - an empty search where a shop failed does not go on to the AI (it would search the same shops again).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+import { W, worker } from "../helpers/load-worker.mjs";
+import { testDb } from "../helpers/db.mjs";
+
+const page = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
+const rj = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
+const GOAL_RE = (0, eval)(page.match(/const GOAL_RE = (\/.+\/i);\n/)[1]);
+const ASK_RE = (0, eval)(page.match(/const ASK_RE = (\/.+\/i);\n/)[1]);
+
+const GOALS = ["solo camping 2-3 nights near Hermanus, not fancy", "set up a home office under R10k", "baby nursery basics", "braai for 20 people this weekend",
+  "I want to start cycling to work", "monthly groceries for a family of four on a budget", "back to school for my grade 5 son", "build a gaming PC for 1440p under R25000",
+  "moving house next month, need packing stuff", "gift for a runner under R1000", "going camping this weekend", "we have a baby on the way", "what do I need for a hiking trip",
+  "everything for my first flat", "setting up a nursery", "camping trip with the kids", "kit out a home gym", "birthday party for my daughter", "gift ideas for my dad"];
+// one product, a one-product need, a model or a kind of product: not a goal
+const NOT = ["iphone 16", "ps5 slim", "camping chair", "camping tent", "home office desk", "running watch", "best running watch under R6000", "laptop for coding under R15000",
+  "where can i buy a camping tent", "headphones for running", "gaming pc under R20000", "baby monitor", "nappies size 3", "office chair", "Case for iPhone 16", "coca cola",
+  "gift card", "Charger for MacBook Air", "braai tongs", "school shoes", "bike helmet", "need a laptop", "budget laptop"];
+
+describe("the box: goals go to the planner", () => {
+  test("goal requests match the goal rule", () => { for (const q of GOALS) assert.ok(GOAL_RE.test(q), q); });
+  test("product names and one-product needs do not", () => { for (const q of NOT) assert.ok(!GOAL_RE.test(q), q); });
+  test("no pill or Ask AI: a goal opens the planner; Find a product keeps the normal search; a URL with no mode too", () => {
+    assert.match(page, /\(mode === "plan" \|\| \(\(mode === "" \|\| mode === "ai"\) && GOAL_RE\.test\(s\)\)\)/);
+    assert.match(page, /if \(kind === "plan" \|\| \(!kind && wantPlan\(q\)\)\)/);
+    assert.equal((page.match(/\(!s?p\.get\("m"\) && GOAL_RE\.test\(qn?\)\)/g) || []).length, 2, "both ?q= handlers");
+  });
+  test("a goal that is also a need ('gift for my dad under R500') is a plan, not 3 picks of one product", () => {
+    const q = "a gift for my dad who loves braaiing under R500";
+    assert.ok(ASK_RE.test(q) && GOAL_RE.test(q));
+  });
+  test("recent searches remember a plan and open it again as a plan", () => {
+    assert.match(page, /m: m === "ai" \|\| m === "plan" \? m : "find"/);
+    assert.match(page, /m: x\.m === "ai" \|\| x\.m === "plan" \? x\.m : "find"/);
+    assert.match(page, /P\.addRecent\(q, "plan", cc\)/);
+  });
+});
+
+describe("the box: Verify a deal checks links only", () => {
+  test("a product name with the Verify pill gets a clear message, not a search", () => {
+    assert.match(page, /if \(!isLink\(v\) && mode === "verify"\) \{ showError\("Paste a product link from a shop to verify its price\./);
+    assert.match(page, /mode === "verify" \? MODE_GO\.verify/);
+  });
+});
+
+describe("search: an empty result where a shop failed does not go on to the AI", () => {
+  test("the AI fallback needs every shop to have answered", () => {
+    assert.match(rj, /const failed = done\.some\(\(s\) => \["slow", "error", "busy", "blocked"\]\.includes\(results\[s\.id\]\.status\)\);/);
+    assert.match(rj, /if \(empty && plan\.ai_fallback && answered && !failed && !fellBack && !opt\.noAi\)/);
+  });
+});
+
+describe("planner: the shops for each item", () => {
+  const ids = (xs) => xs.map((s) => s.id);
+  test("general shops, then at most 2 specialists from the normal search's plan; no flyers", () => {
+    const helmet = W.plShops("bike helmet", "ZA");
+    assert.deepEqual(ids(helmet.general), ["takealot", "loot"]);
+    assert.ok(helmet.special.length <= 2 && helmet.special.length > 0);
+    const nappies = W.plShops("nappies newborn", "ZA");
+    assert.ok(!ids([...nappies.general, ...nappies.special]).some((id) => /flyer|flm/.test(id)));
+    assert.ok(nappies.special.length <= 2);
+  });
+  test("the UK has no general shop: up to 4 specialists", () => {
+    const k = W.plShops("bike helmet", "GB");
+    assert.equal(k.general.length, 0);
+    assert.ok(k.special.length > 2 && k.special.length <= 4);
+  });
+  test("every plan item carries its shops", async (t) => {
+    const { env } = testDb(t);
+    W.asAiReset(); W.asOrReset(); W.asRlReset();
+    const log = console.log; console.log = () => {}; t.after(() => { console.log = log; });
+    const d = await (await worker.fetch(new Request("https://eish.veldwire.com/api/plan?q=" + encodeURIComponent("I want to start cycling to work") + "&c=ZA", { headers: { "cf-connecting-ip": "198.51.100.77" } }), env, {})).json();
+    assert.ok(d.items.every((x) => x.shops && x.shops.general.length === 2 && x.shops.special.length <= 2));
+  });
+});
+
+describe("planner: /api/plan/shop", () => {
+  const take = (products) => ({ sections: { products: { results: products.map(([title, price], i) => ({ product_views: { core: { id: 5000 + i, title, slug: "x" }, buybox_summary: { prices: [price] }, stock_availability_summary: { is_in_stock: true } } })) } } });
+  function setup(t, { planOk = true } = {}) {
+    const { env } = testDb(t);
+    const calls = { plan: 0, cmp: 0 };
+    env.RL_PLAN_SHOP = { limit: async () => { calls.plan++; return { success: planOk }; } };
+    env.RL_PLAN_SLOW = env.RL_PLAN_SHOP;
+    env.RL_CMP_SHOP = { limit: async () => { calls.cmp++; return { success: true }; } };
+    env.RL_CMP_IP = { limit: async () => ({ success: true }) };
+    env.RL_SEARCH = env.RL_CMP_IP;
+    const real = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (/\/robots\.txt$/.test(url)) return new Response("", { status: 404 });
+      if (/api\.takealot\.com\/rest\/v-1-11-0\/searches\/products/.test(url)) return Response.json(take([["Adult Road Bike Helmet", 599], ["Helmet Light Mount", 99]]));
+      return new Response("not mocked", { status: 599 });
+    };
+    t.after(() => { globalThis.fetch = real; });
+    return { env, calls };
+  }
+  const get = (env, q, shop) => worker.fetch(new Request(`https://eish.veldwire.com/api/plan/shop?q=${encodeURIComponent(q)}&c=ZA&shop=${shop}`, { headers: { "cf-connecting-ip": "203.0.113.50" } }), env, {});
+  test("the same answer as a search (the shop's real products, filtered), counted on the planner's own limit only", async (t) => {
+    const { env, calls } = setup(t);
+    const d = await (await get(env, "bike helmet", "takealot")).json();
+    assert.equal(d.status, "ok");
+    assert.ok(d.items.some((x) => x.title === "Adult Road Bike Helmet"));
+    assert.equal(calls.plan, 1); assert.equal(calls.cmp, 0, "the normal search's per-shop limit is not used");
+  });
+  test("over the planner's limit: busy (the normal search still has its own)", async (t) => {
+    const { env, calls } = setup(t, { planOk: false });
+    assert.equal((await (await get(env, "bike helmet", "takealot")).json()).status, "busy");
+    assert.equal(calls.cmp, 0);
+  });
+  test("only the item's shops: a computer shop for a tent, a flyer or an unknown shop is refused", async (t) => {
+    const { env } = setup(t);
+    assert.equal((await get(env, "2 person tent", "evetech")).status, 400);
+    assert.equal((await get(env, "nappies newborn", "pnpflyer")).status, 400);
+    assert.equal((await get(env, "nappies newborn", "nope")).status, 400);
+  });
+  test("the page asks the general shops first and the specialists only for items with no pick, through /api/plan/shop", () => {
+    assert.match(rj, /\/api\/plan\/shop\?q=/);
+    assert.ok(!/\/api\/search\?q=\$\{encodeURIComponent\(x\.it\.search_query\)/.test(rj), "no /api/search call per item");
+    assert.match(rj, /if \(!\(x\.res && x\.res\.pick\)\) for \(const shop of \(x\.it\.shops \|\| \{\}\)\.special \|\| \[\]\)/);
+  });
+});
