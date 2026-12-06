@@ -232,10 +232,12 @@ dialog.dlg-fb[open]{display:block;position:fixed;z-index:20;left:12px;right:12px
 .cmp .os b{font-size:16px}
 .cmp .ot{display:block;font-size:13px;color:var(--mut);overflow-wrap:anywhere;margin-top:2px}
 .cmp .op{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.cmp .live-row .op{max-width:48%}.cmp .live-row a{min-height:44px}
+#others .charthead{flex-wrap:wrap;column-gap:10px}
+.cmp .live-row .op{max-width:48%}
 @media(max-width:480px){.cmp .live-row{display:grid;gap:4px}.cmp .live-row .op{max-width:none;text-align:left;align-items:flex-start}}
 .cmp .op .num{font-size:17px;font-weight:600}
 .cmp .op a{min-height:32px}
+.cmp .live-row .op a{min-height:44px}
 .cmp .tag{display:inline-block;margin:4px 6px 0 0;padding:1px 6px;font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.02em;border:1.5px solid var(--line);border-radius:2px;color:var(--mut);white-space:nowrap}
 .cmp .tag.sure{border-color:var(--good);color:var(--good)}
 .cmp .tag.cheap{background:var(--acc);color:var(--acc-ink);border-color:var(--ink)}
@@ -631,15 +633,18 @@ html.sv #savedView{display:block!important}
       <button type="button" id="again">Check again</button>
     </div>
 
-    <section class="card hidden" id="others" style="margin-top:16px" aria-labelledby="othersTitle" aria-busy="false">
+    <section class="card hidden" id="others" tabindex="-1" style="margin-top:16px" aria-labelledby="othersTitle" aria-busy="false">
       <div class="charthead"><h3 id="othersTitle">Other shops</h3><span class="small" id="cmpStatus" aria-live="polite"></span></div>
       <div class="prog" id="cmpProg"><i></i></div>
       <ul class="olist cmp" id="otherList"></ul>
       <p class="small" id="cmpSum"></p>
       <details id="cmpHow"><summary>How we match</summary>
+        <p class="note hidden" id="liveMatchHelp">We check the barcode or the brand and model number on each shop’s product page. Only confirmed in-stock offers checked within 15 minutes qualify. Delivered totals include the shop’s published nationwide fee for one item. Where delivery depends on your address or basket, check the fee at checkout.</p>
+        <div id="standardMatchHelp">
         <p class="note"><b>Same barcode</b> and <b>Same model number</b> mean it is the same product. <b>Same name and specs</b> means the name, size and storage match, but the shop shows no barcode or model number, so check the colour and model on the shop's page.</p>
         <p class="note"><b>Same product (AI check)</b> means the names are not the same word for word, and an AI check of the two names says it is the same product. The AI only reads the two names. The price and the link come from the shop. Check the model and colour on the shop's page.</p>
         <p class="note">We search each shop's own website and show only exact matches. Prices are from the shop when we checked (see the time on each row). Delivery is not included.</p>
+        </div>
       </details>
     </section>
   </section>
@@ -1337,6 +1342,8 @@ else if (qn && path === "/") { const c = (sp.get("c") || "").toUpperCase(); if (
 // Back and forward between a search and a check
 window.addEventListener("popstate", () => {
   const p = new URLSearchParams(location.search), u = p.get("u"), q = p.get("q");
+  // A same-page fragment also fires popstate. Let the browser scroll and focus the existing result.
+  if (u && !$("result").classList.contains("hidden") && $("plink").getAttribute("href") === u) return;
   if (u) { $("u").value = u; run(u); }
   else if (q) { const c = (p.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB") setCc(c, true); $("u").value = q; boxMode(); search(q, p.get("m") === "ai" || isAsk(q) ? "ai" : "find"); }
 });

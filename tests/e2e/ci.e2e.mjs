@@ -188,6 +188,8 @@ for (const [name, viewport] of [["phone", mobile], ["desktop", desktop]]) await 
   const shops = [{ id: "hirschs", name: "Hirsch's" }, { id: "loot", name: "Loot" }, { id: "firstshop", name: "First Shop" }];
   const offer = (name, price, delivery) => ({ name, level: "model", title: "CI Kettle CTK17", url: "https://shop.example.co.za/kettle", currency: "ZAR", price, delivery, in_stock: true, checked_at: ts });
   const source = offer("Takealot", 819, 69);
+  let checkRequests = 0;
+  p.on("request", r => { if (new URL(r.url()).pathname === "/api/check") checkRequests++; });
   await p.route(/\/api\/compare\?/, r => r.fulfill({ json: { ...CMP_PLAN, shops, live_offers: true, source_offer: source, results: {} } }));
   await p.route(/\/api\/compare\/shop\?/, r => {
     const id = new URL(r.request().url()).searchParams.get("shop");
@@ -199,6 +201,15 @@ for (const [name, viewport] of [["phone", mobile], ["desktop", desktop]]) await 
   ok("live " + name + " item and delivered winners", /Lowest item price R ?799/.test(head) && /delivered total is R ?849 at Hirsch's/.test(head), head);
   ok("live " + name + " delivery break-even and failed shop", /shipping is under R ?50/.test(rows) && /Couldn’t check First Shop/.test(await p.textContent("#cmpSum")), rows);
   ok("live " + name + " retailer link and layout", await p.getByRole("link", { name: "View at Loot" }).count() === 1 && await noSideScroll(p));
+  await p.locator("#cmpJump").focus(); await p.keyboard.press("Enter");
+  await p.waitForFunction(() => location.hash === "#others" && document.activeElement.id === "others");
+  await p.keyboard.press("Tab");
+  ok("live " + name + " jump reaches the first retailer without repeating the check",
+    checkRequests === 1 && await p.getByRole("link", { name: "View at Loot" }).evaluate(a => a === document.activeElement));
+  ok("live " + name + " shop links have 44px tap targets", await p.locator("#otherList a").evaluateAll(links => links.every(a => a.getBoundingClientRect().height >= 44)));
+  await p.locator("#cmpHow summary").click();
+  const help = await p.locator("#cmpHow").innerText();
+  ok("live " + name + " help explains the delivered total", help.includes("nationwide fee") && !help.includes("Delivery is not included"));
   ok("live " + name + " has no browser errors", !p._errs.length, p._errs.join(" | "));
   await p.context().close();
 });
