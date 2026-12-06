@@ -3999,37 +3999,37 @@ const SRCH_PLAIN = new Set(("start started starting stuff thing things going wee
 // Everyday English words one letter away from a known word ("swaddle" -> "saddle", "right" -> "light", "place" ->
 // "plate", "while" -> "white"): never "fixed". Made by scripts/spelling/common_words.py from a word-frequency list
 // (common words only, so real typos like "samsng" are still fixed); run it again after a change to SRCH_KNOWN.
-const SRCH_COMMON = new Set(("adapted adopter aight airbag alight alton ample ander anger appel apply archer arden armin asher asleep "
-  + "aversion ayres backing bakes ballet banker banking barge baring barking barrie bashing basics basing basking "
-  + "batches batter batters battle beads beaks beams bears beast beasts beater beets bellow belts bender bending "
-  + "bests better betts bidding bight biker bikers biking bites bitter bladed blake blame blames blank blaze "
-  + "blazes bleep blended blige blight blocks blown blunder blush blushes bodes boils bolts boner bones booker "
-  + "booking boost boosts booth booths booty bores bosco bother bouts bowel bower boxed boxer boxers bracing "
-  + "brainer braking brash brats brawn break breed breen bridge bridges brill broad brooke brookes brooms brothel "
-  + "brows brushed budding bulls bumble busch bushes buster butler butted buttery cafes cages cakes calle camps "
-  + "canes cannon canoe canton canyon caper capes capping cares carle caron casas cased casey cashing casks caste "
-  + "castes castile casts catches cater cates cattle causes caves ceases cents certain chaim chain chains change "
-  + "changer changers changing chaps charged charing charmer charming chars charter charters charting chases "
-  + "cheater cheesy chimps chins chipper chock choir choirs choker choking chops clair clamping clamps clapper "
-  + "clash class classes cleaned cleanser clearer cleaver cleese click clicks clipped clips cloak cloaks clover "
-  + "coach coaster cocker cocking cocos coder coders coffey coking comer comers commuter computed computes conch "
-  + "conditioned conor consoled controlled converge cooked cooks cooled cooley cooling coors cords cores corker "
-  + "corks corps corso cough coven covert covet covey cracker cramping creak croker crone crooks crops cross "
-  + "crouch crown crows crush crushes crying cubes cunning curled curley curtail curtin cutler cutter dalton dames "
-  + "damping darden dashing dealt deans dents derive dikes dobbs docket docks donor dover dowel dowels dread dream "
-  + "dregs drier drill drown drugs drunks drying dunning duress dwyer eames eases ebooks edson eight elvis emory "
-  + "enfant epsom esports evens facing faking famer feats felix fellow fight fights fixer flame flames flank flesh "
-  + "fleur flight flights flipper flock flocks floor flush flyer flyers flying foodie fountain foxes foyer framed "
+const SRCH_COMMON = new Set(("adapted aight airbag alight alton ample ander anger apply archer arden armin asher asleep aversion ayres "
+  + "backing bakes ballet banker banking barge baring barking barrie bashing basics basing basking batches batter "
+  + "batters battle beads beaks beams bears beast beasts beater beets bellow belts bender bending bests better "
+  + "betts bidding bight biker bikers biking bites bitter bladed blake blame blames blank blaze blazes bleep "
+  + "blended blige blight blocks blown blunder blush blushes bodes boils bolts boner bones booker booking boost "
+  + "boosts booth booths booty bores bosco bother bouts bowel bower boxed boxer boxers bracing brainer braking "
+  + "brash brats brawn break breed breen bridge bridges brill broad brooke brookes brooms brothel brows brushed "
+  + "budding bulls bumble busch bushes buster butler butted buttery cafes cages cakes calle camps canes cannon "
+  + "canoe canton canyon caper capes capping cares carle caron casas cased casey cashing casks caste castes "
+  + "castile casts catches cater cates cattle causes caves ceases cents certain chaim chain chains change changer "
+  + "changers changing chaps charged charing charmer charming chars charter charters charting chases cheater "
+  + "cheesy chimps chins chipper chock choir choirs choker choking chops clair clamping clamps clapper clash class "
+  + "classes cleaned cleanser clearer cleaver cleese click clicks clipped clips cloak cloaks clover coach coaster "
+  + "cocker cocking cocos coder coders coffey coking comer comers commuter computed computes conch conditioned "
+  + "conor consoled controlled converge cooked cooks cooled cooley cooling coors cords cores corker corks corps "
+  + "corso cough coven covert covet covey cracker cramping creak croker crone crooks crops cross crouch crown "
+  + "crows crush crushes crying cubes cunning curled curley curtail curtin cutler cutter dalton dames damping "
+  + "darden dashing dealt deans dents derive dikes dobbs docket docks donor dover dowel dowels dread dream dregs "
+  + "drier drill drown drugs drunks drying dunning duress dwyer eames eases ebooks edson eight elvis emory enfant "
+  + "epsom esports evens facing faking famer feats felix fellow fight fights fixer flame flames flank flesh fleur "
+  + "flight flights flipper flock flocks floor flush flyer flyers flying foodie fountain foxes foyer framed "
   + "framers frazer freer freezes fringe fringes frome frown fumble gales gaping garvin gasses gates gating gavel "
   + "gazes gazing gents gills girly glade glades glaser glock gloss glosses gomes goodie googly gower gracing "
   + "grander grange grass grasses graves greed greek greer greet grindr grown gunning gutter hairs hamer harden "
   + "hashing hasta hatches healer heated heather heats heels heights helmed helmer helmut helter hester hideo "
-  + "hight hikes hobbes hobby hodor honour hooking hooks hooper hooves horse hovers howls humble inter inverted "
-  + "jacked james jamieson jamison jocks juiced juicy jumble keats kindly kmart krill lacing lager laker lamas "
-  + "lambs lange largo larue lashing latches lauer laver layer leader leaner leans leases lender levies levin "
-  + "lewis lifts likes locket loner looker looking looks loser lover lovers lower lumps making mallet manon mantel "
-  + "march marge marshals martel marty mashing mater matted matteo matter means meats medals mellow mettle might "
-  + "mikes miler miner miser mitch mixed mixes mocks modal modem modes moose morel morphs morse motel mousse mover "
+  + "hikes hobbes hobby hodor honour hooking hooks hooper hooves horse hovers howls humble inter inverted jacked "
+  + "james jamieson jamison jocks juiced juicy jumble keats kindly kmart krill lacing lager laker lamas lambs "
+  + "lange largo larue lashing latches lauer laver layer leader leaner leans leases lender levies levin lewis "
+  + "lifts likes locket loner looker looking looks loser lover lovers lower lumps making mallet manon mantel march "
+  + "marge marshals martel marty mashing mater matted matteo matter means meats medals mellow mettle might mikes "
+  + "miler miner miser mitch mixed mixes mocks modal modem modes moose morel morphs morse motel mousse mover "
   + "movers mower mumble murphy musik mutter muzzle names naming navel nettle nettles nevis night nights nihon "
   + "nikos nixon nobel nooks noting notting nutter opens outer owens pacer pacing packet paddle pager paint "
   + "painter paints palate paler pallet pamper panty papier parity parry parte parti partly parts pasha paste "
@@ -4058,8 +4058,11 @@ const SRCH_COMMON = new Set(("adapted adopter aight airbag alight alton ample an
 const srchKnown = (w) => SRCH_KNOWN.has(w) || SRCH_SKIP.has(w) || SRCH_PLAIN.has(w) || SRCH_COMMON.has(w) || (w.endsWith("s") && SRCH_KNOWN.has(w.slice(0, -1))) || (w.endsWith("es") && SRCH_KNOWN.has(w.slice(0, -2)));
 const SRCH_KNOWN_LONG = [...SRCH_KNOWN].filter((w) => w.length >= 5);
 // The known word for a search word with a small spelling mistake, or the word itself.
+// A real typo whose only near known word is the wrong one ("hight": "light" is one letter away, "height" is meant).
+const SRCH_TYPO = { hight: "height" };
 function srchFixWord(w) {
   if (w.length < 5 || !/^[a-z]+$/.test(w) || srchKnown(w)) return w;
+  if (SRCH_TYPO[w]) return SRCH_TYPO[w];
   let hit = null;
   // a letter more or less at the end is another form of the word, not a mistake ("charge", "charger")
   for (const k of SRCH_KNOWN_LONG) if (srchEd1(w, k) && !k.startsWith(w) && !w.startsWith(k)) { if (hit && hit !== k) return w; hit = k; }

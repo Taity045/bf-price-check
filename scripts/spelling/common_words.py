@@ -14,7 +14,7 @@ import wordfreq
 
 ZIPF = 2.5
 EXTRA = "swaddle swaddles trowel roaster sandbag dowel dowels saute".split()
-EXCLUDE = "phillips philipp adaptor moisturizer hennessey infact iwatch machina".split()
+EXCLUDE = "phillips philipp adaptor moisturizer hennessey infact iwatch machina appel adopter hight".split()
 
 src = Path(__file__).resolve().parents[2] / "src/search.js"
 js = src.read_text()
