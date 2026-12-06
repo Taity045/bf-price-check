@@ -251,7 +251,9 @@ function srchFixed(q) {
 // ("Air Max 90 Men" stays: "man"/"men" is a number of people only as "2-man" or before a tent, boat…)
 function srchCanon(s) {
   return String(s == null ? "" : s).toLowerCase()
-    .replace(/\b(\d{1,2})\s*-?\s*(?:persons?|people|pax|sleepers?|berths?|p)\b/g, "$1 person")
+    .replace(/\b(\d{1,2})\s*-?\s*(?:persons?|people|pax|sleepers?|berths?)\b/g, "$1 person")
+    // "2P" is a number of people only next to a tent, boat or camping word ("2P electrical plug" is not): PR #73
+    .replace(/\b(\d{1,2})\s*-?\s*p\b(?=[^]*\b(?:tents?|domes?|camping|hik\w*|swags?|bivvy|bivy|gazebos?|boats?|kayaks?|canoes?|rafts?)\b)|(?<=\b(?:tents?|domes?|camping|hik\w*|swags?|bivvy|bivy|gazebos?|boats?|kayaks?|canoes?|rafts?)\b[^]*)\b(\d{1,2})\s*-?\s*p\b/g, (m, a, b) => (a || b) + " person")
     .replace(/\b(\d{1,2})\s*-\s*(?:man|men)\b(?!')/g, "$1 person")
     .replace(/\b(\d{1,2})\s+(?:man|men)\s+(?=(?:tents?|domes?|hik\w*|camping|boats?|kayaks?|canoes?|rafts?|swags?|bivvy)\b)/g, "$1 person ")
     .replace(/\b(\d{1,2})\s*-\s*(\d{1,2}) person\b/g, "$1 $2 person")
@@ -261,7 +263,9 @@ function srchCanon(s) {
 }
 // The words that must be in a product's name (normalised the same way as compare: "PlayStation 5" = "ps5").
 const srchWords = (q) => [...new Set(cmpWords(srchCanon(srchRead(q))).filter((w) => !SRCH_SKIP.has(w) && w !== "-" && w !== "+"))];
-const srchKey = (q) => srchWords(q).join(" ");
+// The cache key is the search as the shop gets it (PR #73): "case for switch" and "case switch" are different searches
+// at a shop, so they must not share an answer.
+const srchKey = (q) => srchShopQ(q).toLowerCase().replace(/\s+/g, " ").trim();
 
 // Which shops to search: same currency, not off (robots.txt or no search), shops that sell this kind of product.
 function srchPlan(q, country) {
@@ -479,7 +483,7 @@ function srchPartOf(head, tw, q) {
   return !!nx && SRCH_PART.has(nx) && !qs.has(nx) && !qs.has(nx.replace(/s$/, ""));
 }
 // Toys and novelties with the search words ("Kids Play Tent"). Pet products: petLast in srchFilter (search review).
-const SRCH_TOY = /\b(?:toys?|play ?(?:tents?|house|houses|set|sets|mat)|playhouse|teepee|tipi|wigwam|pretend play|doll|dolls|dollhouse|miniature|keychain|keyring|key ring|novelty|costume|figurine|ornament|plush)\b/;
+const SRCH_TOY = /\b(?:toys?|(?:kids?|children s|childrens?|toddlers?) tents?|play ?(?:tents?|house|houses|set|sets|mat)|playhouse|teepee|tipi|wigwam|pretend play|doll|dolls|dollhouse|miniature|keychain|keyring|key ring|novelty|costume|figurine|ornament|plush)\b/;
 const srchToy = (q, title) => { const t = cmpNorm(title).replace(/\bhot dogs?\b/g, " "); const m = t.match(SRCH_TOY); return !!m && !cmpNorm(q).includes(m[0].replace(/s$/, "")); };
 // A "Generic" (no maker) marketplace listing has many search words in a long name: keep it only when it has
 // the core words together, in order ("Generic ... Camping Tent ..." for "camping tent").
@@ -505,7 +509,7 @@ const srchMediaAsk = (q) => SRCH_MEDIA_ASK.test(String(q).toLowerCase());
 const SRCH_MINOR = /\b(?:memory cards?|micro ?sd(?:xc|hc)?|sd ?(?:xc|hc)? cards?|sd cards?|flash ?drives?|usb (?:drives?|sticks?|flash)|pen ?drives?|earbuds?|earphones?|in-ear|buds\d*|galaxy buds|smart ?tags?|galaxy tags?|trackers?|power ?banks?|batter(?:y|ies)|bulbs?|globes?|toothbrush heads?)\b/;
 // Search review: things for pets ("Pet Sleeping Bag", "Dog Tent", "Cat Bed") come after the products themselves,
 // unless the search is for a pet. ("Cat 6 cable" and CAT boots are not pet items.)
-const SRCH_PET = /\b(?:pets?|dogs?|puppy|puppies|kitty|kittens?|cat (?:beds?|litter|food|toys?|trees?|houses?|caves?|scratch\w*)|for cats?)\b/;
+const SRCH_PET = /\b(?:pets?|dogs?|puppy|puppies|kitty|kittens?|(?:cat|dog) tents?|cat (?:beds?|litter|food|toys?|trees?|houses?|caves?|scratch\w*)|for cats?)\b/;
 // The main word of a search: its last naming word before "for"/"with" ("camping tent" -> tent, "office chair" ->
 // chair, "sleeping bag for kids" -> bag). Not a number, size, colour or filler word.
 function srchHead(q) {
@@ -551,6 +555,7 @@ function srchFilter(q, shop, list, info) {
   if (catWords.length && core.some((w) => !catWords.includes(w))) core = core.filter((w) => !catWords.includes(w));
   // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
   const loose = info && info.loose ? new Set(info.loose) : null;
+  const humanSleepingBag = /\bsleeping[ -]bags?\b/.test(nq) && !/\b(?:pet|cat|dog|kitten|puppy|puppies)s?\b/.test(nq);
   const seen = new Set(), out = [];
   let hidden = 0;
   for (const c of list || []) {
@@ -575,6 +580,8 @@ function srchFilter(q, shop, list, info) {
       if (lost.some((w) => !loose.has(w))) continue;
       miss = lost.length;
     }
+    // a pet bed or a pet sleeping bag is not a sleeping bag for people, even with the words in its name (#73)
+    if (humanSleepingBag && /\b(?:(?:cat|dog|pet) beds?|(?:pet|dog|cat) sleeping bags?)\b/.test(t)) continue;
     if (srchOtherModel(words, tok.tw)) continue;           // AB-49: "iPhone 16 Pro" for "iPhone 16"
     if (!srchGenericOk(core, title, brand)) continue;      // AB-49: a keyword-stuffed "Generic" listing
     if (!wantAcc && CMP_ACCESSORY.test(t)) { if (dev) hidden++; continue; }
@@ -587,10 +594,13 @@ function srchFilter(q, shop, list, info) {
     else if (genAcc && srchGenAcc(title)) row.rank = 1;
     else if (brandOnly && SRCH_MINOR.test(cmpNorm(title))) row.rank = 1;
     if ((petLast && SRCH_PET.test(t)) || srchForOnly(head, title)) row.rank = 2;
+    // a baby sleeping bag is after the sleeping bags for people, unless the search says baby (AB-49)
+    if (humanSleepingBag && !row.rank && /\b(?:baby|babies|infant|newborn|toddler)\b|\b\d+ ?- ?\d+ ?months?\b/.test(t) && !/\b(?:baby|babies|infant|newborn|toddler)\b/.test(nq)) row.rank = 2;
     // AB-49: a part word right after the main word ("Tent Pegs", "Office Chair Castors"), and toys (pets: see petLast above)
     if (!dev && !wantAcc && head && srchPartOf(head, tok.tw, words)) row.rank = Math.max(row.rank || 0, 1);
     if (!dev && srchToy(q, title)) row.rank = Math.max(row.rank || 0, 2);
-    if (mediaLast && srchMedia(title)) row.rank = 3;
+    // Loot says itself when a product is a Book (#73): its title may not have a book word
+    if (mediaLast && (c.isBook || srchMedia(title))) row.rank = 3;
     const near = srchNear(soft, tok) + (miss ? 2 + miss : 0);
     if (near > 0) row.near = Math.round(near * 100) / 100;
     out.push(row);

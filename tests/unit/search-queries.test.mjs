@@ -34,7 +34,13 @@ function run(q) {
     if (!Array.isArray(list)) continue;
     const shop = W.cmpShopById(s.id);
     rightSent += list.filter((c) => c.price > 0 && c.in_stock !== false && right(c.title)).length;
-    for (const r of W.srchFilter(q, shop, list, {})) if (!seen.has(r.url)) { seen.add(r.url); rows.push({ ...r, shop: s.id }); }
+    // as the worker does (AB-49): few full matches -> a second, looser search; the recording has the first answer
+    // only, so the first answer is read again with the main word alone (the live runs test the real second search)
+    const info = {};
+    let kept = W.srchFilter(q, shop, list, info);
+    const more = W.srchMoreQ(q, kept);
+    if (more) kept = W.srchFilter(q, shop, list, Object.assign(info, { loose: more.loose }));
+    for (const r of kept) if (!seen.has(r.url)) { seen.add(r.url); rows.push({ ...r, shop: s.id }); }
   }
   // the page's order (public/result.js): kind (rank), close matches after full matches, a price far under the middle
   // price one step down (AB-49), then price

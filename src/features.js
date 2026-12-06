@@ -359,7 +359,9 @@ async function apiShops(env, ctx) {
   return json({
     shops: SHOPS.map(({ name, cc, d }) => {
       const x = h && h.shops[name];
-      return { name, cc, where: SHOP_COUNTRY[cc] || cc, host: d[0], history: x ? x.level : null, note: x ? historyNote(x.level) : "", products_with_history: x ? x.full : null, products_with_any: x ? x.any : null };
+      const adapter = cmpShopForHost(d[0]);
+      const nameSearch = adapter && !adapter.off && !adapter.flyer && CMP_SEARCH[adapter.kind] ? adapter.name : null;
+      return { name, cc, name_search_shop: nameSearch, where: SHOP_COUNTRY[cc] || cc, host: d[0], history: x ? x.level : null, note: x ? historyNote(x.level) : "", products_with_history: x ? x.full : null, products_with_any: x ? x.any : null };
     }),
     history_updated_at: h ? h.updated_at : null,
   }, 200, { "cache-control": "public, max-age=900" });

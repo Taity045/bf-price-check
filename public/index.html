@@ -427,6 +427,10 @@ html.q .hero .steps,.hero:has(~#result:not(.hidden)) .steps{display:none}
 .aiblk .asks button{min-height:40px;font-size:14px}
 .aigo{margin-top:12px;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:3px 3px 0 var(--ink)}
 html.q .home-only{display:none}
+@media (max-width:600px){
+  .hero:has(~#search:not(.hidden)) h1,.hero:has(~#search:not(.hidden)) .sub{display:none}
+  .hero:has(~#search:not(.hidden)) #f{margin-top:0}
+}
 .hero:has(~#result:not(.hidden)) .home-only,.hero:has(~#search:not(.hidden)) .home-only,.hero:has(~#assist:not(.hidden)) .home-only,.hero:has(~#plan:not(.hidden)) .home-only{display:none}
 .topnav{align-items:center}
 .topnav .tn{display:none;align-items:center;min-height:44px;border:0;background:none}
@@ -1121,7 +1125,10 @@ async function openShops() {
   if (shopsLoaded) return;
   try {
     const d = await (await fetch("/api/shops")).json();
-    $("shoplist").innerHTML = d.shops.map((x) => `<li><span>${esc(x.name)}<br><span class="small">${esc(x.note)}</span></span><span class="small">${esc(x.where)}</span></li>`).join("");
+    $("shoplist").innerHTML = d.shops.map((x) => {
+      const how = x.name_search_shop === x.name ? "Name search or product link" : x.name_search_shop ? "Product link here · name search via " + x.name_search_shop : "Paste a product link";
+      return `<li><span>${esc(x.name)}<br><span class="small">${esc(how)}<br>${esc(x.note)}</span></span><span class="small">${esc(x.where)}</span></li>`;
+    }).join("");
     shopsLoaded = true;
   } catch { $("shoplist").innerHTML = "<li>We could not load the list. Try again.</li>"; }
 }

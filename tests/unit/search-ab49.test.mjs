@@ -90,8 +90,11 @@ describe("AB-49: parts, add-ons and toys after the products", () => {
     assert.equal(W.srchToy("tent", "Kids Teepee Tent"), true);
     assert.equal(W.srchToy("hot dog roller", "Hot Dog Roller Machine"), false);
     // pets: the search review's rule (src/search.js SRCH_PET): after the products unless the search is for a pet
-    const pet = titles("sleeping bag", [{ title: "Pet Sleeping Bag Kitty", price: 99 }, { title: "Camping Sleeping Bag 200gsm", price: 500 }]);
-    assert.deepEqual(pet, ["Camping Sleeping Bag 200gsm", "r2:Pet Sleeping Bag Kitty"]);
+    const pet = titles("tent", [{ title: "Dog Tent for Pets", price: 99 }, { title: "Camping Tent 4 Person", price: 500 }]);
+    assert.deepEqual(pet, ["Camping Tent 4 Person", "r2:Dog Tent for Pets"]);
+    // a pet bed or pet sleeping bag is dropped for a search for a sleeping bag for people (PR #73)
+    assert.deepEqual(titles("sleeping bag", [{ title: "Pet Sleeping Bag Kitty", price: 99 }, { title: "Winter Warm Cat Bed - Large Winter Sleeping Bag", price: 99.5 }, { title: "Camping Sleeping Bag 200gsm", price: 500 }]), ["Camping Sleeping Bag 200gsm"]);
+    assert.equal(titles("pet sleeping bag", [{ title: "Pet Sleeping Bag Kitty", price: 99 }]).length, 1, "asked for: kept")
   });
   test("a keyword-stuffed 'Generic' listing needs the words together", () => {
     assert.equal(W.srchGenericOk(["baby", "stroller"], "Generic Black Universal 6-36M Winter Footmuff Baby Stroller Seat Liner", ""), true);
