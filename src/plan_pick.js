@@ -77,6 +77,10 @@ function plAttrOk(attr, title) {
 }
 // Strays: never the product for an item that does not name them.
 const PL_STRAY = /\b(pets?|dogs?|puppy|puppies|kitty|kittens?|cat beds?|toys?|dolls?|dollhouse|miniature|books?|paperbacks?|hardcovers?|novels?|ebooks?|dvds?|stickers?|decals?|keyrings?|keychains?|replacement|spare parts?|spares|refills?|vouchers?|gift cards?|capsules?|vegicapsules|supplements?|tablets)\b/;
+// Bicycle items: a "bike" product for a motorbike, a scooter or a car is another kind of product ("Bike Tail Lamp
+// Chopper Style Indicators ... for Honda" is a motorbike part, not a bicycle light).
+const PL_BICYCLE = /\b(bikes?|bicycles?|cycling|cycle|cyclists?|mtb|ebikes?)\b/;
+const PL_MOTOR = /\b(motorbikes?|motorcycles?|motor ?cycles?|motocross|mopeds?|scooters?|choppers?|indicators?|turn signals?|hond|honda|yamaha|suzuki|kawasaki|ktm|harley|ducati|vespa|atvs?|cars?|vehicles?|trucks?|bakkies?|12v)\b/;
 // Is this product the item? { ok, why }.
 function plMatch(item, row) {
   if (!row || !row.title || !(row.price > 0)) return { ok: false, why: "no price" };
@@ -92,6 +96,8 @@ function plMatch(item, row) {
   // the kind is named only after "for" ("Pegs for Tent", "Cover for Office Chair"): made for it, not it
   const forAt = toks.findIndex((t) => t === "for" || t === "fits" || t === "compatible");
   if (forAt >= 0 && forAt < at && !phrases.some((p) => { const i = plPhraseAt(toks.slice(0, forAt), p); return i >= 0; })) return { ok: false, why: "made for it" };
+  const motor = PL_BICYCLE.test(itemText) ? plNorm(row.title).match(PL_MOTOR) : null;
+  if (motor && !new RegExp("\\b" + motor[1].replace(/s$/, "") + "s?\\b").test(itemText)) return { ok: false, why: "vehicle: " + motor[1] };
   const stray = plNorm(row.title).match(PL_STRAY);
   if (stray && !new RegExp("\\b" + stray[1].replace(/s$/, "") + "s?\\b").test(itemText)) return { ok: false, why: "stray: " + stray[1] };
   for (const w of item.avoid || []) if (w && plPhraseAt(toks, w) >= 0 && !new RegExp("\\b" + plNorm(w) + "\\b").test(itemText)) return { ok: false, why: "avoid: " + w };
