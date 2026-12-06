@@ -288,10 +288,12 @@ const CMP_CATS = [
   ["baby", /\b(pram|stroller|pushchair|car seat|nappy|nappies|diaper|baby|infant formula|feeding bottle|pacifier|dummy|cot|baby monitor)\b/],
   // AB-49: camping and outdoor, braai, sport. Before computer, electronics and appliances ("camping stove",
   // "head torch", "camping fan"), before home and furniture ("camping chair", "camping table", "cooler box").
+  // a play tent is a toy (before camping)
+  ["toys", /\b(?:toy|play|kids|childrens?) (?:tents?|teepees?|tipis?)\b|\b(?:teepees?|tipis?|wigwams?)\b/],
   ["camping", /\b(tents?|gazebos?|camping|camper|campsite|hiking|backpacking|trekking|sleeping bags?|sleeping mats?|sleeping pads?|self[- ]inflating|air mattress|headlamps?|head ?torch(?:es)?|lanterns?|tarps?|tarpaulins?|cooler ?box(?:es)?|cool ?box(?:es)?|ice ?box(?:es)?|cooler bags?|gas cartridges?|gas canisters?|camp (?:chair|table|stove|bed|kitchen)|stretcher bed|hydration (?:pack|bladder)|water bladder|first aid kit)\b/],
   ["braai", /\b(braais?|braai\w*|bbq|barbecue|barbeque|charcoal|briquettes?|firelighters?|fire ?lighters?|fire ?starters?|kettle grill|weber|skottel|braai ?(?:tongs|grid|stand|wood))\b/],
   ["sport", /\b(sports?|gym|dumbbells?|kettlebells?|barbells?|weight plates?|yoga|pilates|skipping rope|jump rope|treadmill|exercise|rugby|cricket|soccer|netball|tennis|padel|squash rackets?|golf|boxing|hockey|swimming|goggles|wetsuit|surf ?boards?|bodyboards?)\b/],
-  ["computer", /\b(laptop|notebook|chromebook|macbook|ssd|nvme|hdd|ddr\d|ram|graphics card|gpu|rtx|gtx|radeon|ryzen|intel core|motherboard|monitor|keyboard|mouse|router|mesh|printer|ink|toner|flash drive|memory card|micro ?sd|webcam|desktop pc|gaming pc|power supply|psu|cpu cooler|nas|ups)\b/],
+  ["computer", /\b(computers?|laptop|notebook|chromebook|macbook|ssd|nvme|hdd|ddr\d|ram|graphics card|gpu|rtx|gtx|radeon|ryzen|intel core|motherboard|monitor|keyboard|mouse|router|mesh|printer|ink|toner|flash drive|memory card|micro ?sd|webcam|desktop pc|gaming pc|power supply|psu|cpu cooler|nas|ups)\b/],
   ["electronics", /\b(phone|iphone|smartphone|galaxy|pixel|tablet|ipad|airpods|ear ?buds|earphones|headphones|headset|speaker|soundbar|tv|television|oled|qled|ps5|ps4|xbox|nintendo|switch 2|console|smart ?watch|watch|apple watch|fitness tracker|camera|gopro|drone|kindle|power ?bank|charger|bluetooth|projector|e-?reader|tracker|airtag|homepod|echo|chromecast|fire tv)\b/],
   ["appliances", /\b(air ?fryer|fryer|kettle|toaster|microwave|fridge|refrigerator|freezer|washing machine|washer|tumble dryer|dishwasher|vacuum|blender|mixer|food processor|coffee machine|espresso|nespresso|iron|steamer|heater|fan|air ?con(?:ditioner)?|stove|oven|hob|juicer|slow cooker|pressure cooker|multi ?cooker|rice cooker|hair ?dryer|straightener|shaver|trimmer|electric toothbrush|sonic toothbrush|purifier|dehumidifier|humidifier)\b/],
   ["toys", /\b(lego|toy|toys|doll|barbie|hot wheels|puzzle|board game|nerf|playset|action figure|plush|duplo|playmobil|ride[- ]on|scooter|rc car|remote control car|beyblade|pokemon cards?)\b/],
@@ -585,7 +587,7 @@ const CMP_SEARCH = {
     if (!m) throw new CmpError("no data", "error");
     const d = JSON.parse(m[1]);
     const ps = (((((d.props || {}).pageProps || {}).initialState || {}).searchResult || {}).products) || [];
-    return ps.slice(0, 24).map((p) => p.productInfo || {}).map((p) => ({ title: p.fullTitle || p.name, brand: p.brand && p.brand.label, price: parsePrice(p.price), was: parsePrice(p.listPrice) || null,
+    return ps.slice(0, 24).map((p) => p.productInfo || {}).map((p) => ({ title: p.fullTitle || p.name, isBook: p.type === "Book", brand: p.brand && p.brand.label, price: parsePrice(p.price), was: parsePrice(p.listPrice) || null,
       url: p.shareLink && p.shareLink.uri ? absUrl(shop.base, p.shareLink.uri) : null, in_stock: p.available !== false, gtins: [p.barcode].filter(Boolean) })).filter((x) => x.title && x.url && x.price);
   },
   async evetech(shop, q) {

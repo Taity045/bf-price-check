@@ -812,17 +812,9 @@ async function search(q, c, opt = {}) {
     const empty = done.length === shops.length && !items.length;
     // AB-43: no product with all of the words: the AI Shopping Assistant searches for the same words (once), so a
     // search is never a dead end. Not when no shop could answer (then the AI can't search them either).
-    const answered = !shops.length || done.some((s) => ["ok", "none"].includes(results[s.id].status));
+    const answered = done.some((s) => ["ok", "none"].includes(results[s.id].status));
     // a shop that failed or was too slow: no AI fallback (it would search the same shops again); Ask AI instead stays
     const failed = done.some((s) => ["slow", "error", "busy", "blocked"].includes(results[s.id].status));
-    if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
-      fellBack = true;
-      assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
-      return;
-    }
-    $("sEmpty").classList.toggle("hidden", !empty);
-    $("sAskAi").classList.toggle("hidden", !(empty && shops.length && q.split(" ").length >= 3));
-    if (empty) $("sEmpty").textContent = shops.length ? SRCH_NONE : `We have no shops in ${where} that we can search for this. Paste a product link to check its price.`;
     const by = (st) => done.filter((s) => (Array.isArray(st) ? st : [st]).includes(results[s.id].status)).map((s) => s.name);
     const parts = [];
     const searched = by(["ok", "none"]);
@@ -837,6 +829,17 @@ async function search(q, c, opt = {}) {
     const nsTxt = NS_WHY.map(([w, t]) => [ns.filter((x) => x.why === w).map((x) => x.name), t]).filter(([n]) => n.length).map(([n, t]) => `${srchAnd(n)} (${t})`);
     if (nsTxt.length && done.length === shops.length) parts.push(`We can't search ${nsTxt.join("; ")}.`);
     $("sShops").textContent = parts.join(" ");
+    if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
+      fellBack = true;
+      assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
+      return;
+    }
+    $("sEmpty").classList.toggle("hidden", !empty);
+    $("sAskAi").classList.toggle("hidden", !(empty && answered && q.split(" ").length >= 3));
+    if (empty) {
+      if (!shops.length) $("sEmpty").textContent = `We have no shops in ${where} that we can search for this. Paste a product link to check its price.`;
+      else $("sEmpty").textContent = answered ? SRCH_NONE : "No shop could finish this search. Try again in a minute, or paste a product link.";
+    }
     // AB-43: enough products are in: the Search button works again while the slowest shops finish
     if (done.length === shops.length || (items.length >= SOFT_N && Date.now() - t0 >= SOFT_MS)) finish();
   };
