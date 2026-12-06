@@ -17,9 +17,8 @@ const SRCH_PER_SHOP = 8;                 // products per shop in the answer
 const SRCH_MAX_SHOPS = 12;               // shops per search
 const SRCH_TIMEOUT = 8000;               // ms for one shop's search (AB-43: was 14 s; a slower shop still fills the cache)
 const SRCH_CC = { ZA: "ZAR", GB: "GBP", UK: "GBP" };
-const SRCH_VER = "v5";               // v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46)
-// When we can't tell the kind of product, search the general shops and the shops that sell many kinds of things.
-const SRCH_BROAD = ["electronics", "appliances", "home"];
+const SRCH_VER = "v6-review";             // New title normalisation and search cache identity.
+const SRCH_OUTDOORS = /\b(?:tents?|tarps?|tarpaulins?|sleeping[- ]bags?|cooler[- ]box(?:es)?|camp(?:ing)?[- ](?:chairs?|stoves?|lanterns?))\b/;
 // Words that do not need to be in a product's name.
 const SRCH_SKIP = new Set(["the", "a", "an", "and", "of", "for", "with", "in", "on", "new", "buy", "cheap", "cheapest", "best", "price", "deal", "deals", "sale", "online", "sa", "uk"]);
 
@@ -173,9 +172,19 @@ function srchFixed(q) {
   const a = srchAlias(q), b = srchFix(a);
   return a === b ? null : srchShopQ(q);
 }
+// Normalise list-title spellings on both sides. Keep retailer queries intact and never drop the amount.
+// The capacity shorthand "2P" also occurs in electronics, so interpret it only alongside "tent".
+function srchMatchText(s) {
+  let t = s.replace(/\bgray\b/g, "grey")
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*[- ]?\s*(?:litres?|liters?|ltr?s?|l)\b/g, "$1l");
+  if (/\btents?\b/.test(t)) {
+    t = t.replace(/\b(\d{1,2})[ -]?(?:persons?|people|man|men|p)\b/g, "$1person");
+  }
+  return t;
+}
 // The words that must be in a product's name (normalised the same way as compare: "PlayStation 5" = "ps5").
-const srchWords = (q) => [...new Set(cmpWords(srchRead(q)).filter((w) => !SRCH_SKIP.has(w) && w !== "-" && w !== "+"))];
-const srchKey = (q) => srchWords(q).join(" ");
+const srchWords = (q) => [...new Set(cmpWords(srchMatchText(srchRead(q))).filter((w) => !SRCH_SKIP.has(w) && w !== "-" && w !== "+"))];
+const srchKey = (q) => srchShopQ(q).toLowerCase().replace(/\s+/g, " ").trim();
 
 // Which shops to search: same currency, not off (robots.txt or no search), shops that sell this kind of product.
 function srchPlan(q, country) {
@@ -184,9 +193,13 @@ function srchPlan(q, country) {
   const hits = cur === "ZAR" ? flyerHits(q) : [], flyers = hits.map((h) => h.f);
   // a flyer deal names a grocery ("chicken wings", "watermelons"): search the grocery shops too
   const fq = srchShopQ(q);
-  const cat = cmpCatOf(fq) || cmpCatOf(q) || (flyersGrocery(hits) ? "groceries" : null);
+  const detected = cmpCatOf(fq) || cmpCatOf(q);
+  // Preserve more specific intents such as play tents and baby sleeping bags. A camp chair or
+  // cooler box otherwise looks like generic homeware. No dedicated outdoor adapter is enabled.
+  const outdoors = (!detected || detected === "home") && SRCH_OUTDOORS.test(fq.toLowerCase());
+  const cat = outdoors ? "outdoors" : detected || (flyersGrocery(hits) ? "groceries" : null);
   const words = new Set(srchWords(q));
-  const want = (s) => s.sells.includes("*") || (cat ? s.sells.includes(cat) : s.sells.some((x) => SRCH_BROAD.includes(x)));
+  const want = (s) => s.sells.includes("*") || (cat ? s.sells.includes(cat) : s.broadSearch);
   const shops = [], notSearched = [];
   for (const s of CMP_SHOPS) {
     if (s.cur !== cur || s.flyer) continue;
@@ -203,17 +216,17 @@ function srchPlan(q, country) {
   shops.unshift(...flyers.map((x) => { const f = cmpShopById(x.id); return { id: f.id, name: f.name, general: false, flyer: true }; }));
   for (const x of CMP_NOT_SEARCHED[cur] || []) {
     const cats = x.cats || CMP_NOT_SEARCHED_CATS;
-    if (cat ? cats.includes(cat) : cats.some((c) => SRCH_BROAD.includes(c))) notSearched.push({ name: x.name, why: x.why });
+    if (x.broadSearch || (cat && cats.includes(cat))) notSearched.push({ name: x.name, why: x.why });
   }
   const dev = srchDevice(fq);
-  return { category: cat, noun: cat ? CMP_CAT_NOUN[cat] || null : null, currency: cur, device: dev ? dev.label : null, accessory_example: dev ? q + " " + dev.ex : null, shops: shops.slice(0, SRCH_MAX_SHOPS).map(({ id, name, flyer }) => (flyer ? { id, name, flyer: true } : { id, name })), notSearched };
+  return { category: cat, noun: cat === "outdoors" ? "outdoor gear" : CMP_CAT_NOUN[cat] || null, currency: cur, device: dev ? dev.label : null, accessory_example: dev ? q + " " + dev.ex : null, shops: shops.slice(0, SRCH_MAX_SHOPS).map(({ id, name, flyer }) => (flyer ? { id, name, flyer: true } : { id, name })), notSearched };
 }
 
 // Does this product name have every search word? Short words must be whole words; a word with digits
 // can also be part of a joined word ("buds3"); a long word can be plural or singular ("kettle", "kettles").
 // The words of a name, and the same words joined in twos and threes ("buds 3" = "buds3"; "ps5" does not match "ps500").
 function srchTokens(title) {
-  const tw = cmpWords(srchAlias(title)), set = new Set(tw);
+  const tw = cmpWords(srchMatchText(srchAlias(title))), set = new Set(tw);
   for (let i = 0; i < tw.length; i++) { set.add(tw[i] + (tw[i + 1] || "")); if (tw[i + 2]) set.add(tw[i] + tw[i + 1] + tw[i + 2]); }
   return { tw, set };
 }
@@ -278,7 +291,7 @@ const SRCH_RANK = { main: 0, other: 1, acc: 2 };
 // cables. They still show (we can't be sure for every kind of product), and a search for one ("airfryer liner",
 // "samsung case") is not changed. Products whose name has such a word but are main products ("stand mixer",
 // "sleeping bag", "board game", "tower fan") are not moved.
-const SRCH_GEN_ACC = new RegExp("\\b(?:" + SRCH_ACC_WORDS + "|liners?|baking paper|parchment|silicone|skewers?|pegs?|spare parts?|(?:pots?|baskets?|racks?|trays?|pans?) for)\\b");
+const SRCH_GEN_ACC = new RegExp("\\b(?:" + SRCH_ACC_WORDS + "|suction cups?|liners?|baking paper|parchment|silicone|skewers?|pegs?|spare parts?|(?:pots?|baskets?|racks?|trays?|pans?) for)\\b");
 const SRCH_NOT_ACC = /\b(?:stand mixers?|bean ?bags?|sleeping bags?|duffel bags?|board games?|card games?|power tools?|tool ?(?:box|boxes|kits?|sets?)|garment steamers?|(?:stand|pedestal|tower|desk|ceiling|wall) fans?|tv stands?|mic(?:rophone)? stands?|laptop stands?|plant stands?|gaming chairs?|gaming headsets?|wireless headsets?|bluetooth headsets?|vr headsets?|headsets? with)\b/g;
 function srchGenAcc(text) {
   const t = cmpNorm(text).replace(SRCH_NOT_ACC, " ");
@@ -311,6 +324,7 @@ function srchFilter(q, shop, list, info) {
   const wantAcc = CMP_ACCESSORY.test(nq) || /\b(case|cover|charger|cable|stand|strap|controller|skin|protector)\b/.test(nq);
   const wantUsed = CMP_CONDITION.test(nq);
   const dev = srchDevice(fq);
+  const humanSleepingBag = /\bsleeping[ -]bags?\b/.test(nq) && !/\b(?:pet|cat|dog|kitten|puppy|puppies)s?\b/.test(nq);
   const genAcc = !dev && !wantAcc && !srchGenAcc(fq);   // AB-43b: accessories after the products for this search
   const mediaLast = !srchMediaAsk(fq) && !srchMediaAsk(q);  // AB-46: books and media after the products
   const brandOnly = !dev && !wantAcc && srchBrandOnly(fq) && !SRCH_MINOR.test(cmpNorm(fq));   // AB-46: devices before small items
@@ -331,6 +345,7 @@ function srchFilter(q, shop, list, info) {
     const title = brand && brand.length < 40 && !brand.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && low.includes(w)) ? brand + " " + c.title : String(c.title);
     const t = cmpNorm(title);
     if (!srchHas(words, title)) continue;
+    if (humanSleepingBag && /\b(?:(?:cat|dog|pet) beds?|(?:pet|dog|cat) sleeping bags?)\b/.test(t)) continue;
     if (!wantAcc && CMP_ACCESSORY.test(t)) { if (dev) hidden++; continue; }
     if (!wantUsed && CMP_CONDITION.test(t)) continue;
     const kind = dev ? srchKind(dev, title) : null;
@@ -340,7 +355,7 @@ function srchFilter(q, shop, list, info) {
     if (dev) row.rank = SRCH_RANK[kind];
     else if (genAcc && srchGenAcc(title)) row.rank = 1;
     else if (brandOnly && SRCH_MINOR.test(cmpNorm(title))) row.rank = 1;
-    if (mediaLast && srchMedia(title)) row.rank = 3;
+    if (mediaLast && (c.isBook || srchMedia(title))) row.rank = 3;
     out.push(row);
   }
   if (info) info.hidden = hidden;

@@ -30,7 +30,7 @@ describe("AB-40: natural-language auto-routing", () => {
   test("a search with no result and 3 or more words offers Ask AI instead", () => {
     assert.match(page, /<button type="button" class="aigo hidden" id="sAskAi">Ask AI instead<\/button>/);
     const rj = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
-    assert.match(rj, /\$\("sAskAi"\)\.classList\.toggle\("hidden", !\(empty && shops\.length && q\.split\(" "\)\.length >= 3\)\)/);
+    assert.match(rj, /\$\("sAskAi"\)\.classList\.toggle\("hidden", !\(empty && answered && q\.split\(" "\)\.length >= 3\)\)/);
     assert.match(rj, /\$\("sAskAi"\)\.onclick = \(\) => \{ \$\("u"\)\.value = q; assist\(q, c\); \};/);
   });
 });

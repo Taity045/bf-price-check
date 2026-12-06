@@ -121,6 +121,10 @@ describe("price history per shop", () => {
     const r = await (await W.apiShops(env, null)).json();
     assert.equal(r.shops.length, W.SHOP_LIST.works.length);
     const dun = r.shops.find((s) => s.name === "Dunelm");
+    const searchAt = name => r.shops.find(s => s.name === name).name_search_shop;
+    assert.equal(searchAt("Takealot"), "Takealot");
+    assert.equal(searchAt("Sportscene"), "Bash (TFG)");
+    for (const name of ["Outdoor Warehouse", "Sportsmans Warehouse", "Cycle Lab", "OK Furniture"]) assert.equal(searchAt(name), null);
     assert.equal(dun.history, "good"); assert.equal(dun.products_with_history, 30);
     assert.equal(dun.note, "Price history: good");
     assert.equal(dun.where, "United Kingdom");

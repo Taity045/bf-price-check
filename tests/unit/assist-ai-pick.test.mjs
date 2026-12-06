@@ -10,7 +10,7 @@ import { testDb } from "../helpers/db.mjs";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const quiet = (t) => { const log = console.log; console.log = () => {}; t.after(() => { console.log = log; }); };
-const prod = (title, price) => ({ title, handle: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"), url: "/products/" + title.toLowerCase().replace(/[^a-z0-9]+/g, "-"), price: String(price), price_min: String(price), price_max: String(price), available: true, vendor: "" });
+const prod = (title, price) => ({ title, price });
 function fakeAI(replies) {
   const calls = [];
   return { calls, async run(model, input) { calls.push({ model, input }); const r = replies[calls.length - 1]; if (r instanceof Error) throw r; if (typeof r === "function") return { response: r(input) }; return { response: r }; } };
@@ -25,7 +25,13 @@ function setup(t, products, ai) {
   globalThis.fetch = async (input) => {
     const url = typeof input === "string" ? input : input.url;
     if (/\/robots\.txt$/.test(url)) return new Response("", { status: 404 });
-    if (/computermania\.co\.za\/search\/suggest\.json/.test(url)) return json({ resources: { results: { products } } });
+    // These fixtures include tents and guitars. Their name search runs at a general shop.
+    if (url.startsWith("https://api.takealot.com/rest/v-1-11-0/searches/products?")) {
+      const results = products.map(({ title, price }, i) => ({
+        product_views: { core: { id: i + 1, title, slug: "item" }, buybox_summary: { prices: [price] } },
+      }));
+      return json({ sections: { products: { results } } });
+    }
     return new Response("not mocked", { status: 599 });
   };
   t.after(() => { globalThis.fetch = real; });
@@ -68,7 +74,7 @@ describe("AB-42: general AI picking for unseen kinds of products (end to end, mo
     assert.ok(d.picks.length >= 2, JSON.stringify(d.picks.map((p) => p.title)));
     for (const p of d.picks.concat(d.more)) {
       assert.match(p.title, u.want); assert.doesNotMatch(p.title, u.junk);
-      assert.ok(p.url.startsWith("https://computermania.co.za/products/"), "a real shop link");
+      assert.ok(p.url.startsWith("https://www.takealot.com/item/PLID"), "a real shop link");
       assert.ok(u.products.some((x) => x.title === p.title && Number(x.price) === p.price), "a real product and price");
     }
     const b = W.asBudget(u.q);
