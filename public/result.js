@@ -716,6 +716,7 @@ function otherCc(btn, c, again) {
 }
 const SRCH_NONE = "We found no products in stock with all of these words. Use fewer words, or paste a product link.";
 const SOFT_MS = 2500, SOFT_N = 8;   // the Search button works again when this many products are in after this time
+const SLOW_RETRY_MS = 7500;         // a slow shop is asked again after this (server: 8 s wait + up to 15 s in the background)
 async function search(q, c, opt = {}) {
   q = String(q || "").replace(/\s+/g, " ").trim();
   c = c === "GB" ? "GB" : "ZA";
@@ -825,12 +826,20 @@ async function search(q, c, opt = {}) {
   if (fellBack) return;
   const queue = shops.filter((s) => !results[s.id]);
   if (!queue.length) { finish(); return; }
+  const ask = async (s) => { try { const res = await fetch(`/api/search/shop?q=${encodeURIComponent(plan.q)}&c=${c}&shop=${encodeURIComponent(s.id)}`, { signal }); return await res.json(); } catch { return null; } };
   const worker = async () => {
     while (queue.length) {
       const s = queue.shift();
-      let r;
-      try { const res = await fetch(`/api/search/shop?q=${encodeURIComponent(plan.q)}&c=${c}&shop=${encodeURIComponent(s.id)}`, { signal }); r = await res.json(); } catch { r = null; }
+      let r = await ask(s);
       if (my !== searchId) return;
+      // Search review: a slow shop goes on searching on the server and keeps its answer in the cache. Ask once more
+      // when that search has had time to finish, before saying it was too slow (or going on to the AI with no result).
+      if (r && r.status === "slow") {
+        await new Promise((ok) => setTimeout(ok, SLOW_RETRY_MS));
+        if (my !== searchId) return;
+        r = (await ask(s)) || r;
+        if (my !== searchId) return;
+      }
       results[s.id] = r && r.status ? r : { shop: s.id, name: s.name, status: "error", items: [] };
       keep();
       render();

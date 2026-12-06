@@ -15,7 +15,11 @@ function fakeAI(replies) {
   const calls = [];
   return { calls, async run(model, input) { calls.push({ model, input }); const r = replies[calls.length - 1]; if (r instanceof Error) throw r; if (typeof r === "function") return { response: r(input) }; return { response: r }; } };
 }
-// Computer Mania (Shopify) answers every search with `products`; every other shop fails.
+// Computer Mania (Shopify) and Takealot answer every search with `products`; every other shop fails.
+// (Search review: a kind of product we can't tell, such as a tent or a guitar, goes to the general shops only,
+// never to a computer shop, so Takealot answers too.)
+const takealotOf = (products) => ({ sections: { products: { results: products.map((p, i) => ({ product_views: { core: { id: 900000 + i, title: p.title, brand: null, slug: p.handle },
+  buybox_summary: { prices: [Number(p.price)] }, stock_availability_summary: { is_in_stock: true } } })) } } });
 function setup(t, products, ai) {
   const { env } = testDb(t);
   const ok = { limit: async () => ({ success: true }) };
@@ -26,6 +30,7 @@ function setup(t, products, ai) {
     const url = typeof input === "string" ? input : input.url;
     if (/\/robots\.txt$/.test(url)) return new Response("", { status: 404 });
     if (/computermania\.co\.za\/search\/suggest\.json/.test(url)) return json({ resources: { results: { products } } });
+    if (/api\.takealot\.com\/rest\/v-1-11-0\/searches\/products/.test(url)) return json(takealotOf(products));
     return new Response("not mocked", { status: 599 });
   };
   t.after(() => { globalThis.fetch = real; });
@@ -68,7 +73,7 @@ describe("AB-42: general AI picking for unseen kinds of products (end to end, mo
     assert.ok(d.picks.length >= 2, JSON.stringify(d.picks.map((p) => p.title)));
     for (const p of d.picks.concat(d.more)) {
       assert.match(p.title, u.want); assert.doesNotMatch(p.title, u.junk);
-      assert.ok(p.url.startsWith("https://computermania.co.za/products/"), "a real shop link");
+      assert.ok(/^https:\/\/(computermania\.co\.za\/products\/|www\.takealot\.com\/[^/]+\/PLID9\d{5}$)/.test(p.url), "a real shop link");
       assert.ok(u.products.some((x) => x.title === p.title && Number(x.price) === p.price), "a real product and price");
     }
     const b = W.asBudget(u.q);
