@@ -1,0 +1,362 @@
+[
+ {
+  "id": "rv-01",
+  "topic": "review40/camping",
+  "query": "2 person tent",
+  "expectedType": "2 person tent",
+  "match": "\\btent\\b",
+  "accessoryOrWrong": "peg|pole|footprint|repair|tarp|bag for|sleeping|mat\\b|cover|cot",
+  "expectShops": []
+ },
+ {
+  "id": "rv-02",
+  "topic": "review40/camping",
+  "query": "dome tent 2 person",
+  "expectedType": "dome tent 2 person",
+  "match": "\\btent\\b",
+  "accessoryOrWrong": "peg|pole|footprint|repair|tarp|sleeping|mat\\b|cover",
+  "expectShops": []
+ },
+ {
+  "id": "rv-03",
+  "topic": "review40/camping",
+  "query": "grey waterproof tent",
+  "expectedType": "grey waterproof tent",
+  "match": "\\btent\\b",
+  "accessoryOrWrong": "peg|pole|footprint|repair|tarp|sleeping|mat\\b|cover",
+  "expectShops": []
+ },
+ {
+  "id": "rv-04",
+  "topic": "review40/camping",
+  "query": "sleeping bag",
+  "expectedType": "sleeping bag",
+  "match": "sleeping bag|sleepingbag",
+  "accessoryOrWrong": "pet|dog|cat|bed for|liner",
+  "expectShops": []
+ },
+ {
+  "id": "rv-05",
+  "topic": "review40/camping",
+  "query": "self inflating sleeping mat",
+  "expectedType": "self inflating sleeping mat",
+  "match": "mat\\b|mattress|matress|sleeping pad",
+  "accessoryOrWrong": "pet|dog|cat|yoga|door|car mat|mouse",
+  "expectShops": []
+ },
+ {
+  "id": "rv-06",
+  "topic": "review40/camping",
+  "query": "cooler box 30l",
+  "expectedType": "cooler box 30l",
+  "match": "cooler|ice ?box|chest|cool box",
+  "accessoryOrWrong": "bag only|ice pack|freezer pack|brick",
+  "expectShops": []
+ },
+ {
+  "id": "rv-07",
+  "topic": "review40/camping",
+  "query": "camping chair",
+  "expectedType": "camping chair",
+  "match": "chair",
+  "accessoryOrWrong": "cover|cushion only|office|gaming|baby|high chair",
+  "expectShops": []
+ },
+ {
+  "id": "rv-08",
+  "topic": "review40/camping",
+  "query": "headlamp",
+  "expectedType": "headlamp",
+  "match": "head ?lamp|head ?torch|head light|headlight",
+  "accessoryOrWrong": "bicycle|bike|car\\b",
+  "expectShops": []
+ },
+ {
+  "id": "rv-09",
+  "topic": "review40/camping",
+  "query": "gas cartridge 230g",
+  "expectedType": "gas cartridge 230g",
+  "match": "gas|butane|cartridge|canister",
+  "accessoryOrWrong": "lighter refill only|stove\\b(?!.*gas)|braai",
+  "expectShops": []
+ },
+ {
+  "id": "rv-10",
+  "topic": "review40/camping",
+  "query": "first aid kit",
+  "expectedType": "first aid kit",
+  "match": "first[- ]aid",
+  "accessoryOrWrong": "book|manual|course|dvd",
+  "expectShops": []
+ },
+ {
+  "id": "rv-11",
+  "topic": "review40/homeoffice",
+  "query": "office chair",
+  "expectedType": "office chair",
+  "match": "chair",
+  "accessoryOrWrong": "cover|mat\\b|wheel|castor|caster|cushion|gaming",
+  "expectShops": []
+ },
+ {
+  "id": "rv-12",
+  "topic": "review40/homeoffice",
+  "query": "standing desk",
+  "expectedType": "standing desk",
+  "match": "desk",
+  "accessoryOrWrong": "chair|mat\\b|converter only|lamp",
+  "expectShops": []
+ },
+ {
+  "id": "rv-13",
+  "topic": "review40/homeoffice",
+  "query": "laptop stand",
+  "expectedType": "laptop stand",
+  "match": "stand|riser",
+  "accessoryOrWrong": "bag|sleeve|desk\\b(?!.*stand)",
+  "expectShops": []
+ },
+ {
+  "id": "rv-14",
+  "topic": "review40/homeoffice",
+  "query": "27 inch monitor",
+  "expectedType": "27 inch monitor",
+  "match": "monitor|display",
+  "accessoryOrWrong": "stand|mount|arm|cable|bracket|cover",
+  "expectShops": []
+ },
+ {
+  "id": "rv-15",
+  "topic": "review40/homeoffice",
+  "query": "webcam",
+  "expectedType": "webcam",
+  "match": "web ?cam|camera",
+  "accessoryOrWrong": "cover|stand|tripod|mount",
+  "expectShops": []
+ },
+ {
+  "id": "rv-16",
+  "topic": "review40/baby",
+  "query": "baby stroller",
+  "expectedType": "baby stroller",
+  "match": "stroller|pram|buggy|pushchair|travel system",
+  "accessoryOrWrong": "toy|doll|rain cover|organi[sz]er|cup holder|hook|clip|fan",
+  "expectShops": []
+ },
+ {
+  "id": "rv-17",
+  "topic": "review40/baby",
+  "query": "car seat",
+  "expectedType": "car seat",
+  "match": "car seat|booster|child seat|isofix|infant seat|carrier",
+  "accessoryOrWrong": "cover|cushion|organi[sz]er|mirror|protector|toy",
+  "expectShops": []
+ },
+ {
+  "id": "rv-18",
+  "topic": "review40/baby",
+  "query": "nappies size 3",
+  "expectedType": "nappies size 3",
+  "match": "nappies|nappy|diaper|pants|pampers|huggies|snuggles",
+  "accessoryOrWrong": "bag|bin|cream|rash|wipes only|pail|changing mat",
+  "expectShops": []
+ },
+ {
+  "id": "rv-19",
+  "topic": "review40/baby",
+  "query": "baby monitor",
+  "expectedType": "baby monitor",
+  "match": "monitor|camera",
+  "accessoryOrWrong": "toy|holder|cover|mount",
+  "expectShops": []
+ },
+ {
+  "id": "rv-20",
+  "topic": "review40/baby",
+  "query": "baby cot",
+  "expectedType": "baby cot",
+  "match": "cot|crib|bassinet|sleeper",
+  "accessoryOrWrong": "sheet|mattress only|mobile|bumper|duvet|blanket|bedding|toy|cot[- ]?bed sheet",
+  "expectShops": []
+ },
+ {
+  "id": "rv-21",
+  "topic": "review40/braai",
+  "query": "gas braai",
+  "expectedType": "gas braai",
+  "match": "braai|bbq|barbecue|grill",
+  "accessoryOrWrong": "cover|cleaner|brush|tongs|regulator|hose|spare|rack\\b|stone|apron|igniter",
+  "expectShops": []
+ },
+ {
+  "id": "rv-22",
+  "topic": "review40/braai",
+  "query": "braai tongs",
+  "expectedType": "braai tongs",
+  "match": "tongs",
+  "accessoryOrWrong": "salad",
+  "expectShops": []
+ },
+ {
+  "id": "rv-23",
+  "topic": "review40/braai",
+  "query": "firelighters",
+  "expectedType": "firelighters",
+  "match": "fire ?lighter|fire ?starter|lighter cubes|fire starters",
+  "accessoryOrWrong": "gas lighter|bic|torch lighter",
+  "expectShops": []
+ },
+ {
+  "id": "rv-24",
+  "topic": "review40/braai",
+  "query": "charcoal 4kg",
+  "expectedType": "charcoal 4kg",
+  "match": "charcoal|briquette|lump wood|braai wood|wood",
+  "accessoryOrWrong": "grill\\b|braai stand|tray|chimney|starter|filter|toothpaste|mask|soap|face|activated",
+  "expectShops": []
+ },
+ {
+  "id": "rv-25",
+  "topic": "review40/groceries",
+  "query": "full cream milk 2l",
+  "expectedType": "full cream milk 2l",
+  "match": "milk",
+  "accessoryOrWrong": "chocolate|powder|biscuit|bath|body|lotion|yoghurt|cream cheese|milk tart|coconut|soap|baby formula|formula",
+  "expectShops": []
+ },
+ {
+  "id": "rv-26",
+  "topic": "review40/groceries",
+  "query": "coca cola 2l",
+  "expectedType": "coca cola 2l",
+  "match": "coca|coke|cola",
+  "accessoryOrWrong": "glass|mug|fridge|t-?shirt|toy|cooler|lip|vanilla",
+  "expectShops": []
+ },
+ {
+  "id": "rv-27",
+  "topic": "review40/groceries",
+  "query": "rooibos tea bags",
+  "expectedType": "rooibos tea bags",
+  "match": "rooibos|tea",
+  "accessoryOrWrong": "pot|cup|mug|strainer|infuser|kettle|set\\b|toy|cosmetic|skin",
+  "expectShops": []
+ },
+ {
+  "id": "rv-28",
+  "topic": "review40/groceries",
+  "query": "white sugar 2kg",
+  "expectedType": "white sugar 2kg",
+  "match": "sugar",
+  "accessoryOrWrong": "free|spoon|bowl|scrub|candy floss|machine|cube",
+  "expectShops": []
+ },
+ {
+  "id": "rv-29",
+  "topic": "review40/groceries",
+  "query": "peanut butter 400g",
+  "expectedType": "peanut butter 400g",
+  "match": "peanut butter",
+  "accessoryOrWrong": "chocolate|cup|biscuit|bar\\b|cookie|sauce",
+  "expectShops": []
+ },
+ {
+  "id": "rv-30",
+  "topic": "review40/electronics",
+  "query": "samsung 55 inch tv",
+  "expectedType": "samsung 55 inch tv",
+  "match": "\\btv\\b|television|qled|oled|crystal uhd|\\bled\\b",
+  "accessoryOrWrong": "mount|bracket|stand|remote|cable|cover|antenna|soundbar",
+  "expectShops": []
+ },
+ {
+  "id": "rv-31",
+  "topic": "review40/electronics",
+  "query": "iphone 15",
+  "expectedType": "iphone 15",
+  "match": "iphone 15",
+  "accessoryOrWrong": "case|cover|charger|cable|protector|glass|holder|screen|strap|lens",
+  "expectShops": []
+ },
+ {
+  "id": "rv-32",
+  "topic": "review40/electronics",
+  "query": "bluetooth speaker",
+  "expectedType": "bluetooth speaker",
+  "match": "speaker|boombox|jbl|soundbar",
+  "accessoryOrWrong": "stand|bracket|cover|case|mount|bike|tripod",
+  "expectShops": []
+ },
+ {
+  "id": "rv-33",
+  "topic": "review40/electronics",
+  "query": "wireless earbuds",
+  "expectedType": "wireless earbuds",
+  "match": "earbud|earphone|buds|airpods|headphone|in-ear",
+  "accessoryOrWrong": "case only|cover|tips|cleaning|silicone|hook",
+  "expectShops": []
+ },
+ {
+  "id": "rv-34",
+  "topic": "review40/electronics",
+  "query": "power bank 20000mah",
+  "expectedType": "power bank 20000mah",
+  "match": "power ?bank|battery pack|charger",
+  "accessoryOrWrong": "cable|case|pouch|bag",
+  "expectShops": []
+ },
+ {
+  "id": "rv-35",
+  "topic": "review40/electronics",
+  "query": "ps5 slim",
+  "expectedType": "ps5 slim",
+  "match": "ps5|playstation",
+  "accessoryOrWrong": "controller|game|cover|dualsense|headset|stand|charger|skin|voucher",
+  "expectShops": []
+ },
+ {
+  "id": "rv-36",
+  "topic": "review40/cycling",
+  "query": "gravel bike",
+  "expectedType": "gravel bike",
+  "match": "bike|bicycle",
+  "accessoryOrWrong": "helmet|shoe|lock|pump|light|computer|bag|rack|tube|tyre|tire|stand|jersey|trainer|bottle|cage",
+  "expectShops": []
+ },
+ {
+  "id": "rv-37",
+  "topic": "review40/cycling",
+  "query": "bike helmet",
+  "expectedType": "bike helmet",
+  "match": "helmet",
+  "accessoryOrWrong": "cover|visor only|light",
+  "expectShops": []
+ },
+ {
+  "id": "rv-38",
+  "topic": "review40/cycling",
+  "query": "bicycle pump",
+  "expectedType": "bicycle pump",
+  "match": "pump",
+  "accessoryOrWrong": "tube|valve adapter|bottle|cage|stand",
+  "expectShops": []
+ },
+ {
+  "id": "rv-39",
+  "topic": "review40/cycling",
+  "query": "inner tube 700x35c",
+  "expectedType": "inner tube 700x35c",
+  "match": "tube",
+  "accessoryOrWrong": "tyre\\b(?!.*tube)|pump|patch|lever|repair",
+  "expectShops": []
+ },
+ {
+  "id": "rv-40",
+  "topic": "review40/cycling",
+  "query": "bike lock",
+  "expectedType": "bike lock",
+  "match": "lock",
+  "accessoryOrWrong": "light|helmet|pump|bag|bell",
+  "expectShops": []
+ }
+]

@@ -17,7 +17,7 @@ const SRCH_PER_SHOP = 8;                 // products per shop in the answer
 const SRCH_MAX_SHOPS = 12;               // shops per search
 const SRCH_TIMEOUT = 8000;               // ms for one shop's search (AB-43: was 14 s; a slower shop still fills the cache)
 const SRCH_CC = { ZA: "ZAR", GB: "GBP", UK: "GBP" };
-const SRCH_VER = "v6";               // v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46); v6: sizes, people and plurals written another way, pet items and parts after the products (search review)
+const SRCH_VER = "v7";               // v7: soft words and close matches, other models out, parts and toys after products, more kinds of product (AB-49); v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46); v6: sizes, people and plurals written another way, pet items and parts after the products (search review)
 // When we can't tell the kind of product: the general shops (Takealot, Loot) only. The electronics, appliance and
 // home shops too only when the search names a maker of devices ("samsung", "russell hobbs"): an unknown kind is
 // not a computer part ("2 person tent" never goes to Evetech, Computer Mania or Matrix).
@@ -383,6 +383,115 @@ function srchGenAcc(text) {
   return SRCH_GEN_ACC.test(head);
 }
 
+// ---------- AB-49: soft words, sizes, model variants, parts and toys ----------
+// A search word for a colour, a size or amount ("30l", "2 person", "128gb") or a feature ("waterproof") is a
+// soft word: a product without it still shows, after the products that have it (a "close match", row.near).
+// The other words (the core words: the kind of product, the maker, the model) must all be in the name.
+// Basic colours only: "cream", "rose", "mint", "olive", "gold" and "charcoal" are also foods, drinks and products ("full cream milk", "olive oil", "charcoal").
+const SRCH_COLOURS = new Set(["black", "white", "grey", "gray", "silver", "red", "blue", "green", "yellow", "orange", "pink", "purple", "navy", "beige", "brown", "khaki", "teal", "maroon", "burgundy", "camo", "camouflage"]);
+const SRCH_SPEC = new Set(["waterproof", "water-resistant", "rechargeable", "portable", "lightweight", "ultralight", "large", "small", "medium", "foldable", "folding", "collapsible", "wireless", "ergonomic", "adjustable", "compact", "durable", "insulated", "padded", "breathable", "self", "inflating", "inflatable", "automatic", "xl", "xxl"]);
+// Units: [pattern, kind, multiplier to one base unit]
+const SRCH_UNITS = [
+  [/^(ml)$/, "vol", 1], [/^(cl)$/, "vol", 10], [/^(l|lt|ltr|litres?|liters?)$/, "vol", 1000],
+  [/^(g|gr|grams?)$/, "mass", 1], [/^(kg|kgs|kilos?)$/, "mass", 1000],
+  [/^(mm)$/, "len", 1], [/^(cm)$/, "len", 10], [/^(m)$/, "len", 1000], [/^(in)$/, "in", 1],
+  [/^(mah)$/, "mah", 1], [/^(w)$/, "w", 1], [/^(gb)$/, "mem", 1], [/^(tb)$/, "mem", 1024], [/^(hz)$/, "hz", 1],
+  [/^(person)$/, "person", 1], [/^(pk|pack|pcs|pieces?|rolls?)$/, "pack", 1],
+];
+// A size or amount word: { kind, n } in the base unit, or null ("30l" -> { vol, 30000 })
+function srchUnit(w) {
+  const m = /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(String(w));
+  if (!m) return null;
+  for (const [re, kind, k] of SRCH_UNITS) if (re.test(m[2])) return { kind, n: Number(m[1]) * k };
+  return null;
+}
+const srchIsSoft = (w) => SRCH_COLOURS.has(w) || SRCH_SPEC.has(w) || !!srchUnit(w);
+// The core words (must be in the name) and the soft words of a search. A number before "person" ("2 person",
+// srchCanon reads "2P", "2-Man" and "2 People" the same way) is one soft word: "2person".
+function srchSplit(q) {
+  const words = srchWords(q), core = [], soft = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (/^\d{1,2}$/.test(w) && words[i + 1] === "person") { soft.push(w + "person"); i++; }
+    else if (srchIsSoft(w)) soft.push(w);
+    else core.push(w);
+  }
+  return core.length ? { core, soft } : { core: words, soft: [] };
+}
+// Words that mean the same thing in a product name (the search word, or one of the others)
+const SRCH_SYN = [
+  ["bike", "bicycle"], ["bikes", "bicycles"], ["stroller", "pram", "pushchair"], ["nappy", "nappies", "diaper", "diapers"],
+  ["mat", "pad", "mattress"], ["firelighter", "firelighters", "firestarter", "firestarters"], ["headlamp", "headtorch"],
+  ["grey", "gray"], ["cooler", "cool"], ["coolerbox", "coolbox"],
+];
+const SRCH_SYN_OF = new Map(); for (const g of SRCH_SYN) for (const w of g) SRCH_SYN_OF.set(w, g);
+// Words that name the kind of product a specialist shop sells: at that shop they need not be in the name
+// (Olympic Cycles calls a gravel bike "Giant Revolt Advanced 2").
+const SRCH_CAT_WORDS = { cycling: ["bike", "bikes", "bicycle", "bicycles", "cycling"], books: ["book", "books"] };
+// Has the name every core word (or a word that means the same)?
+function srchHasCore(core, tok) {
+  const one = (w) => srchHasTok([w], tok) || (SRCH_SYN_OF.get(w) || []).some((x) => x !== w && srchHasTok([x], tok));
+  return core.every(one) || srchHasTok(core, tok);   // the second: two search words that the name writes as one ("cooler box" = "Coolerbox")
+}
+// How far a name is from the soft words: 0 = it has all of them. A missing word adds 1; a size of the same kind
+// adds less when it is near ("cooler box 30l": a 25l box is nearer than a 60l box).
+function srchNear(soft, tok) {
+  let d = 0;
+  for (const w of soft) {
+    const pp = /^(\d+)person$/.exec(w);
+    if (pp) {   // "2 person": the numbers just before "person" in the name ("2 3 person" = 2 or 3)
+      const n = Number(pp[1]), seen = [];
+      tok.tw.forEach((t, i) => { if (t === "person") for (let k = i - 1; k >= 0 && k >= i - 2 && /^\d{1,2}$/.test(tok.tw[k]); k--) seen.push(Number(tok.tw[k])); });
+      if (seen.includes(n)) continue;
+      d += seen.length ? Math.min(1, Math.min(...seen.map((x) => Math.abs(x - n) / n))) : 1;
+      continue;
+    }
+    if (srchHasTok([w], tok) || (SRCH_SYN_OF.get(w) || []).some((x) => tok.set.has(x))) continue;
+    const u = srchUnit(w);
+    if (u) {
+      const same = tok.tw.map(srchUnit).filter((x) => x && x.kind === u.kind && x.n > 0);
+      if (same.some((x) => Math.abs(x.n - u.n) / u.n < 0.02)) continue;
+      d += same.length ? Math.min(1, Math.min(...same.map((x) => Math.abs(Math.log(x.n / u.n))))) : 1;
+    } else d += 1;
+  }
+  return Math.round(d * 100) / 100;
+}
+// Another model of the same line: "iPhone 16 Pro" or "Galaxy S24 FE" is not "iPhone 16" or "Galaxy S24".
+// A word after a model word with digits, that is not in the search.
+const SRCH_VARIANTS = new Set(["pro", "max", "plus", "ultra", "mini", "lite", "fe"]);
+function srchOtherModel(words, tw) {
+  const ws = new Set(words);
+  for (let i = 0; i + 1 < tw.length; i++) {
+    if (!ws.has(tw[i]) || !/\d/.test(tw[i]) || srchUnit(tw[i])) continue;
+    if (SRCH_VARIANTS.has(tw[i + 1]) && !ws.has(tw[i + 1])) return true;
+  }
+  return false;
+}
+// A part or an add-on for the product: a part word just after the main word ("Office Chair Castors", "Tent Pegs").
+// (The main word only after "for", "fits" or "compatible" is srchForOnly, from the search review.)
+const SRCH_PART = new Set(["arm", "arms", "armrest", "armrests", "castor", "castors", "caster", "casters", "wheel", "wheels", "cushion", "cushions", "pillow", "pad", "pads", "peg", "pegs", "pole", "poles", "cover", "covers", "liner", "liners", "strap", "straps", "mount", "bracket", "holder", "lid", "lids", "refill", "refills", "replacement", "part", "parts", "spare", "spares", "cable", "charger", "filter", "filters", "tube", "tubes", "tyre", "tyres", "tire", "tires", "brake", "brakes", "sheet", "footprint", "groundsheet", "repair", "regulator", "hose", "rocks", "bricks", "grid", "grate", "skewers", "accessory", "accessories", "case", "bag", "bags", "net", "netting", "seat", "base", "mat", "mats", "light", "lights", "hook", "hooks", "clip", "clips", "screws", "bolts", "kit"]);
+function srchPartOf(head, tw, q) {
+  const qs = new Set(q);
+  const at = (w) => w === head || w === head + "s" || w === head + "es" || head === w + "s" || (SRCH_SYN_OF.get(head) || []).includes(w);
+  const h = tw.findIndex(at);
+  if (h < 0) return false;
+  const nx = tw[h + 1];
+  return !!nx && SRCH_PART.has(nx) && !qs.has(nx) && !qs.has(nx.replace(/s$/, ""));
+}
+// Toys and novelties with the search words ("Kids Play Tent"). Pet products: petLast in srchFilter (search review).
+const SRCH_TOY = /\b(?:toys?|play ?(?:tents?|house|houses|set|sets|mat)|playhouse|teepee|tipi|wigwam|pretend play|doll|dolls|dollhouse|miniature|keychain|keyring|key ring|novelty|costume|figurine|ornament|plush)\b/;
+const srchToy = (q, title) => { const t = cmpNorm(title).replace(/\bhot dogs?\b/g, " "); const m = t.match(SRCH_TOY); return !!m && !cmpNorm(q).includes(m[0].replace(/s$/, "")); };
+// A "Generic" (no maker) marketplace listing has many search words in a long name: keep it only when it has
+// the core words together, in order ("Generic ... Camping Tent ..." for "camping tent").
+function srchGenericOk(core, title, brand) {
+  if (!/^\s*generic\b/i.test(title) && !/^generic$/i.test(String(brand || "").trim())) return true;
+  if (core.length < 2) return true;
+  const tw = srchTokens(title).tw.join(" ");
+  return tw.includes(core.join(" ")) || tw.includes(core.map((w) => w.replace(/s$/, "")).join(" "));
+}
+// The order of the products: main products, then close matches (nearest first), then by price.
+const srchOrder = (a, b) => (a.rank || 0) - (b.rank || 0) || (a.near || 0) - (b.near || 0) || a.price - b.price;
+
 // AB-46: books, films and music (a paperback, a cookbook, a DVD…) come after the products themselves for every
 // search ("airfryer": air fryers before air fryer cookbooks; "samsung": devices before a book about Samsung),
 // unless the search asks for a book or media. Players, drives and laptops with "book" in the name are products.
@@ -435,6 +544,13 @@ function srchFilter(q, shop, list, info) {
   const brandOnly = !dev && !wantAcc && srchBrandOnly(fq) && !SRCH_MINOR.test(cmpNorm(fq));   // AB-46: devices before small items
   const petLast = !SRCH_PET.test(cmpNorm(fq)) && !SRCH_PET.test(cmpNorm(q));   // search review: pet items after the products
   const head = dev ? null : srchHead(q);                                        // search review: "… for <it>" after the products
+  // AB-49: core words must be in the name; soft words (colour, size, feature) make a close match when missing.
+  // At a shop that sells one kind of product, the word for that kind need not be in the name.
+  let { core, soft } = srchSplit(q);
+  const catWords = shop && shop.sells && shop.sells.length === 1 ? SRCH_CAT_WORDS[shop.sells[0]] || [] : [];
+  if (catWords.length && core.some((w) => !catWords.includes(w))) core = core.filter((w) => !catWords.includes(w));
+  // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
+  const loose = info && info.loose ? new Set(info.loose) : null;
   const seen = new Set(), out = [];
   let hidden = 0;
   for (const c of list || []) {
@@ -451,7 +567,16 @@ function srchFilter(q, shop, list, info) {
     const low = String(c.title).toLowerCase();
     const title = brand && brand.length < 40 && !brand.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && low.includes(w)) ? brand + " " + c.title : String(c.title);
     const t = cmpNorm(title);
-    if (!srchHas(words, title)) continue;
+    const tok = srchTokens(title);
+    let miss = 0;
+    if (!srchHasCore(core, tok)) {
+      if (!loose) continue;
+      const lost = core.filter((w) => !srchHasCore([w], tok));
+      if (lost.some((w) => !loose.has(w))) continue;
+      miss = lost.length;
+    }
+    if (srchOtherModel(words, tok.tw)) continue;           // AB-49: "iPhone 16 Pro" for "iPhone 16"
+    if (!srchGenericOk(core, title, brand)) continue;      // AB-49: a keyword-stuffed "Generic" listing
     if (!wantAcc && CMP_ACCESSORY.test(t)) { if (dev) hidden++; continue; }
     if (!wantUsed && CMP_CONDITION.test(t)) continue;
     const kind = dev ? srchKind(dev, title) : null;
@@ -462,11 +587,29 @@ function srchFilter(q, shop, list, info) {
     else if (genAcc && srchGenAcc(title)) row.rank = 1;
     else if (brandOnly && SRCH_MINOR.test(cmpNorm(title))) row.rank = 1;
     if ((petLast && SRCH_PET.test(t)) || srchForOnly(head, title)) row.rank = 2;
+    // AB-49: a part word right after the main word ("Tent Pegs", "Office Chair Castors"), and toys (pets: see petLast above)
+    if (!dev && !wantAcc && head && srchPartOf(head, tok.tw, words)) row.rank = Math.max(row.rank || 0, 1);
+    if (!dev && srchToy(q, title)) row.rank = Math.max(row.rank || 0, 2);
     if (mediaLast && srchMedia(title)) row.rank = 3;
+    const near = srchNear(soft, tok) + (miss ? 2 + miss : 0);
+    if (near > 0) row.near = Math.round(near * 100) / 100;
     out.push(row);
   }
   if (info) info.hidden = hidden;
-  return out.sort((a, b) => (a.rank || 0) - (b.rank || 0) || a.price - b.price).slice(0, SRCH_PER_SHOP);
+  return out.sort(srchOrder).slice(0, SRCH_PER_SHOP);
+}
+
+// AB-49: the second shop search when fewer than 3 products have every word, or null. With soft words: the core
+// words only ("grey tent" -> "tent"). No product with every core word, for a kind of product we know: the main
+// word only ("k-way tent" -> "tent"), and the other words may be missing (loose).
+function srchMoreQ(q, items) {
+  const full = (items || []).filter((i) => !i.near && !((i.rank || 0) >= 2)).length;
+  if (full >= 3) return null;
+  const { core, soft } = srchSplit(q), fq = srchShopQ(q);
+  const head = srchDevice(fq) ? null : srchHead(q);
+  if (!full && core.length >= 2 && head && cmpCatOf(fq)) return { q: srchShopQ(head), loose: core.filter((w) => w !== head) };
+  if (soft.length) return { q: srchShopQ(core.join(" ")), loose: null };
+  return null;
 }
 
 // Cloudflare cache (per data centre). Not on workers.dev or in tests: then every search goes to the shop
@@ -490,7 +633,7 @@ async function apiSearch(req, env) {
   // a plan with flyer deals is never kept past the end of any of their deals
   const age = Math.min(300, ...plan.shops.filter((s) => s.flyer).map((s) => flyerSecondsLeft(flyerById(s.id))));
   const fixed = srchFixed(v.q);
-  return json({ q: v.q, country, ...plan, ...(fixed ? { fixed } : {}), ai_fallback: srchAiOk(v.q) }, 200, { "cache-control": "public, max-age=" + age });
+  return json({ q: v.q, country, ...plan, ...(fixed ? { fixed } : {}), ai_fallback: srchAiOk(v.q), ...(srchRerankOn(env) ? { rerank: true } : {}) }, 200, { "cache-control": "public, max-age=" + age });
 }
 
 // GET /api/search/shop?q=&c=&shop=  -> { shop, name, status, items }
@@ -521,6 +664,7 @@ async function apiSearchShop(req, env, ctx) {
   let list, status = "ok", timer = null;
   // AB-43: the page waits SRCH_TIMEOUT at most. A slower shop goes on in the background (ctx.waitUntil) and its
   // answer is kept in the cache, so the next search (or Search again) shows it at once.
+  const t0 = Date.now();
   const run = CMP_SEARCH[shop.kind](shop, srchShopQ(v.q));
   try {
     list = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new CmpError("timeout", "slow")), SRCH_TIMEOUT); })]);
@@ -531,10 +675,75 @@ async function apiSearchShop(req, env, ctx) {
   } else if (status === "slow") run.catch(() => {});
   if (status !== "ok") return json({ ...base, status, items: [] });
   const info = {};
-  const items = srchFilter(v.q, shop, list, info);
+  let items = srchFilter(v.q, shop, list, info);
+  // AB-49: few products with every word: ask the shop once more with fewer words (not a slow shop, only with
+  // time left, and only when the shop limit allows it). Those products show as close matches.
+  const more = shop.slow ? null : srchMoreQ(v.q, items);
+  if (more && Date.now() - t0 < SRCH_TIMEOUT - 3000 && !(await cmpShopBusy(env, shop))) {
+    let t2 = null;
+    try {
+      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
+      items = srchFilter(v.q, shop, list.concat(l2 || []), Object.assign(info, { loose: more.loose }));
+    } catch {} finally { clearTimeout(t2); }
+  }
   const out = { ...base, status: items.length ? "ok" : "none", items, checked_at: now() };
   if (info.hidden) out.hidden = info.hidden;
   const put = srchCachePut(key, out, SRCH_TTL);
   if (ctx && ctx.waitUntil) ctx.waitUntil(put); else await put;
+  return json(out);
+}
+
+// ---------- AB-49: optional AI order for a search with low rule confidence ----------
+// POST /api/search/rerank { q, c, items: [{ t, p, s }] }  -> { order: [indexes, best first], by, ms }
+// Off unless SEARCH_RERANK = "on". Free models only: the OpenRouter free models (at most SRCH_RR_OR_DAILY of the
+// shared AS_OR_DAILY answers a day), then Workers AI (at most SRCH_RR_AI_DAILY of AS_AI_DAILY). The AI only puts
+// the products in a new order: it never adds, removes or changes a product or a price. No answer: the rules' order.
+const SRCH_RR_N = 30, SRCH_RR_MS = 4000;
+const SRCH_RR_OR_DAILY = 15, SRCH_RR_AI_DAILY = 150;
+const SRCH_RR_SYSTEM = "You sort shop search results. You get a search and a numbered list of products (name | price | shop). "
+  + "Put first the products that ARE the thing the person searched for, best match first. Put last parts, spare parts, add-ons, accessories, "
+  + "toys, pet products, books and other kinds of products. Reply with only one JSON object: {\"order\":[numbers]} with every number once.";
+const srchRerankOn = (env) => String((env && env.SEARCH_RERANK) || "").toLowerCase() === "on";
+let srchRrMem = { day: "", or: 0, ai: 0 };
+const srchRrKey = (day) => `https://search-cache.eish.veldwire.com/rerank-day/${day}`;
+async function srchRrBudget() {
+  const day = new Date(now()).toISOString().slice(0, 10);
+  if (srchRrMem.day !== day) srchRrMem = { day, or: 0, ai: 0 };
+  const c = await srchCacheGet(srchRrKey(day));
+  if (c) { srchRrMem.or = Math.max(srchRrMem.or, Number(c.or) || 0); srchRrMem.ai = Math.max(srchRrMem.ai, Number(c.ai) || 0); }
+  return srchRrMem;
+}
+async function srchRrUse(kind) { srchRrMem[kind]++; await srchCachePut(srchRrKey(srchRrMem.day), { or: srchRrMem.or, ai: srchRrMem.ai }, 2 * 86400); }
+function srchRrReset() { srchRrMem = { day: "", or: 0, ai: 0 }; }   // tests
+// The AI answer as a full order of 0..n-1 (numbers from 1 in the answer), or null
+function srchRrOrder(obj, n) {
+  if (!obj || !Array.isArray(obj.order)) return null;
+  const out = [], seen = new Set();
+  for (const x of obj.order) { const i = Number(x) - 1; if (Number.isInteger(i) && i >= 0 && i < n && !seen.has(i)) { seen.add(i); out.push(i); } }
+  if (out.length < Math.min(3, n)) return null;
+  for (let i = 0; i < n; i++) if (!seen.has(i)) out.push(i);
+  return out;
+}
+async function apiSearchRerank(req, env) {
+  if (!srchRerankOn(env)) return json({ error: "off" }, 404);
+  if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+  let body; try { const t = await req.text(); if (t.length > 32768) return json({ error: "too large" }, 413); body = JSON.parse(t || "{}"); } catch { return json({ error: "bad request" }, 400); }
+  const v = srchClean(body && body.q); if (v.error) return json({ error: v.error }, 400);
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, SRCH_RR_N)
+    .map((x) => ({ t: String((x && x.t) || "").replace(/[\u0000-\u001f|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 160), p: Number(x && x.p) || 0, s: String((x && x.s) || "").replace(/[\u0000-\u001f|]/g, " ").slice(0, 40) }));
+  if (items.length < 3 || items.some((x) => !x.t)) return json({ error: "bad request" }, 400);
+  if (!isE2E(req, env)) { const lim = await asRateLimited(env, srchIp(req)); if (lim) return json({ error: AS_RL_MSG[lim], limited: lim }, 429); }
+  const user = "Search: " + asAiText(v.q) + "\nProducts:\n" + items.map((x, i) => `${i + 1}. ${x.t} | ${x.p} | ${x.s}`).join("\n");
+  const key = `https://search-cache.eish.veldwire.com/${SRCH_VER}/rerank/${encodeURIComponent(srchKey(v.q))}/${await sha256(user)}`;
+  const hit = await srchCacheGet(key);
+  if (hit) return json({ ...hit, cached: true });
+  const t0 = now(), keys = (o) => Array.isArray(o.order) && o.order.length <= 60;
+  const b = await srchRrBudget();
+  let res = { obj: null, why: "sub-cap" };
+  if (b.or < SRCH_RR_OR_DAILY) { res = await asOrCall(env, SRCH_RR_SYSTEM, user, 140, keys, SRCH_RR_MS - 1200); if (res.obj) await srchRrUse("or"); }
+  if (!res.obj && b.ai < SRCH_RR_AI_DAILY && now() - t0 < SRCH_RR_MS - 700) { res = await asCfCall(env, SRCH_RR_SYSTEM, user, 140, keys, SRCH_RR_MS - (now() - t0), SRCH_RR_MS); if (res.obj) await srchRrUse("ai"); }
+  const order = srchRrOrder(res.obj, items.length);
+  const out = { order: order || items.map((_, i) => i), by: order ? res.model : "rules", why: order ? "ok" : res.why || "bad answer", ms: now() - t0 };
+  if (order) await srchCachePut(key, out, SRCH_TTL);
   return json(out);
 }

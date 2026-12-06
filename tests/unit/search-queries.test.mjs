@@ -20,10 +20,8 @@ const COMPUTER_SHOPS = ["evetech", "computermania", "matrix", "firstshop"];
 const NOT_GADGETS = ["camping", "baby", "braai", "groceries", "cycling"];
 
 // Known gaps after this review (REVIEW.md): the reason is shown as the todo text.
-const TODO = {
-  "cooler box 30l": "a size is a hard filter: no shop's cooler box is exactly 30 L (25, 26, 28, 45 L are dropped); sizes should rank by closeness (REVIEW.md 3.3)",
-  "camping gas stove": "the kind comes from one keyword ('stove' = appliances), so a camping stove goes to appliance and computer shops; the other words ('camping', 'gas') are not used (REVIEW.md 1.2)",
-};
+// (AB-49 fixed the two known gaps, "cooler box 30l" and "camping gas stove": they are normal tests now.)
+const TODO = {};
 
 function run(q) {
   const plan = W.srchPlan(q, "ZA");
@@ -38,7 +36,12 @@ function run(q) {
     rightSent += list.filter((c) => c.price > 0 && c.in_stock !== false && right(c.title)).length;
     for (const r of W.srchFilter(q, shop, list, {})) if (!seen.has(r.url)) { seen.add(r.url); rows.push({ ...r, shop: s.id }); }
   }
-  rows.sort((a, b) => (a.rank || 0) - (b.rank || 0) || a.price - b.price);   // the page's order (public/result.js)
+  // the page's order (public/result.js): kind (rank), close matches after full matches, a price far under the middle
+  // price one step down (AB-49), then price
+  const main = rows.filter((x) => !x.rank && !x.near).map((x) => x.price).sort((a, b) => a - b);
+  const mid = main.length >= 4 ? (main.length % 2 ? main[(main.length - 1) / 2] : (main[main.length / 2 - 1] + main[main.length / 2]) / 2) : 0;
+  for (const it of rows) it.tier = (it.rank || 0) + (!it.rank && mid && it.price < 0.3 * mid ? 1 : 0);
+  rows.sort((a, b) => a.tier - b.tier || (a.near || 0) - (b.near || 0) || a.price - b.price);
   return { plan, rows, right, rightSent };
 }
 
