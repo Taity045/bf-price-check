@@ -89,8 +89,9 @@ const CMP_NOT_SEARCHED = {
     { name: "Checkers", hosts: ["checkers.co.za", "sixty60.co.za"], why: "browser" },   // search results load only in a browser, behind a bot check (AWS WAF)
     { name: "Shoprite", hosts: ["shoprite.co.za"], why: "browser" },       // same site as Checkers
     { name: "Dis-Chem", hosts: ["dischem.co.za"], why: "blocks" },         // refuses our requests (HTTP 403); robots.txt also disallows its search
-    { name: "Makro", hosts: ["makro.co.za"], why: "blocks" },              // bot check (PerimeterX); robots.txt disallows search
-    { name: "Game", hosts: ["game.co.za"], why: "blocks" },
+    // general: they sell every kind of product, so a search names them whatever the kind (src/search.js srchPlan)
+    { name: "Makro", hosts: ["makro.co.za"], why: "blocks", general: true },              // bot check (PerimeterX); robots.txt disallows search
+    { name: "Game", hosts: ["game.co.za"], why: "blocks", general: true },
     { name: "Amazon South Africa", hosts: ["amazon.co.za"], why: "blocks", cats: ["computer", "electronics", "appliances", "toys", "books", "home"] },   // bot check (captcha page) on product pages                // bot check (PerimeterX); robots.txt disallows search
   ],
   GBP: [
@@ -296,14 +297,23 @@ function cmpCatOf(text) {
   if (!t0) return null;
   // also singular words: breadcrumbs say "Air Fryers", "Kettles"
   const t = t0 + " | " + t0.replace(/\b([a-z]{3,}?)(?:es|s)\b/g, (w, a) => (/(ss|us|is)$/.test(w) ? w : w.endsWith("es") && /(sh|ch|x|ss)$/.test(a) ? a : w.slice(0, -1)));
+  let first = null;
   for (const [cat, re] of CMP_CATS) {
-    if (!re.test(t) || (cat === "cycling" && CMP_NOT_CYCLING.test(t))) continue;
+    const m = t.match(re);
+    if (!m || (cat === "cycling" && CMP_NOT_CYCLING.test(t))) continue;
     // a colour word is not a drink: a "Champagne Matte" kettle or a "Wine Red" toaster is an appliance
     if (cat === "liquor" && CMP_NOT_GROCERY.test(t)) continue;
     if (cat === "groceries" && (CMP_NOT_GROCERY.test(t) || CMP_LIQUOR.test(t.replace(/\b(?:ginger|root) beer\b|\bnon-?alcoholic\b[^|]*/g, " ")))) continue;   // rum and cola is a drink for the liquor shop
-    return cat;
+    if (!first) { first = { cat, hit: m[0], at: m.index }; continue; }
+    // search review: a later kind that names the same thing more exactly wins: a longer phrase around the first
+    // kind's word ("baby monitor" is a baby product, not a computer monitor; "camping cot" is not a cot alone)
+    const whole = new RegExp("^(?:" + re.source + ")$");
+    const before = t.slice(0, first.at).trim().split(" ").filter(Boolean).slice(-2), after = t.slice(first.at + first.hit.length).trim().split(" ").filter(Boolean).slice(0, 2);
+    for (let a = 0; a <= before.length; a++) for (let b = 0; b <= after.length; b++) {
+      if (a + b && whole.test([...before.slice(before.length - a), first.hit, ...after.slice(0, b)].join(" "))) return cat;
+    }
   }
-  return null;
+  return first ? first.cat : null;
 }
 // The title, then the shop's own product category (structured data, breadcrumbs), then the kind of
 // shop the page is from (a bike shop's page with no telling words is still a bike-shop item).
