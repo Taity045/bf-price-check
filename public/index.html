@@ -64,7 +64,7 @@ h1{font-size:clamp(26px,6.4vw,40px);line-height:1.15;letter-spacing:-.02em;margi
 #u:focus{outline:none;border-color:var(--ink);background:var(--bg)}
 .go{height:50px;padding:0 20px;border:0;border-radius:var(--r);background:var(--acc);color:var(--bg);font-weight:600;white-space:nowrap;width:100%}
 .go[disabled]{opacity:.65;cursor:progress}
-html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden) footer{display:none}
+html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden):has(#plan.hidden) footer{display:none}
 .tries{margin:22px 0 0;text-align:left}
 .tryh{font-size:15px;margin:0 0 8px;text-align:center}
 .cats{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
@@ -97,6 +97,10 @@ html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden) footer{d
 .slist .fn,.asp .fn{margin-top:4px}
 .slist li.low{border-color:var(--good)}
 .sshops{margin:12px 0 0}
+.slist.pl .pi{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.slist.pl .pn{font-size:12px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.03em}
+.slist.pl .why{margin:2px 0 0;font-size:14px;line-height:1.4}.slist.pl .pp{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.slist.pl li.miss{border-style:dashed}.slist.pl .vd{font-size:13px;font-weight:600}.slist.pl .sh2{margin-top:6px}
+.pltot{margin:14px 0 0;font-size:18px;font-weight:700}
 .hero:has(~#search:not(.hidden)) .tries,.hero:has(~#search:not(.hidden)) .steps{display:none}
 .asks{margin:10px 0 0;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 6px}
 .asks button{min-height:32px;padding:0 10px;border:1px dashed var(--line);border-radius:99px;background:none;font-size:13px;color:var(--ink)}
@@ -122,7 +126,7 @@ html.q .asks{display:none}
 #asMore{margin-top:14px}
 #asMore summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
 .asact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.hero:has(~#assist:not(.hidden)) .tries,.hero:has(~#assist:not(.hidden)) .steps{display:none}
+.hero:has(~#assist:not(.hidden)) .tries,.hero:has(~#assist:not(.hidden)) .steps,.hero:has(~#plan:not(.hidden)) .tries,.hero:has(~#plan:not(.hidden)) .steps{display:none}
 .err{margin-top:18px;padding:12px 14px;border-radius:var(--r);background:rgba(204,36,24,.08);background:color-mix(in srgb,var(--bad) 10%,var(--bg));color:var(--bad);font-size:15px}
 
 #result{margin-top:28px}
@@ -423,7 +427,7 @@ html.q .hero .steps,.hero:has(~#result:not(.hidden)) .steps{display:none}
 .aiblk .asks button{min-height:40px;font-size:14px}
 .aigo{margin-top:12px;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:3px 3px 0 var(--ink)}
 html.q .home-only{display:none}
-.hero:has(~#result:not(.hidden)) .home-only,.hero:has(~#search:not(.hidden)) .home-only,.hero:has(~#assist:not(.hidden)) .home-only{display:none}
+.hero:has(~#result:not(.hidden)) .home-only,.hero:has(~#search:not(.hidden)) .home-only,.hero:has(~#assist:not(.hidden)) .home-only,.hero:has(~#plan:not(.hidden)) .home-only{display:none}
 .topnav{align-items:center}
 .topnav .tn{display:none;align-items:center;min-height:44px;border:0;background:none}
 .topnav .tn[aria-current=page]{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--acc)}
@@ -507,7 +511,7 @@ html.sv #savedView{display:block!important}
       <div class="box"><svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="u" name="u" type="text" placeholder="Search, paste a link or ask AI" aria-label="Product link or product name" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="2048"></div>
       <button class="go" id="go" type="submit">Check price</button>
     </form>
-    <div class="modes" id="modes" role="group" aria-label="What do you want to do?"><button type="button" class="mode" data-m="find" aria-pressed="false">Find a product</button><button type="button" class="mode" data-m="verify" aria-pressed="false">Verify a deal</button><button type="button" class="mode" data-m="ai" aria-pressed="false">Ask AI</button></div>
+    <div class="modes" id="modes" role="group" aria-label="What do you want to do?"><button type="button" class="mode" data-m="find" aria-pressed="false">Find a product</button><button type="button" class="mode" data-m="verify" aria-pressed="false">Verify a deal</button><button type="button" class="mode" data-m="ai" aria-pressed="false">Ask AI</button><button type="button" class="mode" data-m="plan" aria-pressed="false">Plan a list</button></div>
     <div class="recent home-only" id="recent" role="group" aria-label="Recent searches" hidden></div>
     <section class="home-only hsec" id="forYou" aria-labelledby="fyH" hidden>
       <h2 id="fyH">For you</h2>
@@ -572,6 +576,17 @@ html.sv #savedView{display:block!important}
     </div>
   </section>
 
+  <section id="plan" class="hidden" aria-label="Shopping plan">
+    <div class="card">
+      <span class="lab" id="plLab">Shopping plan</span>
+      <h2 class="sh" id="plTitle"></h2>
+      <p class="small aswhat" id="plWhat"></p>
+      <p class="small" id="plStatus" role="status"></p>
+      <ol class="slist pl" id="plList"></ol>
+      <p class="pltot hidden" id="plTotal"></p>
+      <p class="note hidden" id="plNote"></p>
+    </div>
+  </section>
   <section id="result" class="hidden" aria-label="Result">
     <div class="card">
       <div class="prod">
@@ -1027,8 +1042,8 @@ const isAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); re
 // No pill on: the box works it out (link, product name or a need with a budget). Off-topic text always goes to the
 // assistant, which answers with the shopping-only message and calls no AI.
 let mode = "";
-const MODE_PH = { "": "Search, paste a link or ask AI", find: "Type a product name, like PS5 Slim", verify: "Paste a product link from a shop", ai: "Say what you need, like: laptop for a law student, R10,000" };
-const MODE_GO = { "": "Check price", find: "Search", verify: "Check price", ai: "Find picks" };
+const MODE_PH = { "": "Search, paste a link or ask AI", find: "Type a product name, like PS5 Slim", verify: "Paste a product link from a shop", ai: "Say what you need, like: laptop for a law student, R10,000", plan: "Say what it's for, like: solo camping 2 nights near Hermanus" };
+const MODE_GO = { "": "Check price", find: "Search", verify: "Check price", ai: "Find picks", plan: "Make my list" };
 const wantAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (mode === "ai" || OFF_RE.test(s) || (mode !== "find" && ASK_RE.test(s))); };
 function setMode(m, focus) {
   mode = MODE_PH[m] != null ? m : "";
@@ -1046,7 +1061,7 @@ function setCc(c, fixed) { cc = c === "GB" ? "GB" : "ZA"; if (fixed) ccSet = tru
 try { localStorage.removeItem("dod:cc"); } catch {}
 function boxMode() {
   const v = $("u").value.trim(), link = !!v && isLink(v);
-  if ($("go").getAttribute("aria-busy") !== "true") $("go").textContent = !v ? MODE_GO[mode] : link ? "Check price" : wantAsk(v) ? "Find picks" : "Search";
+  if ($("go").getAttribute("aria-busy") !== "true") $("go").textContent = !v ? MODE_GO[mode] : link ? "Check price" : mode === "plan" ? MODE_GO.plan : wantAsk(v) ? "Find picks" : "Search";
 }
 $("u").addEventListener("input", boxMode);
 // AB-43: the button answers at once on a tap (before the result view has loaded), and on a phone the keyboard
@@ -1056,7 +1071,7 @@ function busy(label) {
   if (matchMedia("(pointer:coarse)").matches) $("u").blur();
 }
 const loadFail = (msg) => () => { const go = $("go"); go.disabled = false; go.removeAttribute("aria-busy"); boxMode(); showError(msg); };
-const search = (q, kind) => { const ai = kind ? kind === "ai" : wantAsk(q); P.addRecent(q, ai ? "ai" : "find", cc); busy(ai ? "Finding picks…" : "Searching…"); return loadApp().then((a) => (ai ? a.assist(q, cc) : a.search(q, cc)), loadFail("Couldn't reach the search. Check your connection and try again.")); };
+const search = (q, kind) => { if (kind === "plan" || (!kind && mode === "plan")) { P.addRecent(q, "ai", cc); busy("Making your list…"); return loadApp().then((a) => a.plan(q, cc), loadFail("Couldn't reach the planner. Check your connection and try again.")); } const ai = kind ? kind === "ai" : wantAsk(q); P.addRecent(q, ai ? "ai" : "find", cc); busy(ai ? "Finding picks…" : "Searching…"); return loadApp().then((a) => (ai ? a.assist(q, cc) : a.search(q, cc)), loadFail("Couldn't reach the search. Check your connection and try again.")); };
 document.querySelectorAll("#asks .ask").forEach((b) => b.addEventListener("click", () => { $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "ai"); }));
 document.querySelectorAll("#modes .mode").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.m === mode ? "" : b.dataset.m, true)));
 // Quick searches: the normal product search (never the AI)
@@ -1331,12 +1346,12 @@ if (path === "/" && sp.has("saved") && !qs && !qn) {
 }
 if (sp.get("m") === "ai" && path === "/") setMode("ai", !qn);
 if (qs && path === "/") { $("u").value = qs; run(qs); }
-else if (qn && path === "/") { const c = (sp.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB" || c === "UK") setCc(c === "UK" ? "GB" : c, true); $("u").value = qn; boxMode(); search(qn, sp.get("m") === "ai" || isAsk(qn) ? "ai" : "find"); }
+else if (qn && path === "/") { const c = (sp.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB" || c === "UK") setCc(c === "UK" ? "GB" : c, true); $("u").value = qn; boxMode(); search(qn, sp.get("m") === "plan" ? "plan" : sp.get("m") === "ai" || isAsk(qn) ? "ai" : "find"); }
 // Back and forward between a search and a check
 window.addEventListener("popstate", () => {
   const p = new URLSearchParams(location.search), u = p.get("u"), q = p.get("q");
   if (u) { $("u").value = u; run(u); }
-  else if (q) { const c = (p.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB") setCc(c, true); $("u").value = q; boxMode(); search(q, p.get("m") === "ai" || isAsk(q) ? "ai" : "find"); }
+  else if (q) { const c = (p.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB") setCc(c, true); $("u").value = q; boxMode(); search(q, p.get("m") === "plan" ? "plan" : p.get("m") === "ai" || isAsk(q) ? "ai" : "find"); }
 });
 })();
 

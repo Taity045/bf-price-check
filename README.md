@@ -167,6 +167,16 @@ Type a shopping need and a budget in the same main box, for example "I have R10,
   - *Budget words are not specs.* "under 8k", "R15k", "£500" are read as a budget (`asNoBudget`), so "8K" shows only for an 8K TV.
 
 
+## Shopping planner
+
+Code: `src/planner.js` (server), `src/plan_pick.js` (the pick, the same code on the page and in the Worker), the `plan` view in `public/result.js`. Tests: `tests/unit/planner.test.mjs`. Live run over 10 goals: `node scripts/planner/run.mjs`.
+
+Type a goal with the **Plan a list** pill (or `/?q=…&m=plan`): "solo camping 2-3 nights near Hermanus, not fancy", "set up a home office under R10k", "baby nursery basics". The site lists what to buy, with the best real price for each item, the shop, a link and the Deal or Dud verdict when one exists.
+
+1. **Understand** (`GET /api/plan?q=&c=`): rules read the facts from the user's own words (who, how long, where, season, budget, what they already have) and the hard requirements (colour, waterproof rating, size, number of people, brand). Then **one** free-model call (OpenRouter free models, then Workers AI) returns strict JSON items: `item, why, search_query, match_any, avoid, required_attributes, nice_to_have, price_min, price_max, qty, priority`. The JSON is checked (`plValidate`). If it isn't valid, there's one more try, then the rules fallback: the usual items for 10 common goals (`PL_GOALS`), or the user's own words as one item. The AI never decides alone: a hard requirement from the user's words is always added back to its item, a "required" attribute the user never wrote becomes a nice-to-have, and owned items are left out. Plans are cached 24 h (AI) or 30 min (rules), per goal and country. The OpenRouter day count (45 a day) is shared with the AI Shopping Assistant, so at most 2 answers are counted per new plan and 0 per cached plan.
+2. **Shop** (on the page, no AI): each item's `search_query` goes through the normal search (`/api/search`, then `/api/search/shop` for each shop, 6 requests at a time; a slow shop is asked once more). So robots.txt, the shop limits and the Cloudflare cache apply as for any search, and only the shops we can search are used (never Makro, Game or Decathlon). `plPick` keeps a product only when it's the right kind (a `match_any` phrase; not an accessory, a part, a pet, toy or book item, or "for <item>"), and it has every required attribute. It picks the cheapest one inside the price band. If none is inside the band, it shows the closest right product, marked as outside the band. If there's no right product, it says so, with a link to search by hand. It never shows a product of another kind.
+3. **Verdict** (`POST /api/plan/verdicts`): the saved Deal or Dud verdict of each pick, only when it was made at today's price (one D1 read). Otherwise: "not enough history yet", and "Check price history" runs the full check.
+
 ## Features
 
 The home page (AB-37) is useful even when you have no product in mind. From the top:

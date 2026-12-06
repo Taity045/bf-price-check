@@ -1052,9 +1052,9 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
   await p.waitForSelector("#search:not(.hidden)", { timeout: 10000 });
   ok(`home redesign ${name}: a flyer card searches for that deal in South Africa`, searched.some((u) => /\/api\/search\?q=CI Flyer Deal 1&c=ZA/.test(u)), searched.join(" "));
 
-  // 3. mode pills
+  // 3. mode pills (4 since the shopping planner: Plan a list)
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
-  ok(`home redesign ${name}: 3 mode pills, none on`, (await p.locator("#modes .mode").allTextContents()).join("|") === "Find a product|Verify a deal|Ask AI" && (await p.$$('#modes [aria-pressed="true"]')).length === 0);
+  ok(`home redesign ${name}: 4 mode pills (Plan a list is the shopping planner), none on`, (await p.locator("#modes .mode").allTextContents()).join("|") === "Find a product|Verify a deal|Ask AI|Plan a list" && (await p.$$('#modes [aria-pressed="true"]')).length === 0);
   await p.click('#modes [data-m="ai"]');
   ok(`home redesign ${name}: Ask AI pill: on, AI placeholder, box focused, button Find picks`, (await p.getAttribute('#modes [data-m="ai"]', "aria-pressed")) === "true" && /laptop for a law student/.test(await p.getAttribute("#u", "placeholder")) && await p.evaluate(() => document.activeElement.id === "u") && (await p.textContent("#go")).trim() === "Find picks");
   assisted.length = 0; searched.length = 0;

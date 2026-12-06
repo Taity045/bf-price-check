@@ -1253,6 +1253,8 @@ export default {
       if (url.pathname === "/api/admin/price-fix") return await apiPriceFix(req, env);
       if (url.pathname === "/api/e2e/mail-test") return await apiMailTest(req, env);
       // AI Shopping Assistant (src/assist.js): GET ?q=&c= or POST {q, c}
+      if (url.pathname === "/api/plan") return req.method === "GET" || req.method === "POST" ? await apiPlan(req, env, ctx) : json({ error: "method not allowed" }, 405);
+      if (url.pathname === "/api/plan/verdicts") return await apiPlanVerdicts(req, env);
       if (url.pathname === "/api/assist") return req.method === "GET" || req.method === "POST" ? statsTap(req, env, ctx, "assist", await apiAssist(req, env, ctx)) : json({ error: "method not allowed" }, 405);
       // AB-5: read-only daily totals (Bearer AGG_STATS_KEY; 404 without it)
       if (url.pathname === "/api/agg-stats") return await apiAggStats(req, env);
