@@ -224,3 +224,14 @@ describe("daily saving reads archive rows in its batch", () => {
     assert.equal(W.archiveRowsFor("https://www.wickes.co.uk/x/p/1", res.results).length, 0);
   });
 });
+
+describe("archive points: one run of the same price on one day is one point", () => {
+  test("a first and last copy a few milliseconds apart (or the same day) give one point; other days give two", () => {
+    const t = Date.UTC(2026, 8, 1, 10, 0, 0), since = t - 400 * DAY;
+    const pts = (last) => W.archivePoints([{ price: 400, currency: "GBP", captured_at: t, last_seen: last, url: DUNELM }], since, 300);
+    assert.equal(pts(t).length, 1);
+    assert.equal(pts(t + 1).length, 1, "1 ms apart: the same copy");
+    assert.equal(pts(t + 6 * 3600e3).length, 1, "same day: one piece of evidence");
+    assert.equal(pts(t + 2 * DAY).length, 2, "another day: first and last copy");
+  });
+});
