@@ -141,6 +141,9 @@ describe("price history per shop", () => {
 describe("old archive copies saved as 'no price' before the bot-check detection", () => {
   test("are marked for one more read, once, and do not count until then", async (t) => {
     const { db, env } = testDb(t);
+    // a fixed clock: stored history reads the last 365 days, so with the real clock the January 2026 rows below
+    // would fall out of it on 1 January 2027 and this test would fail for that reason only
+    const realNow = Date.now; Date.now = () => Date.parse("2026-12-07T00:00:00Z"); t.after(() => { Date.now = realNow; });
     const u = "https://www.takealot.com/x/PLID1";
     const ins = (ts, status, at) => db.prepare("INSERT INTO product_snaps (url, snap_ts, orig, status, fetched_at, price, currency) VALUES (?, ?, ?, ?, ?, ?, ?)").run(u, ts, u, status, at, status === "ok" ? 10 : null, status === "ok" ? "ZAR" : null);
     const before = W.SNAP_DETECT_SINCE - 864e5, after = W.SNAP_DETECT_SINCE + 3600e3;
