@@ -146,7 +146,7 @@ describe("AB-43: the page", () => {
   const res = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
   const idx = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   test("a 0-result search goes on to Ask AI once, with a note, and back to the search if the AI can't answer", () => {
-    assert.match(res, /if \(empty && plan\.ai_fallback && answered && !fellBack && !opt\.noAi\)/);
+    assert.match(res, /if \(empty && plan\.ai_fallback && answered && !failed && !fellBack && !opt\.noAi\)/);   // not when a shop failed (search review)
     assert.match(res, /assist\(q, c, \{ fallback: true, onFail:/);
     assert.match(res, /No product name had all of your words, so AI searched for you\./);
   });
