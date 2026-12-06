@@ -17,7 +17,7 @@ examples = json.loads((root / "examples.json").read_text()) if (root / "examples
 # AB-43: the home page is South Africa first: no UK products in the picks (a pasted UK link still works).
 sa_groups = [{**g, "items": [it for it in g["items"] if it.get("cc") != "UK"]} for g in examples.get("groups", [])]
 html = html.replace("<!--PICKS-->", picks_html([g for g in sa_groups if g["items"]]))
-import base64, hashlib, re, subprocess
+import base64, hashlib, os, re, subprocess
 # In-store flyer deals (src/flyer.js): one JSON file per printed flyer, built into the Worker as a constant.
 FLYER_FILES = {"FLM_FLYER": "data/flm-flyer-2026-11-23.json", "PNP_FLYER": "data/pnp-flyer-2026-11-26.json",
                "SPAR_FLYER": "data/spar-flyer-2026-11-25.json", "SHOPRITE_FLYER": "data/shoprite-flyer-2026-11-26.json"}
@@ -71,7 +71,13 @@ font = (root / "src/og_font.js").read_text().replace("export const OG_FONT", "co
 static = {n: base64.b64encode((root / "public" / n).read_bytes()).decode() for n in ["og-home.png", "og-home.jpg", "og-square.jpg", "favicon.ico", "apple-touch-icon.png"]}
 worker = flyer_js() + "const STATIC_IMG = " + json.dumps(static) + ";\nconst FONTS = " + json.dumps(fonts) + ";\nconst APP = " + json.dumps({"name": app_name, "js": APP_JS, "lazy_name": lazy_name, "lazy": LAZY_JS}) + ";\n" + (root / "src/shops.js").read_text() + "\n" + (root / "src/worker.js").read_text() + "\n" + (root / "src/readers.js").read_text() + "\n" + (root / "src/features.js").read_text() + "\n" + (root / "src/archive.js").read_text() + "\n" + (root / "src/daily.js").read_text() + "\n" + (root / "src/compare.js").read_text() + "\n" + (root / "src/search.js").read_text() + "\n" + (root / "src/assist.js").read_text() + "\n" + SCORE_JS + "\n" + (root / "src/flyer.js").read_text() + "\n" + (root / "src/home.js").read_text() + "\n" + (root / "src/og.js").read_text() + "\n" + (root / "src/stats.js").read_text() + "\n" + font + "\nconst HTML = " + json.dumps(html) + ";\n"
 (root / "dist").mkdir(exist_ok=True)
-(root / "dist/worker.js").write_text(worker)
+def write_atomic(path, text):
+    """Write to a temporary file, then rename it. Tests (and CI) run build.py in several processes at once while other
+    tests read dist/worker.js: a plain write_text truncates the file first, and a reader could see it empty or half written."""
+    tmp = path.with_name(path.name + ".tmp-" + str(os.getpid()))
+    tmp.write_text(text)
+    os.replace(tmp, path)
+write_atomic(root / "dist/worker.js", worker)
 schema = (root / "schema.sql").read_text()
 DB_ID = "65e86f16-42db-4c07-bbd7-20ba0308d47e"
 NAME = "bf-price-check"
@@ -92,5 +98,5 @@ exec_js = f"""async () => {{
   return {{ ok: sub.success && cron.success, size: code.length, subdomain: sub.result, schedules: cron.result }};
 }}
 """
-(root / "deploy_exec.js").write_text(exec_js)
+write_atomic(root / "deploy_exec.js", exec_js)
 print("html bytes", len(html)); print("worker bytes", len(worker))
