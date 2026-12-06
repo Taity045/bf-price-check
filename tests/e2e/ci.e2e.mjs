@@ -589,6 +589,20 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`s
   await p.screenshot({ path: `${SHOTS}/search-ps5-${name}.png`, fullPage: !!o.isMobile });
   await p.context().close();
 });
+await step("partial coverage on a phone", async () => {
+  const p = await open(mobile);
+  const query = "2 person tent";
+  let aiCalls = 0;
+  await p.route(/\/api\/assist\?/, r => { aiCalls++; return r.fulfill({ json: { error: "unexpected fallback" } }); });
+  await p.route(/\/api\/search\/shop\?/, r => r.fulfill({ json: { status: "slow", items: [] } }));
+  await p.goto(BASE + "/?q=" + encodeURIComponent(query) + "&c=ZA");
+  await p.waitForSelector("#sEmpty:not(.hidden)");
+  ok("shop failures are distinct from no inventory", /No shop could finish/.test(await p.textContent("#sEmpty")));
+  ok("slow sellers are named and AI stays idle", /Loot/.test(await p.textContent("#sShops")) && !aiCalls);
+  ok("mobile results keep the search input and reclaim the introduction", await p.isVisible("#u") && !(await p.isVisible(".hero h1")) && await noSideScroll(p));
+  await p.context().close();
+});
+
 for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`search empty ${name}`, async () => {
   const p = await open(o);
   await p.route(/\/api\/search\/shop\?/, srchShop({ empty: true, lootMs: 50 }));
