@@ -582,6 +582,7 @@ function renderLiveOffers(plan, shops, results) {
   }).join("");
   $("cmpProg").classList.toggle("hidden", !waiting);
   $("cmpProg").firstElementChild.style.width = (shops.length ? done * 100 / shops.length : 0) + "%";
+  $("others").classList.toggle("hidden", !shops.length && (plan.variant_required || noIdentity));
   $("others").setAttribute("aria-busy", String(!!waiting));
   $("cmpStatus").textContent = shops.length ? done + " of " + shops.length + " shop checks finished" : "";
   const summary = [];
@@ -603,6 +604,8 @@ async function loadOthers(my) {
   if (my !== runId) return;
   if (!plan || !plan.product) { state.cmpScore = null; renderDeal(); return setCmpSlim("we couldn't read enough about this product."); }
   const here = curPrice(), shops = plan.shops || [], results = Object.assign({}, plan.results || {});
+  $("liveMatchHelp").classList.toggle("hidden", !plan.live_offers);
+  $("standardMatchHelp").classList.toggle("hidden", !!plan.live_offers);
   sec.classList.remove("hidden");
   if (plan.live_offers && !shops.length) return renderLiveOffers(plan, shops, results);
   if (!shops.length) {
