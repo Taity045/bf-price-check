@@ -1991,6 +1991,7 @@ const ccIndexLink = (crawl, url) => crawl && /^CC-MAIN-\d{4}-\d{2}$/.test(crawl)
 
 // Points for the chart and verdicts: the first and the last copy of each run of the same price.
 // Prices far away from today's price are left out (never show a doubtful price).
+const ccDay = (t) => new Date(t).toISOString().slice(0, 10);
 function archivePoints(rows, since, price) {
   const pts = [];
   for (const r of rows) {
@@ -1998,7 +1999,9 @@ function archivePoints(rows, since, price) {
     if (price > 0 && (r.price > price * ARCHIVE_SPREAD || r.price < price / ARCHIVE_SPREAD)) continue;
     const base = { price: r.price, was: r.was || null, currency: r.currency, url: r.url, kind: "cc" };
     if (r.captured_at >= since) pts.push({ ...base, t: r.captured_at, crawl: r.crawl, link: ccIndexLink(r.crawl, r.url) });
-    if (r.last_seen !== r.captured_at && r.last_seen >= since) pts.push({ ...base, t: r.last_seen, crawl: r.last_crawl || r.crawl, link: ccIndexLink(r.last_crawl || r.crawl, r.url) });
+    // the last copy only when it is on another day: copies of the same price on the same day are one piece of
+    // evidence (and a first and last time a few milliseconds apart are the same copy)
+    if (ccDay(r.last_seen) !== ccDay(r.captured_at) && r.last_seen >= since) pts.push({ ...base, t: r.last_seen, crawl: r.last_crawl || r.crawl, link: ccIndexLink(r.last_crawl || r.crawl, r.url) });
   }
   return pts;
 }
