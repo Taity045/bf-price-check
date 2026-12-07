@@ -33,9 +33,8 @@ export const NAMES = [
   "dealScore", "dsRaw", "dsCompare", "publicDeal",
   "outParseSitemap", "outSlugTitle", "outTokens", "outLiveCheck", "outIsLive", "outLiveReset", "outDelete", "outCandSql", "outProductUrl", "outRobotsAllows", "outRobotsSitemaps", "outProductPage", "OUT_SITES", "outWordGroups", "outSearch", "cmpIdxBind", "apiOutdoorIndex", "ensureOutdoorTables", "OUT_FRESH_MS",
   "srchSplit", "srchNear", "srchUnit", "srchOtherModel", "srchOtherName", "srchPartOf", "srchToy", "srchGenericOk", "srchMoreQ", "srchOrder", "srchHead", "srchRrOrder", "srchRrReset", "SRCH_RR_OR_DAILY", "SRCH_VER",
-  "M_EVENTS", "statsTap", "AGG_FIELDS", "homeCatRules", "homeHeart", "homeCat", "homeKey", "homeDedupe",
-  "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL",
-];
+  "BRAND", "BRAND_PLAIN", "SITE_HOST", "newHost", "siteUrl", "hostRedirect", "brandHtml", "M_PRIVACY", "M_PRIVACY_SKIP", "privacyCounts", "M_EVENTS", "statsTap", "AGG_FIELDS", "homeCatRules", "homeHeart", "homeCat", "homeKey", "homeDedupe",
+  "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL", "M_KEEP_DAYS", "HOME_FIRST", "M_PRIVACY_SERVER"];
 
 // PLAN-CACHE: the planner source hash, the same as build.py plan_src_hash (sha256 of the two files' names and bytes, first 8 hex)
 export function planSrcHash(base = root) {
@@ -52,6 +51,7 @@ const source = [
   "const FONTS = {};",
   "const STATIC_IMG = " + JSON.stringify(Object.fromEntries(["og-home.png", "og-home.jpg", "og-square.jpg", "favicon.ico", "apple-touch-icon.png"].map((n) => [n, readFileSync(new URL("public/" + n, root)).toString("base64")]))) + ";",
   'const APP = { name: "app.0123456789.js", js: "", lazy_name: "result.0123456789.js", lazy: "" };',
+  read("src/brand.js"),
   read("src/shops.js"),
   read("src/worker.js"),
   read("src/readers.js"),

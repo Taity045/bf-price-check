@@ -9,6 +9,13 @@ routes = [
   { pattern = "stats.veldwire.com", custom_domain = true },
 ]
 preview_urls = false
+# MOVING TO A NEW HOST (not live: nothing here is changed yet). One pull request does all of it:
+#   1. Add the new host as a custom domain, above the eish line:
+#        { pattern = "NAME.veldwire.com", custom_domain = true },
+#      (keep eish.veldwire.com in the list: the Worker sends it a 301 to the new host; the first route is the local dev host).
+#   2. In [vars] below, set NEW_HOST = "NAME.veldwire.com".
+#   3. In src/brand.js change BRAND (the new name) and, after the move, SITE_HOST to the new host.
+# See "Moving to a new host" in README.md. workers.dev keeps working and is never redirected.
 
 [build]
 command = "python3 build.py"
@@ -99,6 +106,7 @@ binding = "AI"
 
 [vars]
 SITE_URL = "https://bf-price-check.tm-deal-lab.workers.dev"
+# NEW_HOST = "NAME.veldwire.com"   # empty (not set) today. When set: canonical, og:url, sitemap and share links use it, and eish.veldwire.com (not /api/*) gets a 301 to it.
 MAIL_FROM = "no-reply@veldwire.com"
 ALERTS = "off"
 SEARCH_RERANK = "off"   # AB-49: "on" = an AI order for searches with low rule confidence (free models only)

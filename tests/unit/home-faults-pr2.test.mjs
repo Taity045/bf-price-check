@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { worker } from "../helpers/load-worker.mjs";
 import { testDb } from "../helpers/db.mjs";
+import { BRAND_HTML } from "../helpers/brand.mjs";
 import { HOME_BUDGET, homeAssets, homeWeight } from "../helpers/home-weight.mjs";
 
 const get = (env, path, headers = {}, method = "GET") => worker.fetch(new Request("https://site.test" + path, { method, headers }), env, { waitUntil() {} });
@@ -12,16 +13,16 @@ describe("PR2 home faults", () => {
   test("F7: a shared plan link (m=plan) has a shopping-list title and description, and keeps m=plan in og:url", async (t) => {
     const { env } = testDb(t);
     const head = (await (await get(env, "/?q=braai+for+20&c=ZA&m=plan", { "user-agent": "WhatsApp/2.23.20.0" })).text()).split("</head>")[0];
-    assert.deepEqual(metas(head, "og:title"), ["Shopping list: \u201cbraai for 20\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(head, "og:title"), ["Shopping list: \u201cbraai for 20\u201d · " + BRAND_HTML]);
     assert.match(metas(head, "og:description")[0], /^A shopping list for \u201cbraai for 20\u201d, with today&#39;s prices at shops in South Africa\. Tap to see it\.$/);
     assert.deepEqual(metas(head, "og:url"), ["https://site.test/?q=braai+for+20&amp;c=ZA&amp;m=plan"]);
     const uk = (await (await get(env, "/?q=garden+party&c=GB&m=plan", { "user-agent": "WhatsApp/2.23.20.0" })).text()).split("</head>")[0];
     assert.match(metas(uk, "og:description")[0], /in the UK\./);
     // the other kinds are not changed
     const find = (await (await get(env, "/?q=air+fryer&c=ZA", { "user-agent": "WhatsApp/2.23.20.0" })).text()).split("</head>")[0];
-    assert.deepEqual(metas(find, "og:title"), ["Prices for \u201cair fryer\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(find, "og:title"), ["Prices for \u201cair fryer\u201d · " + BRAND_HTML]);
     const ai = (await (await get(env, "/?q=air+fryer&c=ZA&m=ai", { "user-agent": "WhatsApp/2.23.20.0" })).text()).split("</head>")[0];
-    assert.deepEqual(metas(ai, "og:title"), ["Ask AI: \u201cair fryer\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(ai, "og:title"), ["Ask AI: \u201cair fryer\u201d · " + BRAND_HTML]);
   });
   test("F7: the words of a plan link are escaped", async (t) => {
     const { env } = testDb(t);

@@ -1227,8 +1227,8 @@ async function cron(env, scheduledTime) {
 }
 
 async function pageHtml(req, env, ctx) {
-  const origin = new URL(req.url).origin;
-  let html = HTML.split("__ORIGIN__").join(origin).replace("<!--CANONICAL-->", `<link rel="canonical" href="${origin}/">`);
+  const origin = siteUrl(req, env).origin;   // the request's own origin until NEW_HOST is set (src/brand.js)
+  let html = brandHtml(HTML, env).split("__ORIGIN__").join(origin).replace("<!--CANONICAL-->", `<link rel="canonical" href="${origin}/">`);
   if (new URL(req.url).pathname === "/") { try { html = await homeWithMeta(req, env, html, ctx); } catch {} }
   // Today's genuine deals on the plain home page (src/home.js): real data only, written into the page
   if (new URL(req.url).pathname === "/") { try { html = await homeInPage(req, env, html); } catch {} }
@@ -1236,13 +1236,15 @@ async function pageHtml(req, env, ctx) {
   { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && (q.get("u") || q.get("url") || q.get("q"))) { html = html.replace('<html lang="en">', '<html lang="en" class="q">'); } }
   // AB-48: the Saved page (/?saved) starts in its own layout (the home sections stay hidden), so nothing moves.
   { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && q.has("saved") && !q.get("u") && !q.get("url") && !q.get("q")) html = html.replace('<html lang="en">', '<html lang="en" class="sv">'); }
-  return html.replace("<!--NOSCRIPT-->", '<noscript><p class="note" style="text-align:center">Turn on JavaScript to see price history. You can still paste a link and press Check price.</p></noscript>');
+  html = html.replace("<!--COUNTS-->", new URL(req.url).pathname === "/privacy" ? privacyCounts() : "");   // the long list is only in the /privacy page
+  return html.replace("<!--NOSCRIPT-->", '<noscript><p class="note" style="text-align:center">Turn on JavaScript to search. You can still paste a link and press Find prices.</p></noscript>');
 }
 
 export default {
   async fetch(req, env, ctx) {
     cmpIdxBind(env);   // src/outdoor.js: the shop index search reads D1
     const url = new URL(req.url);
+    { const moved = hostRedirect(req, env); if (moved) return moved; }   // NEW_HOST set: the old host sends pages to the new host (src/brand.js)
     // a shop with an empty index is not searched and not listed (src/outdoor.js outLiveCheck): a cached check, 2 rows read
     if (/^\/api\/(search|plan|assist)(\/|$)/.test(url.pathname)) await outLiveCheck(env);
     try {
@@ -1290,18 +1292,18 @@ export default {
       // send the same icon, not a 404.
       const stat = /^\/apple-touch-icon(-\d{2,3}x\d{2,3})?(-precomposed)?\.png$/.test(url.pathname) ? "apple-touch-icon.png" : url.pathname.slice(1);
       if (Object.prototype.hasOwnProperty.call(STATIC_IMG, stat)) { const b = Uint8Array.from(atob(STATIC_IMG[stat]), (x) => x.charCodeAt(0)); return new Response(req.method === "HEAD" ? null : b, { headers: { "content-type": stat.endsWith(".png") ? "image/png" : stat.endsWith(".ico") ? "image/x-icon" : "image/jpeg", "content-length": String(b.length), "cache-control": "public, max-age=604800", "access-control-allow-origin": "*" } }); }
-      if (url.pathname === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
+      if (url.pathname === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nSitemap: ${siteUrl(req, env).origin}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
       if (url.pathname === "/og.png") return await apiOg(req, env);
       if (url.pathname === "/alert/confirm") return await alertLink(req, env, "confirm");
       if (url.pathname === "/alert/stop") return await alertLink(req, env, "stop");
       if (url.pathname === "/api/archive") return await apiArchive(req, env);
       if (url.pathname === "/api/snap") return await apiSnap(req, env);
       // PR2 F8: /privacy/ (with the last slash) goes to /privacy. The page script already treats both the same.
-      if (url.pathname === "/privacy/" && (req.method === "GET" || req.method === "HEAD")) return new Response(null, { status: 301, headers: { location: url.origin + "/privacy", "cache-control": "public, max-age=3600" } });
+      if (url.pathname === "/privacy/" && (req.method === "GET" || req.method === "HEAD")) return new Response(null, { status: 301, headers: { location: siteUrl(req, env).origin + "/privacy", "cache-control": "public, max-age=3600" } });
       if (["/", "/index.html", "/wall", "/privacy"].includes(url.pathname) && req.method === "GET" && ctx) ctx.waitUntil(statsPageView(req, env).catch(() => {}));
       if (["/", "/index.html", "/wall", "/privacy"].includes(url.pathname)) return new Response(await pageHtml(req, env, ctx), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
       // Search engines ask for a sitemap. The site has two pages.
-      if (url.pathname === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${url.origin}/</loc></url><url><loc>${url.origin}/privacy</loc></url></urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
+      if (url.pathname === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${siteUrl(req, env).origin}/</loc></url><url><loc>${siteUrl(req, env).origin}/privacy</loc></url></urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
       // A page loaded before a deploy may ask for an older font name: send today's font (short cache), not a 404.
       { const f = /^\/fonts\/(display|mono)\.[0-9a-f]{10}\.woff2$/.exec(url.pathname); const cur = f && !FONTS[url.pathname.slice(7)] && Object.keys(FONTS).find((k) => k.startsWith(f[1] + "."));
         if (cur) return new Response(Uint8Array.from(atob(FONTS[cur]), (c) => c.charCodeAt(0)), { headers: { "content-type": "font/woff2", "cache-control": "no-cache", "access-control-allow-origin": "*" } }); }

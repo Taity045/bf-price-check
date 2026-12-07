@@ -36,7 +36,7 @@ const SEED_DROP_MS = 60 * 864e5;        // seed products that left the bestselle
 // Takealot departments (slugs from the search API's Department facet) for the seed list.
 const SEED_DEPTS = ["computers", "cellular-gps", "tv-audio-video", "gaming", "cameras", "home-kitchen", "diy-tools-machinery", "sport", "beauty", "toys", "baby", "pool-garden"];
 const BOT_TOKEN = "DealOrDudBot";
-const BOT_UA = `Mozilla/5.0 (compatible; ${BOT_TOKEN}/1.0; +https://eish.veldwire.com/#priceSrc)`;
+const BOT_UA = `Mozilla/5.0 (compatible; ${BOT_TOKEN}/1.0; +https://${SITE_HOST}/#priceSrc)`;
 const BOT_HEADERS = { "user-agent": BOT_UA };
 const ROBOTS_TTL_MS = 864e5;
 const TAKEALOT_API_HOST = "api.takealot.com";
@@ -298,7 +298,7 @@ async function checkOne(env, job, alerts, memo, sum) {
   await env.DB.batch(stmts);
   if (ok) sum.saved++; else sum.failed++;
   if (next === null) sum.paused++;
-  if (ok && alerts.has(row.url)) await checkAlerts(env, row.url, cur, env.SITE_URL || "https://eish.veldwire.com").catch(() => {});
+  if (ok && alerts.has(row.url)) await checkAlerts(env, row.url, cur, env.SITE_URL || "https://" + (newHost(env) || SITE_HOST)).catch(() => {});
 }
 
 // The first department whose seed list is older than a week (or never read), or null.

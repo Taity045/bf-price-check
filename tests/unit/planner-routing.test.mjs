@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { W, worker } from "../helpers/load-worker.mjs";
 import { testDb } from "../helpers/db.mjs";
+import { box } from "../helpers/onebox.mjs";
 
 const page = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
 const rj = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
@@ -29,9 +30,13 @@ const NOT = ["iphone 16", "ps5 slim", "camping chair", "camping tent", "home off
 describe("the box: goals go to the planner", () => {
   test("goal requests match the goal rule", () => { for (const q of GOALS) assert.ok(GOAL_RE.test(q), q); });
   test("product names and one-product needs do not", () => { for (const q of NOT) assert.ok(!GOAL_RE.test(q), q); });
-  test("no pill or Ask AI: a goal opens the planner; Find a product keeps the normal search; a URL with no mode too", () => {
-    assert.match(page, /\(mode === "plan" \|\| \(\(mode === "" \|\| mode === "ai"\) && GOAL_RE\.test\(s\)\)\)/);
-    assert.match(page, /if \(kind === "plan" \|\| \(!kind && wantPlan\(q\)\)\)/);
+  test("the one box (PR 3): a goal gets the goal route, a product name or one-product need does not; a link is a link", () => {
+    for (const q of GOALS) assert.equal(box.routeOf(q), "goal", q);
+    for (const q of NOT) assert.notEqual(box.routeOf(q), "goal", q);
+    assert.equal(box.routeOf("camping chair"), "search");
+    assert.equal(box.isLink("https://www.takealot.com/x/PLID1"), true);
+    assert.match(page, /if \(!isLink\(v\)\) \{ mCount\("route_" \+ routeOf\(v\)\); search\(v\); return; \}/);
+    assert.match(page, /const k = kind \|\| \(wantPlan\(q\) \? "plan" : wantAsk\(q\) \? "ai" : "find"\)/);
     assert.equal((page.match(/\(!s?p\.get\("m"\) && GOAL_RE\.test\(qn?\)\)/g) || []).length, 2, "both ?q= handlers");
   });
   test("a goal that is also a need ('gift for my dad under R500') is a plan, not 3 picks of one product", () => {
@@ -41,14 +46,15 @@ describe("the box: goals go to the planner", () => {
   test("recent searches remember a plan and open it again as a plan", () => {
     assert.match(page, /m: m === "ai" \|\| m === "plan" \? m : "find"/);
     assert.match(page, /m: x\.m === "ai" \|\| x\.m === "plan" \? x\.m : "find"/);
-    assert.match(page, /P\.addRecent\(q, "plan", cc\)/);
+    assert.match(page, /P\.addRecent\(q, k, cc\)/);
+    assert.match(page, /boxMode\(\); search\(r\.q, r\.m\)/, "a tap on a recent search runs it with the saved kind");
   });
 });
 
-describe("the box: Verify a deal checks links only", () => {
-  test("a product name with the Verify pill gets a clear message, not a search", () => {
-    assert.match(page, /if \(!isLink\(v\) && mode === "verify"\) \{ showError\("Paste a product link from a shop to verify its price\./);
-    assert.match(page, /mode === "verify" \? MODE_GO\.verify/);
+describe("the box: no Verify mode (PR 3)", () => {
+  test("a product name is a search, never a 'paste a link' error; the Verify pill and its text are gone", () => {
+    assert.equal(box.routeOf("ps5 slim"), "search");
+    assert.ok(!/mode === "verify"|MODE_GO|Paste a product link from a shop to verify/.test(page));
   });
 });
 

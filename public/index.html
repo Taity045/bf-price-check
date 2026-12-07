@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Deal or Dud? · You think you found a good deal? Let's find out!</title>
-<meta name="description" content="Search for a product or paste a link. We check today's price at shops in South Africa and compare it with older prices from the same shop, up to 12 months back.">
+<title>{{BRAND}} · Say what you need. We find the best price.</title>
+<meta name="description" content="Type a product, paste a link, or say a goal, such as &quot;braai for 20&quot;. We search South African shops and show real prices.">
 <!--OG--><meta property="og:type" content="website">
-<meta property="og:site_name" content="Deal or Dud?">
+<meta property="og:site_name" content="{{BRAND}}">
 <meta property="og:locale" content="en_ZA">
-<meta property="og:title" content="You think you found a good deal? Let's find out!">
-<meta property="og:description" content="Search for a product or paste a link. We check today's price and compare it with older prices.">
+<meta property="og:title" content="Say what you need. We find the best price.">
+<meta property="og:description" content="Type a product, paste a link, or say a goal. We search South African shops and show real prices.">
 <meta property="og:url" content="__ORIGIN__/">
 <meta property="og:image" content="__ORIGIN__/og-home.jpg">
 <meta property="og:image:secure_url" content="__ORIGIN__/og-home.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Deal or Dud? price check">
+<meta property="og:image:alt" content="{{BRAND}}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="You think you found a good deal? Let's find out!">
-<meta name="twitter:description" content="Search for a product or paste a link. We check today's price and compare it with older prices.">
+<meta name="twitter:title" content="Say what you need. We find the best price.">
+<meta name="twitter:description" content="Type a product, paste a link, or say a goal. We search South African shops and show real prices.">
 <meta name="twitter:image" content="__ORIGIN__/og-home.jpg"><!--/OG-->
 <!--CANONICAL-->
 <meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)">
@@ -65,20 +65,6 @@ h1{font-size:clamp(26px,6.4vw,40px);line-height:1.15;letter-spacing:-.02em;margi
 .go{height:50px;padding:0 20px;border:0;border-radius:var(--r);background:var(--acc);color:var(--bg);font-weight:600;white-space:nowrap;width:100%}
 .go[disabled]{opacity:.65;cursor:progress}
 html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden):has(#plan.hidden) footer{display:none}
-.tries{margin:22px 0 0;text-align:left}
-.tryh{font-size:15px;margin:0 0 8px;text-align:center}
-.cats{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
-.cats::-webkit-scrollbar{display:none}
-.cat{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:var(--bg);font-size:14px;font-weight:600;white-space:nowrap;scroll-snap-align:start}
-.cat[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.picks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
-.picks a{display:flex;flex-direction:column;justify-content:center;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);text-decoration:none;color:var(--ink);background:var(--bg)}
-.picks a:hover{border-color:var(--ink)}
-.picks b{font-size:15px;font-weight:600;line-height:1.3}
-.picks span{font-size:13px;color:var(--mut)}
-.picks a[aria-busy=true] span::after{content:" · Checking…"}
-.trynote{margin:8px 0 0;text-align:center}
-.picks[hidden]{display:none}
 .occ{display:block;min-height:40px;margin:2px 0 4px;font-size:14px;text-decoration:underline}
 .occ.hidden{display:none}
 .go[aria-busy=true]{opacity:.85;cursor:progress}
@@ -101,10 +87,6 @@ html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden):has(#pla
 .slist.pl .why{margin:2px 0 0;font-size:14px;line-height:1.4}.slist.pl .pp{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .slist.pl li.miss{border-style:dashed}.slist.pl .vd{font-size:13px;font-weight:600}.slist.pl .sh2{margin-top:6px}
 .pltot{margin:14px 0 0;font-size:18px;font-weight:700}
-.hero:has(~#search:not(.hidden)) .tries,.hero:has(~#search:not(.hidden)) .steps{display:none}
-.asks{margin:10px 0 0;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 6px}
-.asks button{min-height:32px;padding:0 10px;border:1px dashed var(--line);border-radius:99px;background:none;font-size:13px;color:var(--ink)}
-html.q .asks{display:none}
 #assist{margin-top:20px}
 #assist .sh{font-size:18px;line-height:1.3;margin:2px 0 4px;overflow-wrap:anywhere}
 .aswhat{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
@@ -126,8 +108,6 @@ html.q .asks{display:none}
 #asMore{margin-top:14px}
 #asMore summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
 .asact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.hero:has(~#assist:not(.hidden)) .tries,.hero:has(~#assist:not(.hidden)) .steps,.hero:has(~#plan:not(.hidden)) .tries,.hero:has(~#plan:not(.hidden)) .steps{display:none}
-.hero:has(~#result:not(.hidden)) .tries,.hero:has(~#result:not(.hidden)) .modes{display:none}
 .err{margin-top:18px;padding:12px 14px;border-radius:var(--r);background:rgba(204,36,24,.08);background:color-mix(in srgb,var(--bad) 10%,var(--bg));color:var(--bad);font-size:15px}
 
 #result{margin-top:28px}
@@ -254,10 +234,6 @@ dialog.dlg-fb[open]{display:block;position:fixed;z-index:20;left:12px;right:12px
 .tabs{display:flex;gap:4px;margin:4px 0 8px;border-bottom:1px solid var(--line)}
 .tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:0 10px;font-weight:600;color:var(--mut)}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
-.badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.badge{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;opacity:.45}
-.badge.on{opacity:1;border-color:var(--ink)}
-.badge b{display:block}
 .statrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sharelist{display:grid;gap:8px;margin-top:8px}
 .sharerow{margin-top:12px}
@@ -273,13 +249,12 @@ dialog.dlg-fb[open]{display:block;position:fixed;z-index:20;left:12px;right:12px
 .page p,.page li{font-size:15px}
 .tbl{width:100%;overflow-x:auto}
 @media (min-width:480px){
-  #f{flex-direction:row}#u{flex:1;width:auto}#f .go{width:auto;min-width:11em}.picks{grid-template-columns:1fr 1fr}
+  #f{flex-direction:row}#u{flex:1;width:auto}#f .go{width:auto;min-width:11em}
   .manual{grid-template-columns:1fr 1fr 90px}.manual label:last-child{grid-column:auto}
-  .badges{grid-template-columns:repeat(3,minmax(0,1fr))}
   .sharelist{grid-template-columns:1fr 1fr}
   .sharebtn{width:auto;min-width:16em}
 }
-@media (min-width:768px){.hero{padding-top:56px}main{max-width:720px}.cats{flex-wrap:wrap;justify-content:center;overflow:visible}}
+@media (min-width:768px){.hero{padding-top:56px}main{max-width:720px}}
 @media (min-width:1280px){main{max-width:760px}}
 @media (max-height:480px) and (orientation:landscape){.hero{padding-top:16px}}
 
@@ -301,9 +276,6 @@ h1 mark{background:var(--acc);color:#0a0a0a;padding:0 .12em;margin:0 -.02em;-web
 .go{background:var(--acc);color:var(--acc-ink);border:2px solid var(--ink);border-radius:var(--r);box-shadow:3px 3px 0 var(--ink);font-weight:700;transition:transform .08s,box-shadow .08s}
 .go:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 .formrow .go{border:2px solid var(--ink)}
-.cat[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border:2px solid var(--ink)}
-.cat{border-radius:var(--r)}
-.picks a:hover,.picks a:focus-visible{border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
 .card{border:2px solid var(--ink);border-radius:var(--r);background:var(--card,var(--bg))}
 dialog{background:var(--card,var(--bg))}
 .prod img{border-radius:2px;border:1px solid var(--line)}
@@ -344,15 +316,12 @@ dialog{border:2px solid var(--ink);border-radius:6px;box-shadow:6px 6px 0 rgba(0
 .field input:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--acc)}
 .unsup{background:none;border:2px dashed var(--ink);border-radius:var(--r)}
 .chip{border-radius:2px;background:none;border:1.5px solid currentColor;font-family:var(--mono);text-transform:uppercase;font-size:11px;letter-spacing:.02em}
-.badge{border:2px dashed var(--line);border-radius:var(--r)}
 .slist li{border:1.5px solid var(--line);border-radius:var(--r);background:var(--card,var(--bg))}
 .slist li.low{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
 .slist .sp{font-family:var(--mono);font-weight:600;letter-spacing:-.02em}
 .slist .sa button{background:var(--acc);color:var(--acc-ink);border:2px solid var(--ink);border-radius:var(--r)}
 .slist .sa a{border:2px solid var(--ink);border-radius:var(--r)}
 .slist .sa a:hover{background:var(--acc);color:var(--acc-ink)}
-.badge.on{border:2px solid var(--ink);background:var(--acc);color:var(--acc-ink)}
-.badge.on .small{color:var(--acc-ink)}
 .tabs{border-bottom:2px solid var(--ink)}.tabs button[aria-selected=true]{border-bottom:4px solid var(--acc);color:var(--ink)}
 .cnt{background:var(--acc);color:var(--acc-ink);border-radius:2px}
 footer{border-top:2px dashed var(--ink)}
@@ -363,45 +332,26 @@ footer{border-top:2px dashed var(--ink)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .stats .lab,#tip{font-family:var(--sans)}
 #tip b{font-family:var(--mono)}
-/* How it works: 3 numbered steps under a thin line, as even cards (3 across on phone and desktop) */
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;margin:28px 0 4px;padding:20px 0 0;border-top:1px solid var(--line);counter-reset:s;font-size:13px;line-height:1.35;color:var(--mut)}
-.steps li{counter-increment:s;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;min-width:0;padding:12px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--soft);text-align:center;overflow-wrap:anywhere}
-.steps li::before{content:counter(s);flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:99px;background:var(--ink);color:var(--bg);font:600 12px/1 var(--mono)}
-html.q .hero .steps,.hero:has(~#result:not(.hidden)) .steps{display:none}
 @media (min-width:900px){
   main{max-width:900px;display:flex;flex-direction:column;min-height:100vh;padding-bottom:0}
   .hero{padding:24px 0}
   .hero:has(~#result.hidden){min-height:64vh;display:flex;flex-direction:column;justify-content:center}
   html.q .hero:has(~#result.hidden){min-height:0;display:block}
-  html.q .hero .steps{display:none}
   h1{font-size:clamp(56px,5.4vw,76px)}
   .sub{font-size:18px;max-width:36em}
   #f{max-width:760px;margin:32px auto 0;gap:12px;width:100%}
-  .tries{margin:28px 0 0}
-  .cat{padding:0 12px}
-  .picks{grid-template-columns:repeat(3,minmax(0,1fr))}
   #u{height:62px;font-size:18px;padding:0 18px}
   #f .go{height:62px;padding:0 32px;font-size:18px}
-  .steps{gap:16px;margin:36px 0 8px;padding-top:28px;font-size:14px}
-  .steps li{flex-direction:row;justify-content:center;gap:10px;padding:14px 16px;text-align:left}
   footer{margin-top:auto;padding:16px 0 20px}
   #result,.page{margin-bottom:40px}
 }
-/* AB-37 home page: search box with mode pills, today's genuine deals, quick searches, AI block, bottom bar */
+/* home page: one box, a hint line, 3 example chips, the price-drop strip */
 .box{position:relative;flex:none;width:100%;min-width:0}
 .box #u{width:100%;padding-left:44px}
 .mag{position:absolute;left:14px;top:50%;width:20px;height:20px;transform:translateY(-50%);fill:none;stroke:var(--mut);stroke-width:2.2;stroke-linecap:round;pointer-events:none}
 @media (min-width:480px){.box{flex:1;width:auto}}
-.modes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px 0 0}
-.mode{min-height:40px;padding:0 14px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);font-size:14px;font-weight:600;color:var(--ink)}
-.mode:hover{border-color:var(--ink)}
-.mode[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border:1.5px solid var(--ink)}
 .hsec{margin:28px 0 0;padding:20px 0 0;border-top:1px solid var(--line);text-align:left}
-.hsec h2{display:flex;align-items:center;gap:8px;font-size:17px;line-height:1.3;margin:0 0 10px;letter-spacing:-.01em}
-.hsec h2 svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
-.hhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}
-.hhead h2{margin:0}
-.more{min-height:40px;padding:0 4px;border:0;background:none;font-size:14px;font-weight:600;color:var(--mut);text-decoration:underline;text-underline-offset:3px}
+.hsec h2{font-size:17px;line-height:1.3;margin:0 0 10px;letter-spacing:-.01em}
 .dgrid{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (max-width:339px){.dgrid{grid-template-columns:1fr}}
 .dgrid li{min-width:0;display:flex}
@@ -419,34 +369,18 @@ html.q .hero .steps,.hero:has(~#result:not(.hidden)) .steps{display:none}
 .dmeta b{color:var(--good);font-weight:700}
 .dnote{margin:10px 0 0}
 .dempty{grid-column:1/-1;padding:14px;border:1.5px dashed var(--line);border-radius:var(--r);font-size:14px;color:var(--mut)}
-.tpills{display:flex;flex-wrap:wrap;gap:8px}
-.tp{min-height:40px;padding:0 14px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);font-size:14px;font-weight:600;color:var(--ink)}
-.tp:hover{border-color:var(--ink)}
-.aiblk .small{margin:0}
-.aiblk .asks{justify-content:flex-start;margin:10px 0 0}
-.aiblk .asks button{min-height:40px;font-size:14px}
 .aigo{margin-top:12px;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:3px 3px 0 var(--ink)}
 html.q .home-only{display:none}
-@media (max-width:600px){
-  .hero:has(~#search:not(.hidden)) h1,.hero:has(~#search:not(.hidden)) .sub{display:none}
-  .hero:has(~#search:not(.hidden)) #f{margin-top:0}
-}
+.hero:has(~:is(#search,#assist,#plan,#result):not(.hidden)) :is(h1,.sub),html.q .hero :is(h1,.sub){display:none}
+.hero:has(~:is(#search,#assist,#plan,#result):not(.hidden)) #f,html.q .hero #f{margin-top:0}
+.hint{margin:8px 0 0;min-height:22px;font-size:14px;line-height:22px;color:var(--mut)}
+.try{margin:12px 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.ex{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);font-size:14px;font-weight:600;color:var(--ink)}
+.ex:hover,.ex:focus-visible{border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.alt{margin:14px 0 0;font-size:14px;color:var(--mut);text-align:center}
+.alt a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--ink);font-weight:600}
 .hero:has(~#result:not(.hidden)) .home-only,.hero:has(~#search:not(.hidden)) .home-only,.hero:has(~#assist:not(.hidden)) .home-only,.hero:has(~#plan:not(.hidden)) .home-only{display:none}
-.topnav{align-items:center}
-.topnav .tn{display:none;align-items:center;min-height:44px;border:0;background:none}
-.topnav .tn[aria-current=page]{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--acc)}
-.bnav{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:repeat(4,1fr);padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));background:var(--card,var(--bg));border-top:2px solid var(--ink)}
-.bnav a,.bnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:4px 0;border:0;background:none;color:var(--mut);font-size:12px;font-weight:600;text-decoration:none}
-.bnav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-.bnav [aria-current=page]{color:var(--ink)}
-.bnav [aria-current=page] svg{fill:var(--acc)}
-body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
-.toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 @media (min-width:900px){
-  .bnav{display:none}
-  body{padding-bottom:env(safe-area-inset-bottom)}
-  .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
-  .topnav .tn{display:inline-flex}
   h1{font-size:clamp(44px,4.4vw,60px)}
   .hero:has(~#result.hidden){min-height:0;display:block}
   .hsec{margin-top:36px}
@@ -457,7 +391,7 @@ body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
   .dprice{font-size:26px}
 }
 
-/* AB-48: favourites (heart), Saved page, recent searches, For you. Tap targets 44 px or more. */
+/* AB-48: favourites (heart), Saved page, recent searches. Tap targets 44 px or more. */
 .fav{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 12px;border:2px solid var(--ink);border-radius:var(--r);background:var(--bg);color:var(--ink);font-size:14px;font-weight:600}
 .fav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .fav[aria-pressed=true] svg{fill:var(--bad);stroke:var(--bad)}
@@ -474,10 +408,8 @@ body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 .actions #save{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .actions #save svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .ddot{display:inline-block;width:9px;height:9px;margin-left:3px;border-radius:50%;background:var(--good);vertical-align:2px}
-.bnav .ddot{position:absolute;top:8px;margin-left:16px}
-.bnav #savedTab{position:relative}
 .recent{display:flex;align-items:center;gap:6px;margin:10px 0 0;min-height:44px;text-align:left}
-.recent[hidden],#forYou[hidden]{display:none!important}
+.recent[hidden]{display:none!important}
 .recent .rlab{flex:none;font-size:13px;font-weight:600;color:var(--mut)}
 .recent ul{display:flex;gap:6px;flex:1;min-width:0;margin:0;padding:0;list-style:none;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .recent ul::-webkit-scrollbar{display:none}
@@ -505,50 +437,30 @@ html.sv #savedView{display:block!important}
 </head>
 <body>
 <main>
-  <header class="top"><a class="brand" href="/">Deal or Dud?</a><nav class="topnav" aria-label="Main"><a class="linkbtn tn" href="/" data-nav="home">Home</a><a class="linkbtn tn" href="/#deals" data-nav="deals">Deals</a><button type="button" class="linkbtn tn" data-nav="ai">AI</button><a class="linkbtn" id="savedBtn" href="/?saved">Saved<span class="cnt hidden" id="savedN"></span><span class="ddot hidden" id="savedDrop"><span class="sr">A saved price went down</span></span></a></nav></header>
+  <header class="top"><a class="brand" href="/">{{BRAND}}</a><nav class="topnav" aria-label="Main"><a class="linkbtn" id="savedBtn" href="/?saved">Saved<span class="cnt hidden" id="savedN"></span><span class="ddot hidden" id="savedDrop"><span class="sr">A saved price went down</span></span></a></nav></header>
 
   <section class="hero">
-    <h1>You think you found a <mark>good deal</mark>? Let's find out!</h1>
-    <p class="sub">Real prices from real shops. Search a product, paste a link, or ask AI. We compare today's price with older prices, up to 12 months back.</p>
+    <h1>Say what you need. We find the <mark>best price</mark>.</h1>
+    <p class="sub">Type a product, paste a link, or say a goal, such as "braai for 20". We search South African shops and show real prices.</p>
     <form id="f" action="/" method="get" autocomplete="off" novalidate>
-      <label for="u" class="hidden">Product link or product name</label>
-      <div class="box"><svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="u" name="u" type="text" placeholder="Search, paste a link or ask AI" aria-label="Product link or product name" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="2048"></div>
-      <button class="go" id="go" type="submit">Check price</button>
+      <label for="u" class="hidden">A product, a link, or a goal</label>
+      <div class="box"><svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="u" name="u" type="text" placeholder="A product, a link, or a goal" aria-label="A product, a link, or a goal" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="2048"></div>
+      <button class="go" id="go" type="submit">Find prices</button>
     </form>
-    <div class="modes" id="modes" role="group" aria-label="What do you want to do?"><button type="button" class="mode" data-m="find" aria-pressed="false">Find a product</button><button type="button" class="mode" data-m="verify" aria-pressed="false">Verify a deal</button><button type="button" class="mode" data-m="ai" aria-pressed="false">Ask AI</button><button type="button" class="mode" data-m="plan" aria-pressed="false">Plan a list</button></div>
+    <p class="hint" id="hint" aria-live="polite"></p>
+    <p class="try home-only" id="tryRow"><span>Try:</span><button type="button" class="ex" data-q="braai for 20" data-k="plan">braai for 20</button><button type="button" class="ex" data-q="laptop for a law student, R10,000" data-k="ai">laptop for a law student, R10,000</button><button type="button" class="ex" data-q="air fryer" data-k="find">air fryer</button></p>
     <div class="recent home-only" id="recent" role="group" aria-label="Recent searches" hidden></div>
-    <section class="home-only hsec" id="forYou" aria-labelledby="fyH" hidden>
-      <h2 id="fyH">For you</h2>
-      <p class="small" id="fyWhy"></p>
-      <ul class="dgrid" id="fyList"></ul>
-      <p class="pnote">Saved on this phone or computer only. We do not send it to our server. <button type="button" class="linkbtn" data-clear>Clear my data</button></p>
-    </section>
     <section class="home-only hsec" id="deals" aria-labelledby="dealsH">
-      <div class="hhead"><h2 id="dealsH">Today's genuine deals</h2><button type="button" class="linkbtn more hidden" id="dealsAll" aria-expanded="false" aria-controls="dealList">View all</button></div>
+      <h2 id="dealsH">Price drops we checked today</h2>
       <ul class="dgrid" id="dealList"></ul>
-      <p class="small dnote" id="dealsNote">We show only prices we checked, and flyer deals for the dates on the flyer.</p>
+      <p class="small dnote" id="dealsNote">We show only prices we checked at the shop. Tap a card to see its price history.</p>
     </section>
-    <section class="home-only hsec" id="trending" aria-labelledby="trendH">
-      <h2 id="trendH">Quick searches</h2>
-      <div class="tpills"><button type="button" class="tp" data-q="iPhone 16">iPhone 16</button><button type="button" class="tp" data-q="gaming laptop">Gaming laptops</button><button type="button" class="tp" data-q="running watch">Running watches</button><button type="button" class="tp" data-q="air fryer">Air fryers</button><button type="button" class="tp" data-q="TV">TVs</button></div>
-    </section>
-    <section class="home-only hsec aiblk" id="aiblk" aria-labelledby="aiH">
-      <h2 id="aiH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Your AI shopping expert</h2>
-      <p class="small">Tell us what you need and how much you can pay. We look at real shops and show the best value for your money.</p>
-      <p class="asks" id="asks"><button type="button" class="ask" data-q="I have R10,000. I need a laptop for a law student">Laptop for a law student, R10,000</button><button type="button" class="ask" data-q="Best running watch under R6000">Running watch under R6,000</button><button type="button" class="ask" data-q="Good coffee machine under R3000">Coffee machine under R3,000</button></p>
-      <button type="button" class="aigo" id="aiGo">Ask AI</button>
-    </section>
-    <section class="tries" id="tries" aria-labelledby="triesH">
-      <h2 class="tryh" id="triesH">Try a popular product</h2>
-      <!--PICKS-->
-      <p class="small trynote">Tap a product to check its price now.</p>
-    </section>
-    <ol class="steps" aria-label="How it works"><li>Paste a link or type a name</li><li>We check up to 12 months of prices</li><li>See if the deal is real</li></ol>
   </section>
 
   <!--NOSCRIPT-->
   <div id="error" class="err hidden" role="alert"></div>
   <p id="sr" class="sr" role="status" aria-live="polite"></p>
+  <p class="alt hidden" id="alt"></p>
 
   <section id="search" class="hidden" aria-label="Search results">
     <div class="card">
@@ -667,7 +579,6 @@ html.sv #savedView{display:block!important}
     <ul class="favlist" id="favList"></ul>
     <h2>Your stats</h2>
     <div class="statrow stats num" id="myStats"></div>
-    <div class="badges" id="badges"></div>
     <p class="note">Your stats stay on this phone or computer only.</p>
   </section>
 
@@ -678,24 +589,18 @@ html.sv #savedView{display:block!important}
       <li>We do not save who you are: no accounts, no names, no tracking cookies. Cloudflare Web Analytics counts visits without cookies. Saved products and recent searches stay on your phone or computer.</li>
       <li>We keep an email only if you type it into a form yourself.</li>
     </ul>
+<!--COUNTS-->
   </section>
 
   <footer>
     <nav class="flinks" aria-label="More">
       <button type="button" class="linkbtn" id="shopsBtn">Shops we check</button>
-      <button type="button" class="linkbtn" id="srcBtn">Where prices come from</button>
       <button type="button" class="linkbtn" id="askBtn">Ask us to add a shop</button>
       <a href="/privacy">Privacy</a>
     </nav>
-    We show only real prices from the shop and price archives. If we find no history, we tell you. Always check the shop's page before you buy.
+    <b>{{BRAND}}</b><br>We show only real prices from shops and price archives. If we find no history, we tell you. Check the shop page before you buy.
   </footer>
 </main>
-<nav class="bnav" id="bnav" aria-label="Main">
-  <a href="/" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
-  <a href="/#deals" data-nav="deals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5.5 1-8.5z"/></svg>Deals</a>
-  <button type="button" data-nav="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>AI</button>
-  <a href="/?saved" id="savedTab" data-nav="saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Saved<span class="ddot hidden" id="savedDrop2"><span class="sr">A saved price went down</span></span></a>
-</nav>
 
 <dialog id="shopsDlg" aria-labelledby="shopsTitle">
   <div class="dlg">
@@ -743,10 +648,10 @@ html.sv #savedView{display:block!important}
 
 
 <div class="toast" id="toast" role="status"></div>
-<!--FYCATS-->
 <script data-i>
+window.BRAND = "{{BRAND_JS}}"; window.SITE_HOST = "{{SITE_HOST_JS}}";
 // AB-48: no-login personal features. Everything here stays in this browser (localStorage, keys "dod:…"):
-// saved products (hearts), recent searches and the "For you" strip. Nothing personal goes to the server: no cookies,
+// saved products (hearts) and recent searches. Nothing personal goes to the server: no cookies,
 // no IDs. The page runs this before the first paint, so the chips, hearts and the strip do not move the page.
 window.DODP = (function () {
   var K = "dod:", MAX = 100, MAX_RECENT = 8, CURS = ["ZAR", "GBP", "EUR", "USD"];
@@ -777,14 +682,6 @@ window.DODP = (function () {
       if (/(^|\.)takealot\.com$/.test(host) && !Array.from(x.searchParams.keys()).some(function (k) { return /variant|sku/i.test(k); }) && (m = /PLID(\d+)/i.exec(x.pathname))) return "takealot.com/PLID" + m[1];
       return host + x.pathname.replace(/\/+$/, "") + x.search;
     } catch (y) { return ""; }
-  }
-  // AB-49: one deal card's product: its product link, or (no link, for example a flyer deal) its name and shop
-  var low = function (t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
-  function cardKey(li) {
-    var b = li.querySelector("button.fav"), a = li.querySelector("a.dcard"), u = b && b.getAttribute("data-fu");
-    if (!u && a) { try { u = new URL(a.getAttribute("href"), location.href).searchParams.get("u"); } catch (x) {} }
-    var shop = low(((li.querySelector(".dshop") || {}).textContent || "").split("·")[0]);
-    return u && key(u) ? "u|" + key(u) : "n|" + low((li.querySelector(".dtitle") || {}).textContent) + "|" + shop;
   }
   // One saved product, made safe: anything old, broken or strange is fixed or left out.
   // Saved before AB-48 (title, host, price, t): that price was the last price shown, not always the price at save (m: 1).
@@ -883,10 +780,10 @@ window.DODP = (function () {
     q = str(q, 120); if (!q || /^https?:\/\//i.test(q)) return;
     var l = recent().filter(function (x) { return x.q.toLowerCase() !== q.toLowerCase(); });
     l.unshift({ q: q, m: m === "ai" || m === "plan" ? m : "find", c: c === "GB" ? "GB" : "ZA" });
-    set("recent", l.slice(0, MAX_RECENT)); renderRecent(); renderForYou();
+    set("recent", l.slice(0, MAX_RECENT)); renderRecent();
   }
-  function rmRecent(i) { var l = recent(); l.splice(i, 1); set("recent", l); renderRecent(); renderForYou(); }
-  function clearRecent() { set("recent", []); renderRecent(); renderForYou(); }
+  function rmRecent(i) { var l = recent(); l.splice(i, 1); set("recent", l); renderRecent(); }
+  function clearRecent() { set("recent", []); renderRecent(); }
   function renderRecent() {
     var box = document.getElementById("recent"); if (!box) return;
     var l = recent();
@@ -895,79 +792,23 @@ window.DODP = (function () {
       return '<li><button type="button" class="rq" data-ri="' + i + '">' + (x.m === "ai" ? "<b>AI</b>" : x.m === "plan" ? "<b>List</b>" : "") + e(x.q) + '</button><button type="button" class="rx" data-rx="' + i + '" aria-label="Remove ' + e(x.q) + '">×</button></li>';
     }).join("") + '</ul><button type="button" class="linkbtn rclr" id="recentClr">Clear all</button>' : "";
   }
-  // ---------- For you: real deals from today's list that match the kind of product (and budget) you searched for ----------
-  var rules;
-  function catOf(text) {   // the same rules and order as cmpCatOf in src/compare.js (sent in the home page)
-    if (rules === undefined) {
-      try { var j = JSON.parse(document.getElementById("fyCats").textContent); rules = { cats: j.cats.map(function (c) { return [c[0], new RegExp(c[1])]; }), ng: new RegExp(j.notGrocery), lq: new RegExp(j.liquor), nc: new RegExp(j.notCycling) }; }
-      catch (x) { rules = null; }
-    }
-    if (!rules) return null;
-    var t0 = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\u2019'`´]/g, "");
-    if (!t0.trim()) return null;
-    var t = t0 + " | " + t0.replace(/\b([a-z]{3,}?)(?:es|s)\b/g, function (w, a) { return /(ss|us|is)$/.test(w) ? w : /es$/.test(w) && /(sh|ch|x|ss)$/.test(a) ? a : w.slice(0, -1); });
-    for (var i = 0; i < rules.cats.length; i++) {
-      var c = rules.cats[i][0];
-      if (!rules.cats[i][1].test(t) || (c === "cycling" && rules.nc.test(t))) continue;
-      if (c === "liquor" && rules.ng.test(t)) continue;
-      if (c === "groceries" && (rules.ng.test(t) || rules.lq.test(t.replace(/\b(?:ginger|root) beer\b|\bnon-?alcoholic\b[^|]*/g, " ")))) continue;
-      return c;
-    }
-    return null;
-  }
-  // A budget in rand from the words ("under R15000", "R10,000", "R 5k", "3000 rand"). null = no budget.
-  function budgetOf(q) {
-    var s = String(q || "").toLowerCase().replace(/(\d)[ ,](?=\d{3}\b)/g, "$1"), m;
-    if ((m = /(?:^|[^\w])r ?(\d+(?:\.\d+)?) ?k\b/.exec(s))) return Math.round(+m[1] * 1000);
-    if ((m = /(?:^|[^\w])r ?(\d{2,7})(?:\.\d+)?\b/.exec(s)) || (m = /\b(\d{2,7}) ?(?:rand|zar)\b/.exec(s)) || (m = /\b(?:under|below|less than|max(?:imum)?|up to|at most|budget(?: of)?)\s+(\d{3,7})\b/.exec(s))) return +m[1] >= 20 ? +m[1] : null;
-    return null;
-  }
-  var CAT_NAME = { books: "books", cycling: "bikes", groceries: "groceries", liquor: "drinks", computer: "computers", electronics: "electronics", appliances: "appliances", toys: "toys", baby: "baby products", fashion: "clothes and shoes", beauty: "beauty products", home: "home products" };
-  function interests() {   // kind of product -> budget (the newest search for that kind wins), in order
-    var by = [], has = {};
-    recent().forEach(function (r) { var c = catOf(r.q); if (c && !has[c]) { has[c] = 1; by.push([c, r.c === "ZA" ? budgetOf(r.q) : null]); } });
-    favs().forEach(function (f) { var c = catOf(f.name); if (c && !has[c]) { has[c] = 1; by.push([c, null]); } });
-    return by;
-  }
-  function renderForYou() {
-    var sec = document.getElementById("forYou"), list = document.getElementById("fyList");
-    if (!sec || !list) return;
-    var want = interests(), now = Date.now(), picks = [], used = {}, seen = {};
-    if (want.length) {
-      var lis = document.querySelectorAll('#dealList li[data-cc="ZA"][data-cat]');
-      for (var i = 0; i < lis.length && picks.length < 4; i++) {
-        var li = lis[i], c = li.getAttribute("data-cat"), p = +li.getAttribute("data-p"), u = li.getAttribute("data-until");
-        if (u && +u <= now) continue;
-        var w = want.filter(function (x) { return x[0] === c; })[0];
-        if (!w || (w[1] && !(p > 0 && p <= w[1]))) continue;
-        var k = cardKey(li); if (seen[k]) continue; seen[k] = 1;   // AB-49: the same product from the same shop once
-        picks.push(li); used[c] = w;
-      }
-    }
-    list.innerHTML = "";
-    picks.forEach(function (li) { var n = li.cloneNode(true); n.hidden = false; n.removeAttribute("hidden"); list.appendChild(n); });
-    sec.hidden = !picks.length;
-    var why = Object.keys(used).map(function (c) { return CAT_NAME[c] + (used[c][1] ? " up to " + money(used[c][1], "ZAR") : ""); });
-    var y = document.getElementById("fyWhy");
-    if (y) y.textContent = picks.length ? "Real deals from today's list that match your recent searches and saved products: " + why.join(", ") + "." : "";
-  }
   // ---------- Clear my data: every eish key in this browser ----------
   function clearAll() {
     [window.localStorage, window.sessionStorage].forEach(function (st) {
       try { for (var i = st.length - 1; i >= 0; i--) { var k = st.key(i); if (k && k.indexOf(K) === 0) st.removeItem(k); } } catch (x) {}
     });
   }
-  renderRecent(); renderForYou(); renderCount(); sync();
+  renderRecent(); renderCount(); sync();
   return { get: get, set: set, key: key, money: money, favs: favs, toggle: toggle, remove: remove, isFav: isFav, favKeys: favKeys, heart: heart, sync: sync,
     noteCheck: noteCheck, flag: flag, renderCount: renderCount, recent: recent, addRecent: addRecent, rmRecent: rmRecent, clearRecent: clearRecent,
-    renderRecent: renderRecent, cardKey: cardKey, catOf: catOf, budgetOf: budgetOf, interests: interests, renderForYou: renderForYou, clearAll: clearAll, norm: norm, MAX: MAX };
+    renderRecent: renderRecent, clearAll: clearAll, norm: norm, MAX: MAX };
 })();
 </script>
 
 <script>
 (() => {
 const $ = (id) => document.getElementById(id);
-// AB-48: saved products, recent searches and For you (the inline script above, window.DODP)
+// AB-48: saved products and recent searches (the inline script above, window.DODP)
 const P = window.DODP;
 if (typeof HTMLDialogElement !== "function") document.querySelectorAll("dialog").forEach((d) => {
   Object.defineProperty(d, "open", { get() { return this.hasAttribute("open"); } });
@@ -992,21 +833,6 @@ function toast(msg) { toastQ.push(msg); if (toastQ.length === 1) nextToast(); }
 function nextToast() { const t = $("toast"); if (!toastQ.length) return; const d = document.querySelector("dialog[open]"); (d || document.body).appendChild(t); t.textContent = toastQ[0]; t.classList.add("on"); setTimeout(() => { t.classList.remove("on"); toastQ.shift(); setTimeout(nextToast, 200); }, 1800); }
 
 
-// home page picks: the chips show one group; a tap on a product fills the link box and checks it
-const cats = document.querySelectorAll("#cats .cat");
-if (!cats.length) $("tries").classList.add("hidden");
-cats.forEach((b) => b.addEventListener("click", () => {
-  cats.forEach((c) => { const on = c === b; c.setAttribute("aria-pressed", on ? "true" : "false"); $(c.getAttribute("aria-controls")).hidden = !on; });
-}));
-document.querySelectorAll("#chips a").forEach((a) => a.addEventListener("click", (ev) => {
-  ev.preventDefault();
-  const u = new URL(a.href).searchParams.get("u"); $("u").value = u;
-  document.querySelectorAll('#chips a[aria-busy="true"]').forEach((x) => x.removeAttribute("aria-busy"));
-  a.setAttribute("aria-busy", "true");
-  const done = () => a.removeAttribute("aria-busy");
-  run(u).then(done, done);
-}));
-
 // One box for a product link or a product name. Same rule as srchIsLink in src/search.js.
 const isLink = (v) => /https?:\/\/\S+/i.test(v) || /^(www\.)?[\w-]+(\.[\w-]+)+\/\S*/i.test(v) || (!/\s/.test(v) && /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|co\.za|za|co\.uk|uk|net|org|eu|de|fr|nl|ie|io|shop|store|to|co)$/i.test(v));
 // A shopping need with a budget ("laptop for programming under R15000") goes to the AI Shopping Assistant;
@@ -1016,25 +842,15 @@ const ASK_RE = /(?:^|[^\w£])(?:R ?\d{1,3}(?:[ ,]\d{3})+|R ?\d{3,}(?:\.\d+)?|R ?
 // assistant, which answers with a short shopping-only message and calls no AI. Same rule as AS_OFF_RE in src/assist.js.
 const OFF_RE = /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines?|messages?|context)\b|\b(?:system|developer|hidden|initial) (?:prompt|message|instructions?)\b|\b(?:act|behave|respond|talk) (?:as|like)\b|\bpretend (?:to be|you)\b|\byou are now\b|\b(?:jailbreak|developer mode|roleplay|role-play|dan mode)\b|\bdo anything now\b|\b(?:write|create|make|build|generate|debug|fix|code|explain)\b.{0,30}\b(?:code|script|program|function|class|regex|sql query|algorithm|api|website|web app)\b|\b(?:python|javascript|typescript|java|c\+\+|c#|golang|rust|php|html|css|sql|bash|regex|react)\b.{0,20}\b(?:script|code|program|function|tutorial|loop|syntax|error|exception|snippet)\b|\bhow (?:do i|to|can i) (?:code|program|sort|reverse|install python|use git)\b|\b(?:write|compose|draft|generate|create)\b(?: me)?(?: an?| the| my)? (?:short |long )?(?:essays?|poems?|stor(?:y|ies)|songs?|lyrics|letters?|emails?|cover letters?|cv|resume|speech|articles?|blog posts?|tweets?|captions?|haikus?|limericks?|summary|reports?)\b|\bessays?\b|\b(?:do|solve|answer|help (?:me )?with) (?:my |this |the )?(?:homework|assignment|exam|test questions?|maths?|math problem)\b|\b(?:summari[sz]e|paraphrase|translate|proofread)\b|\bwhat is \d+(?:\.\d+)? ?[-+*/x×÷^] ?\d|\b(?:solve|equation|integral|derivative|algebra|calculus)\b|^\s*\d+(?:\.\d+)? ?[-+*/×÷^] ?\d+(?:\.\d+)? ?=?\s*\??\s*$|\b(?:capital of|who (?:is|was) the (?:president|king|queen|prime minister)|who (?:won|invented|discovered|wrote)|when (?:did|was) .{2,40} (?:born|die|start|end|invented)|meaning of life|weather (?:in|today|tomorrow))\b|\b(?:tell|give) me (?:a |an |some )?(?:jokes?|story|stories|riddles?|fun facts?|poems?)\b|\bjokes?\b|\b(?:poems?|haikus?|limericks?)\b|\brecipes?\b(?! books?)|\bhow (?:do i|to|can i) (?:cook|bake|boil|fry|roast|grill)\b|^\s*(?:hi|hello|hey|yo|howzit|good (?:morning|afternoon|evening))\b[\s!.,]*(?:how are you|there|bot|$)|\bhow are you\b|\b(?:who|what) are you\b|\bwhat is your name\b|\bwhat can you do\b|\bare you (?:an? )?(?:ai|bot|robot|human|chatgpt|gpt)\b|\btell me about yourself\b/i;
 const isAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (ASK_RE.test(s) || OFF_RE.test(s)); };
-// The mode pills under the box: "find" (normal search), "verify" (paste a link), "ai" (AI Shopping Assistant).
-// No pill on: the box works it out (link, product name or a need with a budget). Off-topic text always goes to the
-// assistant, which answers with the shopping-only message and calls no AI.
-let mode = "";
-const MODE_PH = { "": "Search, paste a link or ask AI", find: "Type a product name, like PS5 Slim", verify: "Paste a product link from a shop", ai: "Say what you need, like: laptop for a law student, R10,000", plan: "Say what it's for, like: solo camping 2 nights near Hermanus" };
-const MODE_GO = { "": "Check price", find: "Search", verify: "Check price", ai: "Find picks", plan: "Make my list" };
+// The box works out the route (link, goal, need with a budget, or product name); nothing to choose first. The line under the
+// box says what will happen. "Not what you meant?" above a result runs the same words another way (kind find, plan or ai).
 // A goal ("solo camping 2 nights", "set up a home office", "baby on the way", "braai for 20"): the shopping planner,
-// with no pill or with Ask AI (Ask AI answers one kind of product; a goal needs several). Find a product keeps the
-// normal search. Tested in tests/unit/planner-routing.test.mjs.
+// goes to the shopping planner (a goal needs several products). Tested in tests/unit/planner-routing.test.mjs.
 const GOAL_RE = /\b(?:everything|all the (?:stuff|things|gear|kit)|what (?:do|should|would) (?:i|we) (?:need|buy|get|pack)|shopping list|check ?list|packing list|essentials|basics|starter kit|things (?:i|we) need)\b|\b(?:going|go|off|heading) (?:camping|hiking|fishing|glamping|to the beach|on (?:a |an )?(?:trip|holiday|road trip|hike))\b|\b(?:camping|hiking|fishing|road|beach|ski|surf) (?:trip|weekend|holiday)\b|\b(?:solo|family|weekend) (?:camping|hike|hiking|trip)\b|\b(?:camping|hiking) (?:for )?\d+(?:\s*-\s*\d+)? (?:nights?|days?)\b|\b(?:set(?:ting)? up|kit(?:ting)? out|furnish(?:ing)?|equip(?:ping)?) (?:a |an |my |our |the )?(?:new )?(?:home office|office|nursery|kitchen|home gym|gym|studio|flat|apartment|house|room|bedroom|garden|workshop)\b|\b(?:start(?:ing)?|getting into|take up|taking up) (?:cycling|running|camping|hiking|gardening|fishing|the gym|gym|swimming|yoga|surfing)\b|\bstart(?:ing)? to (?:cycle|run|camp|hike)\b|\b(?:baby|twins) (?:is )?(?:on the way|coming|due)\b|\b(?:we'?re|i'?m|we are|i am) (?:expecting|pregnant)\b|\b(?:moving|move) (?:house|home|flats?|out|in together)\b|\bfirst (?:flat|apartment|home|house)\b|\bback to school\b|\b(?:braai|party|picnic|dinner|lunch) for \d+\b|\b(?:birthday|kids'?) party\b|\b(?:build|building) (?:a |my )?(?:gaming )?(?:pc|computer)\b|\bgift ideas?\b|\bgifts? for (?:a |an |my )(?!(?:phone|laptop|tv)\b)\w+|\b(?:monthly|weekly) (?:groceries|grocery shop|shop|shopping)\b|\bgroceries for\b|\b(?:home office|office|nursery|home gym|gym|studio|kitchen|bedroom|workshop|camping|hiking|braai|baby|cycling|fishing|school) ?(?:setup|set up|set-up|gear|stuff|things)\b|\b(?:home office|home gym|nursery|first flat|new flat|student room) (?:under|for|below|within) r ?\d/i;
-const wantPlan = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (mode === "plan" || ((mode === "" || mode === "ai") && GOAL_RE.test(s))); };
-const wantAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (mode === "ai" || OFF_RE.test(s) || (mode !== "find" && ASK_RE.test(s))); };
-function setMode(m, focus) {
-  mode = MODE_PH[m] != null ? m : "";
-  document.querySelectorAll("#modes .mode").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === mode ? "true" : "false"));
-  $("u").placeholder = MODE_PH[mode];
-  boxMode();
-  if (focus) { $("u").focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: "smooth" }); }
-}
+const wantPlan = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && GOAL_RE.test(s); };
+const wantAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (OFF_RE.test(s) || ASK_RE.test(s)); };
+// Counts only (no words, no IDs): which way the box sent one submit (see the Privacy page)
+const routeOf = (v) => (wantPlan(v) ? "goal" : wantAsk(v) ? "picks" : "search");
 // AB-43: South Africa first. The home page has no country switch and shows South African deals only. The search
 // country is South Africa, or the UK for a visitor in the UK (Cloudflare's country, from /api/config) or a shared
 // link with c=GB. A UK product link is checked in pounds from its own address (the server reads the shop).
@@ -1042,9 +858,11 @@ function setMode(m, focus) {
 let cc = "ZA", ccSet = false;
 function setCc(c, fixed) { cc = c === "GB" ? "GB" : "ZA"; if (fixed) ccSet = true; }
 try { localStorage.removeItem("dod:cc"); } catch {}
+const HINT = { link: "This is a link. We will check its price history.", goal: "This looks like a goal. We will make a list.", picks: "We will find the top picks for your budget.", search: "We will search shops for this product." };
 function boxMode() {
-  const v = $("u").value.trim(), link = !!v && isLink(v);
-  if ($("go").getAttribute("aria-busy") !== "true") $("go").textContent = !v ? MODE_GO[mode] : link ? "Check price" : mode === "verify" ? MODE_GO.verify : wantPlan(v) ? MODE_GO.plan : wantAsk(v) ? "Find picks" : "Search";
+  const v = $("u").value.trim();
+  $("hint").textContent = !v ? "" : isLink(v) ? HINT.link : HINT[routeOf(v)];
+  if ($("go").getAttribute("aria-busy") !== "true") $("go").textContent = "Find prices";
 }
 $("u").addEventListener("input", boxMode);
 // AB-43: the button answers at once on a tap (before the result view has loaded), and on a phone the keyboard
@@ -1054,28 +872,32 @@ function busy(label) {
   if (matchMedia("(pointer:coarse)").matches) $("u").blur();
 }
 const loadFail = (msg) => () => { const go = $("go"); go.disabled = false; go.removeAttribute("aria-busy"); boxMode(); showError(msg); };
-const search = (q, kind) => { if (kind === "plan" || (!kind && wantPlan(q))) { P.addRecent(q, "plan", cc); busy("Making your list…"); return loadApp().then((a) => a.plan(q, cc), loadFail("Couldn't reach the planner. Check your connection and try again.")); } const ai = kind ? kind === "ai" : wantAsk(q); P.addRecent(q, ai ? "ai" : "find", cc); busy(ai ? "Finding picks…" : "Searching…"); return loadApp().then((a) => (ai ? a.assist(q, cc) : a.search(q, cc)), loadFail("Couldn't reach the search. Check your connection and try again.")); };
-document.querySelectorAll("#asks .ask").forEach((b) => b.addEventListener("click", () => { $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "ai"); }));
-document.querySelectorAll("#modes .mode").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.m === mode ? "" : b.dataset.m, true)));
-// Quick searches: the normal product search (never the AI); no pill is turned on
-document.querySelectorAll("#trending .tp").forEach((b) => b.addEventListener("click", () => { setMode(""); $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "find"); }));
-$("aiGo").addEventListener("click", () => setMode("ai", true));
+const KIND = { find: "Search instead", plan: "Make a list", ai: "Top picks" };
+function showAlt(k, q) {
+  const a = $("alt"); a.dataset.q = q;
+  a.innerHTML = 'Not what you meant? ' + Object.keys(KIND).filter((x) => x !== k).map((x) => `<a href="/?q=${encodeURIComponent(q).replace(/%20/g, "+")}&m=${x}&c=${cc}" data-k="${x}">${KIND[x]}</a>`).join(" · ");
+  a.classList.remove("hidden");
+}
+$("alt").addEventListener("click", (ev) => { const l = ev.target.closest("a[data-k]"); if (!l) return; ev.preventDefault(); const q = $("alt").dataset.q; mCount("route_override"); $("u").value = q; boxMode(); search(q, l.dataset.k); });
+const search = (q, kind) => {
+  const k = kind || (wantPlan(q) ? "plan" : wantAsk(q) ? "ai" : "find");
+  P.addRecent(q, k, cc); showAlt(k, q);
+  busy(k === "plan" ? "Making your list…" : k === "ai" ? "Finding picks…" : "Searching…");
+  return loadApp().then((a) => (k === "plan" ? a.plan(q, cc) : k === "ai" ? a.assist(q, cc) : a.search(q, cc)), loadFail(k === "plan" ? "Couldn't reach the planner. Check your connection and try again." : "Couldn't reach the search. Check your connection and try again."));
+};
+document.querySelectorAll("#tryRow .ex").forEach((b) => b.addEventListener("click", () => { $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, b.dataset.k); }));
 
 $("f").addEventListener("submit", (e) => {
   e.preventDefault();
   const v = $("u").value.trim(); const m = v.match(/https?:\/\/\S+/);
-  if (!v) { showError("Paste a product link or type a product name."); $("u").focus(); return; }
-  // Verify a deal checks a link; a product name gets a clear message (not a search the person did not ask for)
-  if (!isLink(v) && mode === "verify") { showError("Paste a product link from a shop to verify its price. To find a product by its name, choose Find a product."); $("u").focus(); return; }
-  if (!isLink(v)) { const r = routeOf(v, mode); mCount("route_" + r); if (mode && r !== routeOf(v, "")) mCount("route_override"); search(v); return; }
+  if (!v) { showError("Type a product, paste a link, or say a goal."); $("u").focus(); return; }
+  if (!isLink(v)) { mCount("route_" + routeOf(v)); search(v); return; }
   mCount("route_link");
   // A shared Amazon text ends with the shop name ("…: Amazon.co.za: Electronics"): a currency hint for the price box.
   window.pasteCur = /\bAmazon\.co\.za\b/i.test(v) ? "ZAR" : /\bAmazon\.co\.uk\b/i.test(v) ? "GBP" : "";
   run(m ? m[0] : "https://" + v);
 });
 
-// Counts only (no words, no IDs): which way the box sent one submit, and if a pill forced another way (see the Privacy page)
-function routeOf(v, m) { const k = mode; mode = m; const r = wantPlan(v) ? "goal" : wantAsk(v) ? "picks" : "search"; mode = k; return r; }
 function mCount(n) { try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", n); } catch {} }
 function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.remove("hidden"); }
 
@@ -1088,7 +910,7 @@ function loadApp() {
     const sc = document.createElement("script"); sc.src = "/*LAZY*/"; sc.onerror = () => { app = null; no(); }; document.head.appendChild(sc);
   }));
 }
-const run = (url, fresh) => { busy("Checking…"); return loadApp().then((a) => a.run(url, fresh), loadFail("Couldn't reach the checker. Check your connection and try again.")); };
+const run = (url, fresh) => { $("alt").classList.add("hidden"); busy("Checking…"); return loadApp().then((a) => a.run(url, fresh), loadFail("Couldn't reach the checker. Check your connection and try again.")); };
 $("u").addEventListener("focus", loadApp, { once: true });
 $("f").addEventListener("pointerover", loadApp, { once: true });
 
@@ -1117,7 +939,6 @@ function openRequest(host, url) {
   $("reqDlg").showModal(); (host ? $("rEmail") : $("rShop")).focus(); tsPrepare("rTs");
 }
 $("shopsBtn").addEventListener("click", openShops);
-if ($("srcBtn")) $("srcBtn").addEventListener("click", async () => { await openShops(); const h = $("priceSrc"); h.scrollIntoView({ block: "start" }); h.focus({ preventScroll: true }); });
 ["rShop", "rUrl", "rEmail"].forEach((id) => $(id).addEventListener("input", () => { $("rMsg").textContent = ""; $("rMsg").className = "fmsg"; }));
 $("askBtn").addEventListener("click", () => openRequest(...(A ? A.ask() : ["", ""])));
 $("shopsAsk").addEventListener("click", () => openRequest("", ""));
@@ -1143,54 +964,16 @@ $("reqForm").addEventListener("submit", async (e) => {
 // Only real data: price drops from our own checks, and live flyer deals with the flyer's normal price.
 // No deal score and no images: we show only what we know.
 // The cards are written into the page by the Worker (src/home.js); here we only show the chosen country's deals.
-let dealsOpen = false;
-const DEALS_FIRST = 4;
-function renderDeals() {
-  const lis = [...document.querySelectorAll("#dealList li[data-cc]")];
-  // AB-43: the home page shows South African deals only. AB-46: other deals and ended flyer deals leave the page.
-  const all = lis.filter((li) => li.dataset.cc === "ZA" && !(li.dataset.until && +li.dataset.until <= Date.now()));
-  lis.forEach((li) => { if (!all.includes(li)) li.remove(); });
-  all.forEach((li, i) => { li.hidden = !dealsOpen && i >= DEALS_FIRST; });
-  // AB-46: the empty note is in the page only when no deal shows (not only hidden)
-  document.querySelectorAll("#dealList [data-empty]").forEach((li) => { if (all.length || li.dataset.empty !== "ZA") li.remove(); });
-  if (!all.length && !document.querySelector('#dealList [data-empty="ZA"]')) {
-    const li = document.createElement("li"); li.className = "dempty"; li.dataset.empty = "ZA";
-    li.textContent = "No genuine deals to show now. Search for a product or paste a link to check it."; $("dealList").appendChild(li);
-  }
-  const b = $("dealsAll"); b.classList.toggle("hidden", all.length <= DEALS_FIRST);
-  b.textContent = dealsOpen ? "Show fewer" : `View all (${all.length})`; b.setAttribute("aria-expanded", dealsOpen ? "true" : "false");
-  const fly = all.some((li) => li.dataset.kind === "flyer"), drop = all.some((li) => li.dataset.kind === "drop");
-  $("dealsNote").textContent = (drop ? "Price drops come from prices we checked at the shop. " : "") + (fly ? "Flyer deals come from the shop's printed flyer and stop after its last day. " : "") + (all.length ? "Tap a deal to check it." : "We show only prices we checked, and flyer deals for the dates on the flyer.");
-}
-renderDeals();
-$("dealsAll").addEventListener("click", () => { dealsOpen = !dealsOpen; renderDeals(); });
+// The Worker writes up to 4 price-drop cards into the page (src/home.js), or one short note when there are none.
 const dealClick = (ev) => {
   const a = ev.target.closest && ev.target.closest("a.dcard");
   if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
   ev.preventDefault();
-  const sp2 = new URL(a.href).searchParams;
-  if (a.dataset.kind === "flyer") { setCc("ZA", true); setMode("find"); $("u").value = sp2.get("q"); boxMode(); search(sp2.get("q"), "find"); return; }
-  const u = sp2.get("u"); $("u").value = u; boxMode();
+  const u = new URL(a.href).searchParams.get("u"); $("u").value = u; boxMode();
   a.setAttribute("aria-busy", "true"); const done = () => a.removeAttribute("aria-busy");
   run(u).then(done, done);
 };
 $("dealList").addEventListener("click", dealClick);
-$("fyList").addEventListener("click", dealClick);   // AB-48: the For you cards are copies of today's deal cards
-
-// ---------- top bar (desktop) and bottom bar (phone): Home, Deals, AI, Saved ----------
-const atHome = () => !document.documentElement.classList.contains("q") && $("result").classList.contains("hidden") && $("search").classList.contains("hidden") && $("assist").classList.contains("hidden");
-document.querySelectorAll('[data-nav="deals"]').forEach((a) => a.addEventListener("click", (ev) => {
-  if (!atHome() || location.pathname !== "/") return;   // from a result: open the home page at the deals
-  ev.preventDefault(); $("deals").scrollIntoView({ behavior: "smooth", block: "start" });
-}));
-document.querySelectorAll('[data-nav="ai"]').forEach((b) => b.addEventListener("click", () => {
-  if (location.pathname !== "/") { location.href = "/?m=ai"; return; }
-  setMode("ai", true);
-}));
-document.querySelectorAll('[data-nav="home"]').forEach((a) => a.addEventListener("click", (ev) => {
-  if (atHome() && location.pathname === "/") { ev.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }
-}));
-if (location.pathname === "/") document.querySelectorAll('[data-nav="home"]').forEach((a) => a.setAttribute("aria-current", "page"));
 const getSaved = () => P.favs();
 const renderSavedCount = () => P.renderCount();
 
@@ -1201,7 +984,7 @@ const onSaved = () => location.pathname === "/" && new URLSearchParams(location.
 function afterFav(r) {
   if (r.err) { toast("We could not save on this phone or computer. Your browser does not let us keep data."); return; }
   toast(r.on ? (r.full ? "Saved. We removed your oldest saved product (100 at most)." : "Saved on this phone or computer") : "Removed from Saved");
-  P.sync(); P.renderCount(); P.renderForYou();
+  P.sync(); P.renderCount();
   if (onSaved()) renderFavs();
   if (A && A.renderSaveBtn) A.renderSaveBtn();
 }
@@ -1213,7 +996,7 @@ document.addEventListener("click", (ev) => {
 // recent searches: tap to search again, × removes one, Clear all removes all
 $("recent").addEventListener("click", (ev) => {
   const q = ev.target.closest("[data-ri]"), x = ev.target.closest("[data-rx]");
-  if (q) { const r = P.recent()[+q.dataset.ri]; if (!r) return; setCc(r.c); setMode(r.m); $("u").value = r.q; boxMode(); search(r.q, r.m); return; }
+  if (q) { const r = P.recent()[+q.dataset.ri]; if (!r) return; setCc(r.c); $("u").value = r.q; boxMode(); search(r.q, r.m); return; }
   if (x) { const i = +x.dataset.rx; P.rmRecent(i); const next = $("recent").querySelectorAll(".rx")[Math.min(i, P.recent().length - 1)]; (next || $("u")).focus({ preventScroll: true }); return; }
   if (ev.target.closest("#recentClr")) { P.clearRecent(); $("u").focus({ preventScroll: true }); }
 });
@@ -1221,7 +1004,7 @@ $("recent").addEventListener("click", (ev) => {
 document.addEventListener("click", (ev) => {
   if (!(ev.target.closest && ev.target.closest("[data-clear]"))) return;
   if (!confirm("Remove your saved products, recent searches and stats from this phone or computer?")) return;
-  P.clearAll(); P.renderRecent(); P.renderForYou(); P.renderCount(); P.sync();
+  P.clearAll(); P.renderRecent(); P.renderCount(); P.sync();
   if (onSaved()) { renderFavs(); $("favStatus").textContent = ""; if (A) A.renderStats(); }
   if (A && A.renderSaveBtn) A.renderSaveBtn();
   toast("Your data on this phone or computer is removed.");
@@ -1242,7 +1025,7 @@ function renderFavs() {
 }
 $("favList").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-rm]"); if (!b) return;
-  P.remove(b.dataset.rm); renderFavs(); P.renderCount(); P.sync(); P.renderForYou(); toast("Removed from Saved");
+  P.remove(b.dataset.rm); renderFavs(); P.renderCount(); P.sync(); toast("Removed from Saved");
 });
 // New prices for saved products: up to 10 at a time, the oldest checked first, one every 2.5 s (the check limit is 20
 // a minute per visitor), through the normal cached check. A failed check shows nothing. Stops at once on "too many".
@@ -1305,16 +1088,15 @@ const path = location.pathname.replace(/\/+$/, "") || "/";
 if (path === "/privacy") {
   document.querySelector(".hero").classList.add("hidden");
   $("privacyView").classList.remove("hidden");
-  document.title = "Privacy · Deal or Dud?";
+  document.title = "Privacy · " + BRAND;
 }
 renderSavedCount();
 const sp = new URLSearchParams(location.search), qs = sp.get("u") || sp.get("url"), qn = sp.get("q");
 if (path === "/" && sp.has("saved") && !qs && !qn) {
   document.documentElement.classList.add("sv");
   document.querySelector(".hero").classList.add("hidden"); $("savedView").classList.remove("hidden");
-  document.title = "Saved · Deal or Dud?";
-  document.querySelectorAll('[data-nav="home"]').forEach((a) => a.removeAttribute("aria-current"));
-  ["savedBtn", "savedTab"].forEach((id) => $(id).setAttribute("aria-current", "page"));
+  document.title = "Saved · " + BRAND;
+  $("savedBtn").setAttribute("aria-current", "page");
   renderFavs();
   loadApp().then((a) => a.renderStats(), () => {});
   recheckFavs(30 * 60e3, true);
@@ -1322,7 +1104,7 @@ if (path === "/" && sp.has("saved") && !qs && !qn) {
   // the home page: new prices for a few saved products, quietly, after the page has loaded
   if (P.favs().length) setTimeout(() => { if (document.visibilityState === "visible") recheckFavs(6 * 3600e3, false); }, 3000);
 }
-if (sp.get("m") === "ai" && path === "/") setMode("ai", !qn);
+if (sp.get("m") === "ai" && path === "/" && !qn) $("u").focus({ preventScroll: true });
 if (qs && path === "/") { $("u").value = qs; run(qs); }
 else if (qn && path === "/") { const c = (sp.get("c") || "").toUpperCase(); if (c === "ZA" || c === "GB" || c === "UK") setCc(c === "UK" ? "GB" : c, true); $("u").value = qn; boxMode(); search(qn, sp.get("m") === "plan" || (!sp.get("m") && GOAL_RE.test(qn)) ? "plan" : sp.get("m") === "ai" || isAsk(qn) ? "ai" : "find"); }
 // Back and forward between a search and a check
@@ -1334,12 +1116,12 @@ window.addEventListener("popstate", () => {
 })();
 
 // ---------- button counts: no cookies, no IDs, only the button name (see the Privacy page) ----------
-const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", savedTab: "saved_open", shopsBtn: "shops_open", sAskAi: "route_override" };
+const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", shopsBtn: "shops_open", sAskAi: "route_override" };
 document.addEventListener("click", (e) => {
   const el = e.target && e.target.closest ? e.target.closest("button, a") : null;
   if (!el || !navigator.sendBeacon || el.classList.contains("fav")) return;
-  const name = CLICKS[el.id] || (el.closest("#otherList") && el.tagName === "A" ? "compare_open" : el.closest("#chips") && el.tagName === "A" ? "example" : el.closest("#sList") ? (el.tagName === "A" ? "search_open" : "search_check")
-    : el.closest("#asks, #trending") ? "example_chip" : el.classList.contains("dcard") ? "deal_open" : el.matches("#asPicks button[data-u], #asList button[data-u], #plList button[data-u]") ? "pick_history" : "");
+  const name = CLICKS[el.id] || (el.closest("#otherList") && el.tagName === "A" ? "compare_open" : el.closest("#sList") ? (el.tagName === "A" ? "search_open" : "search_check")
+    : el.closest("#tryRow") ? "example_chip" : el.classList.contains("dcard") ? "deal_open" : el.matches("#asPicks button[data-u], #asList button[data-u], #plList button[data-u]") ? "pick_history" : "");
   if (name) try { navigator.sendBeacon("/api/m", name); } catch {}
 }, { capture: true, passive: true });
 </script>

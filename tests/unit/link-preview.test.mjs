@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { worker } from "../helpers/load-worker.mjs";
 import { testDb } from "../helpers/db.mjs";
+import { BRAND_HTML } from "../helpers/brand.mjs";
 
 const UAS = ["WhatsApp/2.23.20.0", "WhatsApp/2.24.20.80 i", "WhatsApp/2.23.20.0 A", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"];
 const get = (env, path, headers = {}, method = "GET") => worker.fetch(new Request("https://site.test" + path, { method, headers }), env, { waitUntil() {} });
@@ -112,12 +113,12 @@ describe("link previews (WhatsApp chat and Status)", () => {
   test("a shared search and an Ask AI link: their own title, words and og:url; words are escaped", async (t) => {
     const { env } = testDb(t);
     let head = (await (await get(env, "/?q=air+fryer&c=ZA", { "user-agent": UAS[0] })).text()).split("</head>")[0];
-    assert.deepEqual(metas(head, "og:title"), ["Prices for \u201cair fryer\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(head, "og:title"), ["Prices for \u201cair fryer\u201d · " + BRAND_HTML]);
     assert.deepEqual(metas(head, "og:url"), ["https://site.test/?q=air+fryer&amp;c=ZA"]);
     assert.match(metas(head, "og:description")[0], /South Africa/);
     assert.deepEqual(metas(head, "og:image"), ["https://site.test/og-home.jpg"]);
     head = (await (await get(env, "/?q=good+coffee+machine&c=ZA&m=ai", { "user-agent": UAS[3] })).text()).split("</head>")[0];
-    assert.deepEqual(metas(head, "og:title"), ["Ask AI: \u201cgood coffee machine\u201d · Deal or Dud?"]);
+    assert.deepEqual(metas(head, "og:title"), ["Ask AI: \u201cgood coffee machine\u201d · " + BRAND_HTML]);
     assert.match(metas(head, "og:url")[0], /&amp;m=ai$/);
     head = (await (await get(env, "/?q=" + encodeURIComponent('"><script>x</script>') + "&c=ZA", { "user-agent": UAS[0] })).text()).split("</head>")[0];
     assert.ok(!/<script>x/.test(head));
