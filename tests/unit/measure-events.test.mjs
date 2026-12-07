@@ -92,7 +92,9 @@ describe("measure: agg-stats fields", () => {
     const d = await (await call("/api/agg-stats", { headers: auth })).json();
     assert.equal(W.AGG_MEASURE_START, "2026-12-07");
     for (const k of W.M_MEASURE) { assert.ok(d.notes[k].startsWith("Tracking on since 2026-12-07. None so far. "), k); assert.equal(d.totals[k], 0); }
-    assert.match(d.notes.plan_share, /does not send this yet/); assert.match(d.notes.plan_save, /does not send this yet/);
+    // PR 4: the page sends both now (Share this list, Save this list), so the notes no longer say "not sent yet"
+    assert.match(d.notes.plan_share, /One count each time someone taps .Share this list. on a plan\./); assert.match(d.notes.plan_save, /One count each time someone saves a plan with .Save this list./);
+    for (const k of ["plan_share", "plan_save"]) assert.ok(!/not send this yet|starts when/.test(d.notes[k]), k);
     assert.ok(d.notes.share_clicks.startsWith("Tracking on since 2026-11-25. None so far."));
     assert.ok(d.notes.search_check_clicks.startsWith("Tracking on since 2026-11-26. None so far."));
     assert.equal(d.notes.ask_ai_calls, "Tracking on since 2026-11-30. None so far.");
