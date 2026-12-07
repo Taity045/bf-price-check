@@ -227,7 +227,7 @@ async function apiAggStats(req, env) {
       notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: aggNote("ask_ai", askSince),
         favourite_adds: aggNote("favourite_add", favSince) + " One count each time someone saves a product. No product data is sent.",
         return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser).",
-        ...Object.fromEntries(M_MEASURE.map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : /^plan_(share|save)$/.test(k) ? " The page does not send this yet. It starts when the planner gets this button." : " A count only. No words, no IDs.")])),
+        ...Object.fromEntries(M_MEASURE.map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : k === "plan_share" ? " One count each time someone taps \u201cShare this list\u201d on a plan." : k === "plan_save" ? " One count each time someone saves a plan with \u201cSave this list\u201d. The list stays in the browser. No words are sent." : " A count only. No words, no IDs.")])),
         ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", aggNote("click:" + k, since("click:" + k)) + " Button taps, a count only."])) },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
@@ -470,8 +470,8 @@ ${kpi("Shares", mFmt(shares), "", `${mFmt(d.events.shared_link_open || 0)} share
 // ---------- the Privacy page: what we count (PR 3) ----------
 // One line for each count the page sends (M_CLICKS and M_EVENTS). tests/unit/home-onebox.test.mjs fails when a name that
 // the page can send is missing here (or listed here but not allowed). Counts only: no words, no links, no IDs.
-// plan_share, plan_save and example are allowed by the Worker but the page does not send them now, so they are not listed.
-const M_PRIVACY_SKIP = ["plan_share", "plan_save", "example"];
+// example is allowed by the Worker but the page does not send it now, so it is not listed.
+const M_PRIVACY_SKIP = ["example"];
 const M_PRIVACY = [
   ["route_link", "You send a product link in the box."],
   ["route_goal", "You send a goal in the box, and the box makes a shopping list."],
@@ -480,6 +480,8 @@ const M_PRIVACY = [
   ["route_override", "You tap \u201cNot what you meant?\u201d or \u201cAsk AI instead\u201d to run your words another way."],
   ["example_chip", "You tap one of the 3 example buttons under the box."],
   ["deal_open", "You tap a card in the price-drop strip."],
+  ["plan_share", "You tap \u201cShare this list\u201d on a shopping list."],
+  ["plan_save", "You tap \u201cSave this list\u201d on a shopping list. The list stays on your phone or computer. We do not get it."],
   ["pick_history", "You tap \u201cCheck price history\u201d on a pick in the Ask AI or list answer."],
   ["search_check", "You tap \u201cCheck price history\u201d in the search results."],
   ["search_open", "You open a shop from the search results."],
