@@ -1314,7 +1314,7 @@ async function apiAssist(req, env, ctx) {
   let note = "";
   if (!picks.length && intent.named && intent.named.words.length && pairs.length) note = `No matching products found for "${intent.named.phrase}" at the shops we searched.`;
   else if (!picks.length && ap.ok && list.length) note = "We found no products in stock that match your request. Use other words, or paste a product link.";
-  else if (!picks.length) note = pairs.length ? "We found no products in stock that match. Use other words, or a higher budget." : `We have no shops in ${country === "GB" ? "the UK" : "South Africa"} that we can search for this.`;
+  else if (!picks.length) note = pairs.length ? "We found no products in stock that match. Use other words" + (intent.maxBudget != null ? ", or a higher budget." : ".") : `We have no shops in ${country === "GB" ? "the UK" : "South Africa"} that we can search for this.`;
   else if (intent.maxBudget != null && ranked.within === 0) note = "We found no match in your budget. These are the closest matches. They cost more than your budget.";
   else if (intent.maxBudget != null && ranked.within < picks.length) note = `Only ${ranked.within} match${ranked.within === 1 ? " is" : "es are"} in your budget. The other picks cost more.`;
   const out = {
