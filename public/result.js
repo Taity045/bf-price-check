@@ -1004,6 +1004,7 @@ async function plan(q, c) {
   const qtyOf = (x) => (x.res && x.res.qty) || x.it.qty || 1;
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`
     + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${verdictTxt(x, p) ? `<span class="vd">${esc(verdictTxt(x, p))}</span>` : ""}</div>`
+    + (x.res && x.res.priceyPerPerson ? `<p class="small"><b>Pricey per person.</b> It costs ${esc(money(x.res.perPerson, p.currency || cur))} for each person. We found no cheaper pack.</p>` : "")
     + (x.res && x.res.packUnclear ? `<p class="small">The name does not show how many are in the pack. Make sure that you have enough for ${esc(x.it.people)} people.</p>` : "")
     + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></div>`;
   // an item is done when every shop asked has answered and no specialist shop is still to be asked
