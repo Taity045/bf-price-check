@@ -24,7 +24,8 @@ describe("planner: the pick (plPick, the same code on the page)", () => {
     assert.equal(r.pick, null); assert.equal(r.matched, 0);
   });
   test("inside the band first; nothing inside: the closest right product, never one of another kind", () => {
-    const r = W.plPick(tent, [row("Budget Tent 2 Person", 299), row("Expedition Tent 4 Season", 5999)]);
+    // AGENTIC-7: with 1 or 2 right products, the band is twice as wide each way (250 to 3000): these are outside it
+    const r = W.plPick(tent, [row("Budget Tent 2 Person", 199), row("Expedition Tent 4 Season", 5999)]);
     assert.equal(r.pick, null);
     assert.equal(r.closest.title, "Budget Tent 2 Person");
     assert.equal(W.plPick(tent, [row("Tent Pegs", 99)]).closest, null);

@@ -13,6 +13,7 @@ import { testDb } from "../helpers/db.mjs";
 
 const page = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
 const rj = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
+const pp = readFileSync(new URL("../../src/plan_pick.js", import.meta.url), "utf8");
 const GOAL_RE = (0, eval)(page.match(/const GOAL_RE = (\/.+\/i);\n/)[1]);
 const ASK_RE = (0, eval)(page.match(/const ASK_RE = (\/.+\/i);\n/)[1]);
 
@@ -124,6 +125,8 @@ describe("planner: /api/plan/shop", () => {
   test("the page asks the general shops first and the specialists only for items with no pick, through /api/plan/shop", () => {
     assert.match(rj, /\/api\/plan\/shop\?q=/);
     assert.ok(!/\/api\/search\?q=\$\{encodeURIComponent\(x\.it\.search_query\)/.test(rj), "no /api/search call per item");
-    assert.match(rj, /if \(!\(x\.res && x\.res\.pick\)\) for \(const shop of \(x\.it\.shops \|\| \{\}\)\.special \|\| \[\]\)/);
+    // AGENTIC: the steps are in plRun (src/plan_pick.js, shared with the page)
+    assert.match(rj, /await plRun\(items, \{/);
+    assert.match(pp, /if \(!\(x\.res && x\.res\.pick\)\) for \(const shop of \(x\.it\.shops \|\| \{\}\)\.special \|\| \[\]\)/);
   });
 });
