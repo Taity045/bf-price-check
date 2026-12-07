@@ -139,14 +139,15 @@ jobs:
         run: |
           if [ -z "$ARCHIVE_LOAD_KEY" ]; then echo "ARCHIVE_LOAD_KEY secret not set; the archive load endpoint stays off."; exit 0; fi
           if npx wrangler secret list 2>/dev/null | grep -q '"ARCHIVE_LOAD_KEY"'; then echo "Archive loader key already set."; else printf '%s' "$ARCHIVE_LOAD_KEY" | npx wrangler secret put ARCHIVE_LOAD_KEY > /dev/null && echo "Archive loader key set."; fi
-      - name: Aggregate stats key (worker secret)
-        # The key for GET /api/agg-stats (src/stats.js). Without it the route answers 404. Put on every deploy, so a
-        # new value in the GitHub secret AGG_STATS_KEY replaces the old one.
+      - name: Aggregate stats key (worker secret, set once)
+        # The key for GET /api/agg-stats (src/stats.js). Without it the route answers 404. Put only when the worker
+        # does not have it yet: each put makes a new "Secret Change" Worker version. To change the key, put the new
+        # value on the worker by hand (wrangler secret put AGG_STATS_KEY) and in the GitHub secret.
         env:
           AGG_STATS_KEY: ${{ secrets.AGG_STATS_KEY }}
         run: |
           if [ -z "$AGG_STATS_KEY" ]; then echo "AGG_STATS_KEY secret not set; /api/agg-stats stays off."; exit 0; fi
-          printf '%s' "$AGG_STATS_KEY" | npx wrangler secret put AGG_STATS_KEY > /dev/null && echo "Aggregate stats key set."
+          if npx wrangler secret list 2>/dev/null | grep -q '"AGG_STATS_KEY"'; then echo "Aggregate stats key already set."; else printf '%s' "$AGG_STATS_KEY" | npx wrangler secret put AGG_STATS_KEY > /dev/null && echo "Aggregate stats key set."; fi
       - name: Smoke test (workers.dev)
         run: node tests/smoke.mjs "$LIVE_URL"
       - name: Smoke test (custom domain)
