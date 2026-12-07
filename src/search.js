@@ -288,6 +288,7 @@ function srchPlan(q, country) {
     if (!want(s) && !s.brands) continue;
     if (s.off === "robots") { notSearched.push({ name: s.name, why: "robots" }); continue; }
     if (s.off || !CMP_SEARCH[s.kind]) continue;
+    if (s.index && !outIsLive(s.id)) continue;      // the shop index has no links yet: not searched, not listed (src/outdoor.js)
     shops.push({ id: s.id, name: s.name, general: s.sells.includes("*"), index: !!s.index });
   }
   // general shops first (they answer for most searches), then specialists; slow shops last

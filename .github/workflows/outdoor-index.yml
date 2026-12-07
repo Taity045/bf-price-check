@@ -1,15 +1,16 @@
 name: Outdoor shop index
 
-# Once a day: read the product sitemap of Outdoor Warehouse and Sportsmans Warehouse and send the new and the removed
-# product links to the Worker (D1 table outdoor_index). Their robots.txt disallows their search (Disallow /*?) but
-# allows the sitemap and the product pages, so this is all we read (2 robots.txt and 2 sitemap reads a day).
+# Reads the product sitemap of Outdoor Warehouse and Sportsmans Warehouse and sends the new and the removed product
+# links to the Worker (D1 table outdoor_index). Their robots.txt disallows their search (Disallow /*?) but allows the
+# sitemap and the product pages, so this is all we read (2 robots.txt and 2 sitemap reads a run).
+# BY HAND ONLY. On 7 Dec 2026 both shops answered the sitemap with HTTP 403 to the GitHub runner (run 47748198096).
+# There is no daily trigger. Do not run it, from any machine, until Tatenda decides. While the index is empty the two
+# shops are not searched and not listed (src/outdoor.js outLiveCheck).
 # The job stops for a shop that shows a bot check or disallows the sitemap. Prices are not read here: the Worker
 # reads a price from a product page only when a search needs it (src/outdoor.js).
-# Free plan budget: 2 + 2 GET to the shops; about 45 Worker calls on the first day (13,000 links, 300 a call), then 1 to 3
-# a day; D1 rows written: the first load about 13,000, then the links that changed (a few dozen); cap 20,000 a day.
+# Free plan budget: 2 + 2 GET to the shops a run; the first load is about 84,000 rows (links and words), 25,000 rows
+# a day at most (cap in src/outdoor.js), so 4 runs on 4 days.
 on:
-  schedule:
-    - cron: "25 2 * * *"
   workflow_dispatch:
     inputs:
       dry:

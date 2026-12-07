@@ -107,6 +107,7 @@ function setup(t, { robots, pages = {}, routes = [] } = {}) {
     return new Response("not mocked", { status: 599 });
   };
   t.after(() => { globalThis.fetch = real; });
+  W.outLiveReset();      // the check of "is the index empty" is kept in memory: start each test clean
   const ip = "198.51.101." + (++setup.n);
   const get = async (path) => worker.fetch(new Request("https://site.test" + path, { headers: { "user-agent": UA, "cf-connecting-ip": ip } }), env, { waitUntil() {} });
   const admin = (method, body, key = KEY, qs = "") => worker.fetch(new Request("https://site.test/api/admin/outdoor-index" + qs, { method, headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), env, { waitUntil() {} });
@@ -290,10 +291,10 @@ describe("the search of the index", () => {
   });
   test("an empty index or no match gives no products and reads no page", async (t) => {
     const { get, calls, admin } = setup(t, { pages: pages() });
-    let d = await (await get("/api/search/shop?q=headlamp&c=ZA&shop=ow")).json();
-    assert.equal(d.status, "none");
+    let r = await get("/api/search/shop?q=headlamp&c=ZA&shop=ow");
+    assert.equal(r.status, 400, "an empty index: the shop is not searched (no \"none\" answer)");
     await load(admin);
-    d = await (await get("/api/search/shop?q=camping+lantern&c=ZA&shop=ow")).json();
+    let d = await (await get("/api/search/shop?q=camping+lantern&c=ZA&shop=ow")).json();
     assert.deepEqual(d.items, []); assert.equal(d.status, "none");
     assert.equal(calls.filter((u) => /\/product\//.test(u)).length, 0);
   });
@@ -330,6 +331,60 @@ describe("the search of the index", () => {
     const src = [readFileSync(new URL("../../src/outdoor.js", import.meta.url), "utf8"), readFileSync(new URL("../../src/outdoor_sitemap.js", import.meta.url), "utf8"), readFileSync(new URL("../../scripts/outdoor/index.mjs", import.meta.url), "utf8")].join("\n");
     assert.ok(!/[?&]q=|\/search|catalogsearch|\?s=|\?search/i.test(src.replace(/(^|\s)\/\/[^\n]*/g, "")), "no search URL is built in the outdoor code");
   });
+  test("dormant: while a shop has no links it is not in shops searched, not in not searched, and has no row; the other shops stay", async (t) => {
+    const { get } = setup(t, { pages: pages() });
+    const d = await (await get("/api/search?q=2+person+tent&c=ZA")).json();
+    const ids = d.shops.map((x) => x.id);
+    assert.ok(!ids.includes("ow") && !ids.includes("swh"), ids.join());
+    for (const id of ["takealot", "loot", "bash"]) assert.ok(ids.includes(id), id + " is still searched");
+    assert.ok(!d.notSearched.some((x) => /outdoor|sportsmans/i.test(x.name)), "not named as not searched either");
+    assert.ok(d.notSearched.some((x) => x.name === "Cape Union Mart"), "the other not-searched shops are unchanged");
+    for (const id of ["ow", "swh"]) assert.equal((await get(`/api/search/shop?q=2+person+tent&c=ZA&shop=${id}`)).status, 400, id + ": no answer row");
+  });
+  test("dormant: a shop is listed again as soon as it has links (no code change); the shop with none stays hidden", async (t) => {
+    const { get, admin } = setup(t, { pages: pages() });
+    let d = await (await get("/api/search?q=sleeping+bag&c=ZA")).json();
+    assert.ok(!d.shops.some((x) => x.id === "ow" || x.id === "swh"));
+    await load(admin);                              // only Outdoor Warehouse
+    d = await (await get("/api/search?q=sleeping+bag&c=ZA")).json();
+    assert.deepEqual(d.shops.filter((x) => x.index).map((x) => x.id), ["ow"]);
+    await load(admin, "swh");
+    d = await (await get("/api/search?q=sleeping+bag&c=ZA")).json();
+    assert.deepEqual(d.shops.filter((x) => x.index).map((x) => x.id), ["ow", "swh"]);
+    assert.equal((await get("/api/search/shop?q=sleeping+bag&c=ZA&shop=ow")).status, 200);
+  });
+  test("dormant: the check is 2 rows (one for each shop), kept 5 minutes, never a scan; a missing table counts as empty and is not created", async (t) => {
+    const { get, env, db } = setup(t, { pages: pages() });
+    const seen = [], prep = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => { seen.push(sql); return prep(sql); };
+    for (let i = 0; i < 4; i++) await get("/api/search?q=2+person+tent&c=ZA");
+    const checks = seen.filter((x) => /outdoor_index|outdoor_tok/.test(x));
+    assert.equal(checks.length, 2, checks.join(" | "));
+    assert.ok(checks.every((x) => /SELECT 1 AS n FROM outdoor_index WHERE shop = \? LIMIT 1/.test(x)), "one row each, no scan, no word table");
+    db.exec("DROP TABLE outdoor_index; DROP TABLE outdoor_tok; DROP TABLE outdoor_load");
+    W.outLiveReset();
+    const d = await (await get("/api/search?q=2+person+tent&c=ZA")).json();
+    assert.ok(!d.shops.some((x) => x.index), "no table: empty");
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'outdoor%'").get().n, 0, "the check creates no table");
+  });
+  test("dormant: a second search within 5 minutes adds 0 D1 calls for the check (cache warm)", async (t) => {
+    const { get, env } = setup(t, { pages: pages() });
+    let all = 0, batches = 0, outdoor = 0;
+    const prep = env.DB.prepare.bind(env.DB), batch = env.DB.batch.bind(env.DB);
+    env.DB.prepare = (sql) => { all++; if (/outdoor_/.test(sql)) outdoor++; return prep(sql); };
+    env.DB.batch = (list) => { all++; batches++; return batch(list); };
+    await get("/api/search?q=2+person+tent&c=ZA");
+    assert.equal(batches, 1, "the first search asks once: 1 batch");
+    assert.equal(outdoor, 2, "...of 2 one-row reads (one for each shop)");
+    const afterFirst = { all, batches, outdoor };
+    await get("/api/search?q=2+person+tent&c=ZA");      // the second search, same words
+    assert.equal(outdoor - afterFirst.outdoor, 0, "0 more outdoor D1 statements");
+    assert.equal(batches - afterFirst.batches, 0, "0 more check batches");
+    const second = all - afterFirst.all;                // what a search costs without the check
+    await get("/api/search?q=camping+chair&c=ZA"); await get("/api/search?q=sleeping+bag&c=ZA");
+    assert.equal(outdoor, 2, "still 2 in all after 3 searches");
+    assert.equal(all - afterFirst.all, 3 * second, "every later search costs the same D1 calls as the second one: the check adds none");
+  });
   test("Sportsmans Warehouse is the same, with its own links", async (t) => {
     const { admin, get, calls } = setup(t, { pages: pages() });
     await load(admin, "swh");
@@ -341,5 +396,15 @@ describe("the search of the index", () => {
   test("a shop that is not in the plan for the search is refused", async (t) => {
     const { get } = setup(t);
     assert.equal((await get("/api/search/shop?q=rtx+5060&c=ZA&shop=ow")).status, 400);
+  });
+});
+
+describe("the Outdoor shop index workflow", () => {
+  test("it has no schedule trigger: by hand only (workflow_dispatch)", () => {
+    const y = readFileSync(new URL("../../.github/workflows/outdoor-index.yml", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    assert.ok(!/^\s*schedule\s*:/m.test(y), "no schedule:");
+    assert.ok(!/\bcron\s*:/.test(y), "no cron:");
+    assert.ok(/^\s*workflow_dispatch\s*:/m.test(y), "workflow_dispatch stays");
+    assert.ok(!/^\s*(push|pull_request|workflow_run)\s*:/m.test(y), "no other trigger");
   });
 });
