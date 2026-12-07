@@ -24,9 +24,19 @@ describe("PR 6: no flyer parts in the home card", () => {
     assert.equal(W.homeCat, undefined); assert.equal(W.homeCatRules, undefined);
     assert.ok(!/\.dtag\.fly|\.dprice small/.test(PAGE), "no flyer tag style in the page");
   });
-  test("the flyer server code stays: /api/home still has flyer deals while a flyer is valid", () => {
+  // A small fixture flyer, put in place of the real flyer list for this test only, so new flyer data never breaks it.
+  const FIX = { id: "fixflyer", shop: "Test Shop", region: "Test region", fine: null, site: "Test Shop site", home: "https://shop.test/", own: /^test shop\b/,
+    label: "Test Shop (Test region flyer, valid 5\u201311 Jan)",
+    data: { shop: "Test Shop", region: "Test region", fine_print: null, valid_from: "2026-01-05", valid_to: "2026-01-11",
+      deals: [{ id: "fix-1", title: "Test Beans 400 g", brand: "Test", price: 10, regular_price: 15, deal_text: "R10.00 each", qty: 1, unit_price: 10, is_combo: false, section: "food", valid_from: "2026-01-05", valid_to: "2026-01-11" }] } };
+  const withFixture = (t) => { const real = W.FLYERS.splice(0, W.FLYERS.length, FIX); t.after(() => { W.FLYERS.splice(0, W.FLYERS.length, ...real); }); };
+  test("the flyer server code stays: /api/home has a flyer deal only while its flyer is valid (fixture flyer)", (t) => {
     assert.equal(typeof W.homeFlyer, "function");
-    assert.ok(W.homeFlyer(Date.parse("2026-11-27T08:00:00Z")).length > 0);
-    assert.equal(W.homeFlyer(Date.parse("2026-12-07T08:00:00Z")).length, 0, "the 4 flyers ended on 29 Nov 2026");
+    withFixture(t);
+    const during = W.homeFlyer(Date.parse("2026-01-08T08:00:00Z"));
+    assert.equal(during.length, 1);
+    assert.equal(during[0].kind, "flyer"); assert.equal(during[0].title, "Test Beans 400 g"); assert.equal(during[0].saving, 5);
+    assert.equal(W.homeFlyer(Date.parse("2026-01-11T22:00:00Z")).length, 0, "00:00 SAST on 12 Jan: the flyer ended");
+    assert.equal(W.homeFlyer(Date.parse("2026-01-04T12:00:00Z")).length, 0, "before the flyer starts");
   });
 });
