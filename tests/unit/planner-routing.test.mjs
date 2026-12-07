@@ -21,11 +21,15 @@ const ASK_RE = (0, eval)(page.match(/const ASK_RE = (\/.+\/i);\n/)[1]);
 const GOALS = ["solo camping 2-3 nights near Hermanus, not fancy", "set up a home office under R10k", "baby nursery basics", "braai for 20 people this weekend",
   "I want to start cycling to work", "monthly groceries for a family of four on a budget", "back to school for my grade 5 son", "build a gaming PC for 1440p under R25000",
   "moving house next month, need packing stuff", "gift for a runner under R1000", "going camping this weekend", "we have a baby on the way", "what do I need for a hiking trip",
-  "everything for my first flat", "setting up a nursery", "camping trip with the kids", "kit out a home gym", "birthday party for my daughter", "gift ideas for my dad"];
+  "everything for my first flat", "setting up a nursery", "camping trip with the kids", "kit out a home gym", "birthday party for my daughter", "gift ideas for my dad",
+  // PR 4: "N nights camping" in any order
+  "2 nights camping", "2 nights camping near Hermanus", "3-night hiking trip", "3 night camping trip", "2-3 nights camping, not fancy", "4 days of hiking", "1 night glamping", "5 days fishing with the kids"];
 // one product, a one-product need, a model or a kind of product: not a goal
 const NOT = ["iphone 16", "ps5 slim", "camping chair", "camping tent", "home office desk", "running watch", "best running watch under R6000", "laptop for coding under R15000",
   "where can i buy a camping tent", "headphones for running", "gaming pc under R20000", "baby monitor", "nappies size 3", "office chair", "Case for iPhone 16", "coca cola",
-  "gift card", "Charger for MacBook Air", "braai tongs", "school shoes", "bike helmet", "need a laptop", "budget laptop"];
+  "gift card", "Charger for MacBook Air", "braai tongs", "school shoes", "bike helmet", "need a laptop", "budget laptop",
+  // PR 4: a number of nights or days next to another word is not a goal
+  "2 nights hotel", "2 night stay in Cape Town", "3 days delivery", "7 days battery camping lantern", "camping chair 2 pack", "hiking boots 2 days delivery"];
 
 describe("the box: goals go to the planner", () => {
   test("goal requests match the goal rule", () => { for (const q of GOALS) assert.ok(GOAL_RE.test(q), q); });

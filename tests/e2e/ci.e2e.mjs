@@ -1522,6 +1522,119 @@ for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step
   await p.context().close();
 });
 
+// PR 4 (planner parity): a heart on each plan pick, "Share this list" (plan_share), "Save this list" (plan_save, shown in Saved),
+// one verdict wording in plans, search and picks. The plan, shop and verdict answers are faked; /api/m is the real worker.
+const PAR_ROWS = { "kettle braai": [{ title: "Kettle Braai 57cm", price: 900, url: "https://www.takealot.com/x/PLID111" }], "paper plates": [{ title: "Paper Plates 10-Pack", price: 60, url: "https://www.takealot.com/x/PLID222" }] };
+const parShop = (r) => { const q = new URL(r.request().url()).searchParams.get("q"); return r.fulfill({ json: { shop: "takealot", name: "Takealot", status: "ok", items: (PAR_ROWS[q] || []).map((x) => ({ ...x, in_stock: true })) } }); };
+// the first url asked gets a verdict, the others get none
+const firstVerdict = (r) => { const items = JSON.parse(r.request().postData() || "{}").items || []; const v = {}; items.forEach((x, i) => { v[x.url] = i === 0 ? { verdict: "Seen cheaper before", n: 5, price: x.price, currency: "ZAR" } : null; }); return r.fulfill({ json: { verdicts: v } }); };
+for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step(`PR4 planner parity: hearts, share, save, Saved, verdict words (${name})`, async () => {
+  const p = await open(opts);
+  const sent = []; p.on("request", (r) => { if (r.url() === BASE + "/api/m" && r.method() === "POST") sent.push(r.postData()); });
+  const count = (n) => sent.filter((x) => x === n).length;
+  p.on("dialog", (d) => d.accept());
+  await p.addInitScript((phone) => { window.__clip = []; window.__shared = []; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__clip.push(t); } }, configurable: true }); if (phone) navigator.share = async (d) => { window.__shared.push(d); }; else delete navigator.share; }, !!opts.hasTouch);
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: PLAN_FAKE }));
+  await p.route(/\/api\/plan\/verdicts/, firstVerdict);
+  await p.route(/\/api\/plan\/shop\?/, parShop);
+  await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !document.querySelector("#plStatus .spin"), null, { timeout: 15000 });
+  await p.waitForFunction(() => document.querySelectorAll("#plList .vd").length === 2, null, { timeout: 8000 }).catch(() => {});
+  ok(`PR4 ${name}: the buttons "Share this list" and "Save this list" show when the plan is done`, await p.isVisible("#plShare") && await p.isVisible("#plSave") && (await p.textContent("#plShare")) === "Share this list" && (await p.textContent("#plSave")) === "Save this list");
+  ok(`PR4 ${name}: each plan pick has a heart`, (await p.$$("#plList button.fav")).length === 2);
+  // verdict words: one wording, no brand name in front
+  const vds = await p.$$eval("#plList .vd", (l) => l.map((x) => x.textContent));
+  ok(`PR4 ${name}: plan verdict words are "Price history: <verdict>" or "Price history: not enough history yet"`, vds.join("|") === "Price history: Seen cheaper before|Price history: not enough history yet" && !/Deal or Dud:/.test(await p.textContent("#plList")), vds.join("|"));
+  // heart: the same store and the same beacon as search
+  const h = p.locator("#plList button.fav").first();
+  await h.click();
+  ok(`PR4 ${name}: the heart saves the pick (same Saved store) and sends favourite_add once`, (await h.getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => JSON.parse(localStorage.getItem("dod:saved")).map((x) => x.url + "|" + x.name + "|" + x.p0 + "|" + x.shop).join())) === "https://www.takealot.com/x/PLID111|Kettle Braai 57cm|900|Takealot" && count("favourite_add") === 1, JSON.stringify(sent));
+  await h.click();
+  ok(`PR4 ${name}: a second tap takes it out of Saved and sends no count`, (await h.getAttribute("aria-pressed")) === "false" && (await p.evaluate(() => JSON.parse(localStorage.getItem("dod:saved")).length)) === 0 && count("favourite_add") === 1);
+  await p.locator("#plList button.fav").nth(1).click();
+  ok(`PR4 ${name}: the heart is still there after the list is drawn again`, (await p.locator("#plList button.fav").nth(1).getAttribute("aria-pressed")) === "true" && count("favourite_add") === 2);
+  // share
+  await p.click("#plShare");
+  await p.waitForTimeout(300);
+  const want = BASE + "/?q=braai+for+20&c=ZA&m=plan";
+  const got = opts.hasTouch ? (await p.evaluate(() => window.__shared.map((x) => x.url))) : (await p.evaluate(() => window.__clip));
+  ok(`PR4 ${name}: Share this list ${opts.hasTouch ? "opens the phone share menu" : "copies"} the m=plan link and sends plan_share once`, got.length === 1 && got[0] === want && count("plan_share") === 1, JSON.stringify({ got, sent }));
+  // save
+  await p.click("#plSave");
+  ok(`PR4 ${name}: Save this list keeps the list in this browser and sends plan_save once`, (await p.textContent("#plSave")) === "List saved" && (await p.evaluate(() => JSON.parse(localStorage.getItem("dod:plans")).map((x) => [x.q, x.c, x.n, x.tot, x.cur].join("|")).join())) === "braai for 20|ZA|2|1020|ZAR" && count("plan_save") === 1, JSON.stringify(sent));
+  await p.click("#plSave");
+  ok(`PR4 ${name}: a second tap takes the list out and sends no count`, (await p.textContent("#plSave")) === "Save this list" && (await p.evaluate(() => JSON.parse(localStorage.getItem("dod:plans")).length)) === 0 && count("plan_save") === 1);
+  await p.click("#plSave");
+  ok(`PR4 ${name}: only fixed names went to /api/m`, sent.every((n) => /^[a-z_]{2,40}$/.test(n)) && count("plan_save") === 2, JSON.stringify(sent));
+  await p.screenshot({ path: `${SHOTS}/parity-plan-${name}.png`, fullPage: true });
+  // Saved shows the list and the saved pick
+  await p.goto(BASE + "/?saved");
+  await p.waitForSelector("#planList li", { timeout: 8000 });
+  const sv = await p.evaluate(() => ({ h: !document.getElementById("plansH").classList.contains("hidden"), t: document.getElementById("planList").textContent.replace(/\s+/g, " "), href: document.querySelector("#planList a").getAttribute("href"), fav: document.getElementById("favList").textContent }));
+  ok(`PR4 ${name}: Saved shows "Your lists" with the goal, the picks and the total`, sv.h && /braai for 20/.test(sv.t) && /2 picks/.test(sv.t) && /total when you saved it: R\s?1\s?020/.test(sv.t.replace(/\u00a0/g, " ")) && /Paper Plates 10-Pack/.test(sv.fav), sv.t);
+  ok(`PR4 ${name}: the saved list opens the plan again (m=plan)`, sv.href === "/?q=braai+for+20&m=plan&c=ZA", sv.href);
+  await p.screenshot({ path: `${SHOTS}/parity-saved-${name}.png`, fullPage: true });
+  await p.click("#planList a");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden"), null, { timeout: 15000 });
+  ok(`PR4 ${name}: the plan opened from Saved shows "List saved"`, (await p.textContent("#plSave")) === "List saved");
+  await p.goto(BASE + "/?saved");
+  await p.waitForSelector("#planList li");
+  await p.click("#planList [data-pr]");
+  ok(`PR4 ${name}: Remove takes the list out of Saved`, (await p.$$("#planList li")).length === 0 && !(await p.isVisible("#plansH")) && (await p.evaluate(() => JSON.parse(localStorage.getItem("dod:plans")).length)) === 0);
+  await p.evaluate(() => localStorage.setItem("dod:plans", JSON.stringify([{ q: "x", c: "ZA", n: 1, t: Date.now() }])));
+  await p.reload(); await p.waitForSelector("#planList li");
+  await p.click("[data-clear]");
+  ok(`PR4 ${name}: Clear my data also removes saved lists`, (await p.evaluate(() => localStorage.getItem("dod:plans"))) === null && (await p.$$("#planList li")).length === 0);
+  ok(`PR4 ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+// one verdict wording in search and in the Ask AI picks too (only when we have a verdict)
+await step("PR4 verdict words in search and Ask AI picks", async () => {
+  const p = await open(desktop);
+  await p.route(/\/api\/plan\/verdicts/, firstVerdict);
+  await p.route(/\/api\/search\/shop\?/, srchShop({ asked: [], any: true }));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.fill("#u", "PS5 Slim"); await p.click("#go");
+  await p.waitForFunction(() => document.querySelectorAll("#sList .vd").length > 0, null, { timeout: 15000 }).catch(() => {});
+  const sv = await p.$$eval("#sList .vd", (l) => l.map((x) => x.textContent));
+  ok("PR4 search: one saved verdict shows as \"Price history: <verdict>\", rows with no verdict show nothing", sv.join("|") === "Price history: Seen cheaper before", sv.join("|"));
+  await p.unroute(/\/api\/assist\?/).catch(() => {});
+  await p.route(/\/api\/assist\?/, (r) => r.fulfill({ json: AS_ANSWER }));
+  await p.fill("#u", "laptop for a law student, R10,000"); await p.click("#go");
+  await p.waitForFunction(() => document.querySelectorAll("#asPicks .vd").length > 0, null, { timeout: 15000 }).catch(() => {});
+  const av = await p.$$eval("#asPicks .vd", (l) => l.map((x) => x.textContent));
+  ok("PR4 picks: the same wording in Ask AI picks", av.join("|") === "Price history: Seen cheaper before", av.join("|"));
+  ok("PR4 search and picks: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+// the line under the box describes the route now shown, also after "Not what you meant?"
+await step("PR4 the line under the box after Not what you meant?", async () => {
+  const p = await open(desktop);
+  await p.route(/\/api\/(plan|assist|search)(\/|\?|$)/, (r) => r.fulfill({ status: 503, json: { error: "stopped in the test" } }));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  const hint = () => p.textContent("#hint").then((t) => t.trim());
+  const idle = () => p.waitForFunction(() => !document.getElementById("go").hasAttribute("aria-busy"), null, { timeout: 10000 });
+  await p.fill("#u", "PS5 Slim"); await p.click("#go"); await idle();
+  ok("PR4 hint: a product name shows the search line", await hint() === HINT_SEARCH, await hint());
+  await p.click('#alt a[data-k="plan"]'); await idle();
+  ok("PR4 hint: after Make a list the line says it is a list, and the words stay", await hint() === HINT_GOAL && (await p.inputValue("#u")) === "PS5 Slim", await hint());
+  await p.click('#alt a[data-k="ai"]'); await idle();
+  ok("PR4 hint: after Top picks the line is the top picks line", await hint() === HINT_PICKS, await hint());
+  await p.click('#alt a[data-k="find"]'); await idle();
+  ok("PR4 hint: after Search instead the line is the search line", await hint() === HINT_SEARCH, await hint());
+  await p.fill("#u", "braai for 20"); await p.click("#go"); await idle();
+  ok("PR4 hint: a goal shows the goal line", await hint() === HINT_GOAL, await hint());
+  await p.click('#alt a[data-k="find"]'); await idle();
+  ok("PR4 hint: a goal switched to Search shows the search line (not the goal line)", await hint() === HINT_SEARCH && (await p.inputValue("#u")) === "braai for 20", await hint());
+  await p.screenshot({ path: `${SHOTS}/parity-hint-after-switch.png` });
+  await p.fill("#u", "braai for 2");
+  ok("PR4 hint: when you change the words, the line follows the words again", await hint() === HINT_GOAL, await hint());
+  await p.fill("#u", "braai for 20");
+  ok("PR4 hint: the same words typed again also follow the route shown (search)", await hint() === HINT_SEARCH, await hint());
+  ok("PR4 hint: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`);

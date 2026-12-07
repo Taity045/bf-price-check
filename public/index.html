@@ -85,7 +85,7 @@ html.q main:has(#result.hidden):has(#search.hidden):has(#assist.hidden):has(#pla
 .sshops{margin:12px 0 0}
 .slist.pl .pi{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.slist.pl .pn{font-size:12px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.03em}
 .slist.pl .why{margin:2px 0 0;font-size:14px;line-height:1.4}.slist.pl .pp{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
-.slist.pl li.miss{border-style:dashed}.slist.pl .vd{font-size:13px;font-weight:600}.slist.pl .sh2{margin-top:6px}
+.slist.pl li.miss{border-style:dashed}.vd{font-size:13px;font-weight:600}.slist.pl .sh2{margin-top:6px}
 .pltot{margin:14px 0 0;font-size:18px;font-weight:700}
 #assist{margin-top:20px}
 #assist .sh{font-size:18px;line-height:1.3;margin:2px 0 4px;overflow-wrap:anywhere}
@@ -501,6 +501,7 @@ html.sv #savedView{display:block!important}
       <ol class="slist pl" id="plList"></ol>
       <p class="pltot hidden" id="plTotal"></p>
       <p class="note hidden" id="plNote"></p>
+      <div class="asact hidden" id="plAct"><button type="button" id="plShare">Share this list</button><button type="button" id="plSave" aria-pressed="false">Save this list</button></div>
     </div>
   </section>
   <section id="result" class="hidden" aria-label="Result">
@@ -577,6 +578,8 @@ html.sv #savedView{display:block!important}
     <p class="pnote" id="savedPriv">Saved on this phone or computer only. We do not send it to our server. To show new prices, we check each saved link the same as a normal price check, with no name and no ID. <button type="button" class="linkbtn" data-clear>Clear my data</button></p>
     <p class="small" id="favStatus" role="status"></p>
     <ul class="favlist" id="favList"></ul>
+    <h2 id="plansH" class="hidden">Your lists</h2>
+    <ul class="favlist" id="planList"></ul>
     <h2>Your stats</h2>
     <div class="statrow stats num" id="myStats"></div>
     <p class="note">Your stats stay on this phone or computer only.</p>
@@ -586,7 +589,7 @@ html.sv #savedView{display:block!important}
     <h1 id="privTitle">Privacy</h1>
     <ul>
       <li>We save product links and prices to show price history.</li>
-      <li>We do not save who you are: no accounts, no names, no tracking cookies. Cloudflare Web Analytics counts visits without cookies. Saved products and recent searches stay on your phone or computer.</li>
+      <li>We do not save who you are: no accounts, no names, no tracking cookies. Cloudflare Web Analytics counts visits without cookies. Saved products, saved lists and recent searches stay on your phone or computer.</li>
       <li>We keep an email only if you type it into a form yourself.</li>
     </ul>
 <!--COUNTS-->
@@ -846,7 +849,7 @@ const isAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); re
 // box says what will happen. "Not what you meant?" above a result runs the same words another way (kind find, plan or ai).
 // A goal ("solo camping 2 nights", "set up a home office", "baby on the way", "braai for 20"): the shopping planner,
 // goes to the shopping planner (a goal needs several products). Tested in tests/unit/planner-routing.test.mjs.
-const GOAL_RE = /\b(?:everything|all the (?:stuff|things|gear|kit)|what (?:do|should|would) (?:i|we) (?:need|buy|get|pack)|shopping list|check ?list|packing list|essentials|basics|starter kit|things (?:i|we) need)\b|\b(?:going|go|off|heading) (?:camping|hiking|fishing|glamping|to the beach|on (?:a |an )?(?:trip|holiday|road trip|hike))\b|\b(?:camping|hiking|fishing|road|beach|ski|surf) (?:trip|weekend|holiday)\b|\b(?:solo|family|weekend) (?:camping|hike|hiking|trip)\b|\b(?:camping|hiking) (?:for )?\d+(?:\s*-\s*\d+)? (?:nights?|days?)\b|\b(?:set(?:ting)? up|kit(?:ting)? out|furnish(?:ing)?|equip(?:ping)?) (?:a |an |my |our |the )?(?:new )?(?:home office|office|nursery|kitchen|home gym|gym|studio|flat|apartment|house|room|bedroom|garden|workshop)\b|\b(?:start(?:ing)?|getting into|take up|taking up) (?:cycling|running|camping|hiking|gardening|fishing|the gym|gym|swimming|yoga|surfing)\b|\bstart(?:ing)? to (?:cycle|run|camp|hike)\b|\b(?:baby|twins) (?:is )?(?:on the way|coming|due)\b|\b(?:we'?re|i'?m|we are|i am) (?:expecting|pregnant)\b|\b(?:moving|move) (?:house|home|flats?|out|in together)\b|\bfirst (?:flat|apartment|home|house)\b|\bback to school\b|\b(?:braai|party|picnic|dinner|lunch) for \d+\b|\b(?:birthday|kids'?) party\b|\b(?:build|building) (?:a |my )?(?:gaming )?(?:pc|computer)\b|\bgift ideas?\b|\bgifts? for (?:a |an |my )(?!(?:phone|laptop|tv)\b)\w+|\b(?:monthly|weekly) (?:groceries|grocery shop|shop|shopping)\b|\bgroceries for\b|\b(?:home office|office|nursery|home gym|gym|studio|kitchen|bedroom|workshop|camping|hiking|braai|baby|cycling|fishing|school) ?(?:setup|set up|set-up|gear|stuff|things)\b|\b(?:home office|home gym|nursery|first flat|new flat|student room) (?:under|for|below|within) r ?\d/i;
+const GOAL_RE = /\b(?:everything|all the (?:stuff|things|gear|kit)|what (?:do|should|would) (?:i|we) (?:need|buy|get|pack)|shopping list|check ?list|packing list|essentials|basics|starter kit|things (?:i|we) need)\b|\b(?:going|go|off|heading) (?:camping|hiking|fishing|glamping|to the beach|on (?:a |an )?(?:trip|holiday|road trip|hike))\b|\b(?:camping|hiking|fishing|road|beach|ski|surf) (?:trip|weekend|holiday)\b|\b(?:solo|family|weekend) (?:camping|hike|hiking|trip)\b|\b(?:camping|hiking) (?:for )?\d+(?:\s*-\s*\d+)? (?:nights?|days?)\b|\b\d+(?:\s*-\s*\d+)?[ -](?:nights?|days?) (?:of )?(?:camping|hiking|fishing|glamping)\b|\b(?:set(?:ting)? up|kit(?:ting)? out|furnish(?:ing)?|equip(?:ping)?) (?:a |an |my |our |the )?(?:new )?(?:home office|office|nursery|kitchen|home gym|gym|studio|flat|apartment|house|room|bedroom|garden|workshop)\b|\b(?:start(?:ing)?|getting into|take up|taking up) (?:cycling|running|camping|hiking|gardening|fishing|the gym|gym|swimming|yoga|surfing)\b|\bstart(?:ing)? to (?:cycle|run|camp|hike)\b|\b(?:baby|twins) (?:is )?(?:on the way|coming|due)\b|\b(?:we'?re|i'?m|we are|i am) (?:expecting|pregnant)\b|\b(?:moving|move) (?:house|home|flats?|out|in together)\b|\bfirst (?:flat|apartment|home|house)\b|\bback to school\b|\b(?:braai|party|picnic|dinner|lunch) for \d+\b|\b(?:birthday|kids'?) party\b|\b(?:build|building) (?:a |my )?(?:gaming )?(?:pc|computer)\b|\bgift ideas?\b|\bgifts? for (?:a |an |my )(?!(?:phone|laptop|tv)\b)\w+|\b(?:monthly|weekly) (?:groceries|grocery shop|shop|shopping)\b|\bgroceries for\b|\b(?:home office|office|nursery|home gym|gym|studio|kitchen|bedroom|workshop|camping|hiking|braai|baby|cycling|fishing|school) ?(?:setup|set up|set-up|gear|stuff|things)\b|\b(?:home office|home gym|nursery|first flat|new flat|student room) (?:under|for|below|within) r ?\d/i;
 const wantPlan = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && GOAL_RE.test(s); };
 const wantAsk = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); return !!s && !isLink(s) && (OFF_RE.test(s) || ASK_RE.test(s)); };
 // Counts only (no words, no IDs): which way the box sent one submit (see the Privacy page)
@@ -859,9 +862,11 @@ let cc = "ZA", ccSet = false;
 function setCc(c, fixed) { cc = c === "GB" ? "GB" : "ZA"; if (fixed) ccSet = true; }
 try { localStorage.removeItem("dod:cc"); } catch {}
 const HINT = { link: "This is a link. We will check its price history.", goal: "This looks like a goal. We will make a list.", picks: "We will find the top picks for your budget.", search: "We will search shops for this product." };
+let ran = null;   // the words and the route now shown (the box tap, a chip, or "Not what you meant?")
+const ROUTE_OF = { find: "search", plan: "goal", ai: "picks" };
 function boxMode() {
   const v = $("u").value.trim();
-  $("hint").textContent = !v ? "" : isLink(v) ? HINT.link : HINT[routeOf(v)];
+  $("hint").textContent = !v ? "" : isLink(v) ? HINT.link : HINT[ran && ran.q === v ? ran.r : routeOf(v)];
   if ($("go").getAttribute("aria-busy") !== "true") $("go").textContent = "Find prices";
 }
 $("u").addEventListener("input", boxMode);
@@ -881,6 +886,8 @@ function showAlt(k, q) {
 $("alt").addEventListener("click", (ev) => { const l = ev.target.closest("a[data-k]"); if (!l) return; ev.preventDefault(); const q = $("alt").dataset.q; mCount("route_override"); $("u").value = q; boxMode(); search(q, l.dataset.k); });
 const search = (q, kind) => {
   const k = kind || (wantPlan(q) ? "plan" : wantAsk(q) ? "ai" : "find");
+  ran = { q: q.trim(), r: ROUTE_OF[k] };
+  boxMode();
   P.addRecent(q, k, cc); showAlt(k, q);
   busy(k === "plan" ? "Making your list…" : k === "ai" ? "Finding picks…" : "Searching…");
   return loadApp().then((a) => (k === "plan" ? a.plan(q, cc) : k === "ai" ? a.assist(q, cc) : a.search(q, cc)), loadFail(k === "plan" ? "Couldn't reach the planner. Check your connection and try again." : "Couldn't reach the search. Check your connection and try again."));
@@ -1003,7 +1010,7 @@ $("recent").addEventListener("click", (ev) => {
 // Clear my data: every eish key in this browser (saved products, recent searches, your stats)
 document.addEventListener("click", (ev) => {
   if (!(ev.target.closest && ev.target.closest("[data-clear]"))) return;
-  if (!confirm("Remove your saved products, recent searches and stats from this phone or computer?")) return;
+  if (!confirm("Remove your saved products, saved lists, recent searches and stats from this phone or computer?")) return;
   P.clearAll(); P.renderRecent(); P.renderCount(); P.sync();
   if (onSaved()) { renderFavs(); $("favStatus").textContent = ""; if (A) A.renderStats(); }
   if (A && A.renderSaveBtn) A.renderSaveBtn();
@@ -1012,7 +1019,22 @@ document.addEventListener("click", (ev) => {
 // another tab saved or removed something
 window.addEventListener("storage", (ev) => { if (ev.key && ev.key.indexOf("dod:") !== 0) return; P.sync(); P.renderCount(); P.renderRecent(); if (onSaved()) renderFavs(); });
 const fmtDay = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+// Saved lists (the "Save this list" button on a plan): the goal words, the shop country, the number of picks and the total
+// when you saved it. In this browser only (dod:plans). Tap a list to open it again.
+const savedPlans = () => (Array.isArray(P.get("plans", [])) ? P.get("plans", []) : []).filter((x) => x && typeof x.q === "string" && x.q.length <= 120 && typeof x.t === "number").slice(0, 20);
+function renderPlans() {
+  const l = savedPlans();
+  $("plansH").classList.toggle("hidden", !l.length);
+  $("planList").innerHTML = l.map((x, i) => `<li><div class="fb"><a href="/?q=${encodeURIComponent(x.q).replace(/%20/g, "+")}&amp;m=plan&amp;c=${x.c === "GB" ? "GB" : "ZA"}">${esc(x.q)}</a>`
+    + `<span class="small">${x.n > 0 ? esc(x.n) + " pick" + (x.n === 1 ? "" : "s") + (x.tot ? " · total when you saved it: " + esc(money(x.tot, x.cur)) : "") : "Shopping list"}${x.c === "GB" ? " · UK" : ""} (${fmtDay(x.t)})</span></div>`
+    + `<button type="button" class="linkbtn rm" data-pr="${i}" aria-label="Remove the list ${esc(x.q)}">Remove</button></li>`).join("");
+}
+$("planList").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-pr]"); if (!b) return;
+  const l = savedPlans(); l.splice(+b.dataset.pr, 1); P.set("plans", l); renderPlans(); toast("Removed from Saved");
+});
 function renderFavs() {
+  renderPlans();
   const l = P.favs();
   $("favList").innerHTML = l.length ? l.map((x) => {
     const f = P.flag(x), k = P.key(x.url);
@@ -1116,7 +1138,7 @@ window.addEventListener("popstate", () => {
 })();
 
 // ---------- button counts: no cookies, no IDs, only the button name (see the Privacy page) ----------
-const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", shopsBtn: "shops_open", sAskAi: "route_override" };
+const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", shopsBtn: "shops_open", sAskAi: "route_override", plShare: "plan_share" };
 document.addEventListener("click", (e) => {
   const el = e.target && e.target.closest ? e.target.closest("button, a") : null;
   if (!el || !navigator.sendBeacon || el.classList.contains("fav")) return;
