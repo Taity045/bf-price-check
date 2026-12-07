@@ -6473,7 +6473,8 @@ function plShops(q, country) {
 //   plates, cups and similar (sold in packs): the page divides the people by the pack size in the product name
 //     (plQty in src/plan_pick.js; per "pack"), so a 50-pack of plates for 20 people is 1;
 //   fuel (charcoal, wood): a bag for each 8 people; firelighters: a box for each 20; a cooler box for each 12;
-//   the grill: no tabletop or mini grill for 10 or more people, a note to get a big one, and 2 for more than 30.
+//   the grill: never a sandwich press, fuel words are not "avoid"; for 10 or more people no tabletop or mini grill, a
+//     note to get a big one, and 2 for more than 30.
 // Never a price: only how many. One person (or no number): the plan's own quantities.
 const PL_PER_PACK = /\b(plates?|cups?|tumblers?|glasses|bowls?|napkins?|serviettes?|cutlery|forks?|knives|spoons?|straws?)$/;
 const PL_PER_EACH = /\b(chairs?|sleeping bags?|sleeping mats?|sleeping pads?|camping mats?|camping mattress(?:es)?|air mattress(?:es)?|headlamps?|head lamps?|head torch(?:es)?|mugs?|water bottles?|towels?|helmets?)$/;
@@ -6490,8 +6491,11 @@ function plScale(items, people) {
     else if (/\bfire ?(?:lighters?|starters?)$/.test(name)) it.qty = Math.min(5, Math.max(it.qty || 1, Math.ceil(n / 20)));
     else if (PL_FUEL.test(name)) it.qty = Math.min(10, Math.max(it.qty || 1, Math.ceil(n / 8)));
     else if (/\b(cooler ?box(?:es)?|cool ?box(?:es)?|coolers?)$/.test(name)) it.qty = Math.min(4, Math.max(it.qty || 1, Math.ceil(n / 12)));
-    else if (PL_GRILL.test(name) && n >= 10) {
-      it.avoid = [...new Set([...(it.avoid || []), "tabletop", "table top", "mini"])];
+    else if (PL_GRILL.test(name)) {
+      // a braai for a group burns charcoal, wood or gas: those words are never "avoid" for the grill (a live plan said
+      // avoid "charcoal" and "gas", and only an electric sandwich press was left); a sandwich press is not a braai
+      it.avoid = [...new Set([...(it.avoid || []).filter((w) => !/^(charcoal|gas|wood|kettle)$/.test(plNorm(w))), "sandwich", "panini", "press", ...(n >= 10 ? ["tabletop", "table top", "mini"] : [])])];
+      if (n < 10) continue;
       it.nice_to_have = [...(it.nice_to_have || []).filter((x) => !/^big enough for \d+ people$/.test(x)).slice(0, 5), `big enough for ${n} people`];
       if (n > 30) it.qty = Math.max(it.qty || 1, 2);
     }
