@@ -177,7 +177,7 @@ async function sendMail(env, msg) {
   const r = await env.DB.prepare("INSERT INTO rl (k, n, win) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = rl.n + 1 RETURNING n").bind("mail:" + day, Math.floor(now() / 60000) + 2000).first();
   if (r && r.n > EMAIL_DAILY_CAP) return { ok: false, error: "daily email cap" };
   try {
-    const res = await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Deal or Dud?" }, ...msg });
+    const res = await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: BRAND }, ...msg });
     return { ok: true, id: res && res.messageId };
   } catch (e) { return { ok: false, error: String((e && (e.code || e.message)) || e).slice(0, 160) }; }
 }
@@ -187,8 +187,8 @@ async function notifyOwnerOfRequest(env, row) {
   const lines = [`Shop: ${row.shop}`, `Website: ${row.host || "-"}`, `Product link: ${row.product || "-"}`, `Email for update: ${row.email || "-"}`, `Time: ${new Date().toISOString()}`];
   return sendMail(env, {
     to: env.OWNER_EMAIL, subject: `Shop request: ${row.host || row.shop}`.slice(0, 120),
-    text: "Someone asked us to add a shop to Deal or Dud?\n\n" + lines.join("\n") + "\n",
-    html: "<p>Someone asked us to add a shop to Deal or Dud?</p><ul>" + lines.map((l) => `<li>${escHtml(l)}</li>`).join("") + "</ul>",
+    text: `Someone asked us to add a shop to ${BRAND}\n\n` + lines.join("\n") + "\n",
+    html: `<p>Someone asked us to add a shop to ${escHtml(BRAND)}</p><ul>` + lines.map((l) => `<li>${escHtml(l)}</li>`).join("") + "</ul>",
     ...(row.email ? { replyTo: row.email } : {}),
   });
 }
@@ -226,7 +226,7 @@ async function apiAlert(req, env, ctx) {
   return json({ ok: true, ...(test ? { id: row.id, confirm, stop } : {}) });
 }
 function smallPage(title, body) {
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(title)}</title><style>body{font:16px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:48px 16px;color:#111214}a{color:inherit}@media (prefers-color-scheme:dark){body{background:#111214;color:#eceef1}}</style><h1 style="font-size:24px">${escHtml(title)}</h1><p>${escHtml(body)}</p><p><a href="/">Go to Deal or Dud?</a></p>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(title)}</title><style>body{font:16px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:48px 16px;color:#111214}a{color:inherit}@media (prefers-color-scheme:dark){body{background:#111214;color:#eceef1}}</style><h1 style="font-size:24px">${escHtml(title)}</h1><p>${escHtml(body)}</p><p><a href="/">Go to ${escHtml(BRAND)}</a></p>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 async function alertLink(req, env, action) {
   const p = new URL(req.url).searchParams;

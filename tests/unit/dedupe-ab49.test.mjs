@@ -83,16 +83,6 @@ describe("AB-49: For you: one card per product and shop", () => {
       ["https://www.istore.co.za/a?colour=black", "https://www.istore.co.za/a?colour=white"], ["https://www.takealot.com/a/PLID1", "https://www.amazon.co.za/a/PLID1"]];
     for (const [a, b] of diff) assert.notEqual(P.key(a), P.key(b), a + " vs " + b);
   });
-  test("a card's key: its product link (heart or ?u= link); with no link (flyer deal), its name and shop", () => {
-    const P = page();
-    const a = li({ fu: "https://www.takealot.com/apple-airpods-4/PLID95957224", href: "/?u=x", title: "Apple AirPods 4", shop: "Takealot" });
-    const b = li({ href: "/?u=" + encodeURIComponent("https://www.takealot.com/x/PLID95957224"), title: "Apple AirPods 4 (white)", shop: "Takealot" });
-    assert.equal(P.cardKey(a), P.cardKey(b));
-    const f1 = li({ href: "/?q=Coke+2L&c=ZA", title: "Coke 2L", shop: "Pick n Pay · flyer" }), f2 = li({ href: "/?q=coke+2l&c=ZA", title: "COKE  2L!", shop: "Pick n Pay · flyer" });
-    assert.equal(P.cardKey(f1), P.cardKey(f2));
-    assert.notEqual(P.cardKey(f1), P.cardKey(li({ href: "/?q=Coke+2L&c=ZA", title: "Coke 2L", shop: "SPAR · flyer" })), "another shop");
-    assert.notEqual(P.cardKey(a), P.cardKey(li({ fu: "https://www.takealot.com/apple-airpods-4/PLID95957225", title: "Apple AirPods 4", shop: "Takealot" })), "same name, another product");
-  });
   test("saved products: two links for one product are one saved product", () => {
     const P = page();
     P.toggle({ url: "https://www.takealot.com/apple-airpods-4/PLID95957224", name: "Apple AirPods 4", shop: "Takealot", p: 1499, cur: "ZAR" });

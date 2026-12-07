@@ -119,7 +119,8 @@ function homeJson(val, t) {
 const homeMemReset = () => { HOME_MEM = null; };
 
 // ---------- the deal cards, written into the home page (no layout shift, no extra request) ----------
-// Every deal for both countries is in the page; the page shows the ones for the chosen country (data-cc), 4 at first.
+// Home page onebox (PR 3): the page has a price-drop strip of 4 cards (price drops from our own checks, South Africa).
+// Flyer deals are not in the strip (they stay in /api/home and in the planner and search answers).
 const HOME_FIRST = 4;
 const HOME_LOC = { ZAR: "en-ZA", GBP: "en-GB" };
 function homeMoney(v, cur) {   // same as money() on the page
@@ -154,12 +155,12 @@ function homeCatRules() {
 }
 // The list for the page: one <li> per deal (data-cc, data-until). AB-46: the home page is South Africa first, so
 // only South African deals are in the page, and the empty note is in the page ONLY when there is no deal.
-const HOME_EMPTY = "No genuine deals to show now. Search for a product or paste a link to check it.";
+const HOME_EMPTY = "No price drops to show now. Search for a product or paste a link to check it.";
 const homeEmptyLi = () => `<li class="dempty" data-empty="ZA">${HOME_EMPTY}</li>`;
 function homeListHtml(val, t = now()) {
-  const live = (val && val.deals ? val.deals : []).filter((x) => x.cc === "ZA" && (!x.until || x.until > t));
-  const items = live.map((x, i) => { const h = homeHeart(x), c = homeCat(x);
-    return `<li${h ? ' class="hf"' : ""} data-cc="${x.cc}" data-kind="${x.kind}"${c ? ` data-cat="${c}"` : ""} data-p="${x.price}"${x.until ? ` data-until="${x.until}"` : ""}${i >= HOME_FIRST ? " hidden" : ""}>${homeCard(x, t)}${h}</li>`; }).join("");
+  const live = (val && val.deals ? val.deals : []).filter((x) => x.cc === "ZA" && x.kind === "drop" && (!x.until || x.until > t)).slice(0, HOME_FIRST);
+  const items = live.map((x) => { const h = homeHeart(x);
+    return `<li${h ? ' class="hf"' : ""} data-cc="${x.cc}" data-kind="${x.kind}">${homeCard(x, t)}${h}</li>`; }).join("");
   return items || homeEmptyLi();
 }
 // The home page with today's deals in it. Only on the plain home page (not on a shared result or search link).
@@ -170,12 +171,5 @@ async function homeInPage(req, env, html) {
   const t = now();
   let val = HOME_MEM && HOME_MEM.exp > t ? HOME_MEM.val : null;
   if (!val) { val = await homeDeals(env, t); HOME_MEM = { exp: val.expires_at, val }; }
-  const za = (val.deals || []).filter((x) => x.cc === "ZA" && (!x.until || x.until > t));
-  const fly = za.some((x) => x.kind === "flyer"), drop = za.some((x) => x.kind === "drop");
-  const note = (drop ? "Price drops come from prices we checked at the shop. " : "") + (fly ? "Flyer deals come from the shop's printed flyer and stop after its last day. " : "") + (za.length ? "Tap a deal to check it." : "We show only prices we checked, and flyer deals for the dates on the flyer.");
-  return html.replace('<ul class="dgrid" id="dealList"></ul>', `<ul class="dgrid" id="dealList">${homeListHtml(val, t)}</ul>`)
-    .replace(/<button type="button" class="linkbtn more hidden" id="dealsAll" aria-expanded="false" aria-controls="dealList">View all<\/button>/,
-      `<button type="button" class="linkbtn more${za.length > HOME_FIRST ? "" : " hidden"}" id="dealsAll" aria-expanded="false" aria-controls="dealList">View all (${za.length})</button>`)
-    .replace(/(<p class="small dnote" id="dealsNote">)[^<]*(<\/p>)/, `$1${escHtml(note)}$2`)
-    .replace("<!--FYCATS-->", () => homeCatRules());   // a function: the rules hold "$" signs
+  return html.replace('<ul class="dgrid" id="dealList"></ul>', `<ul class="dgrid" id="dealList">${homeListHtml(val, t)}</ul>`);
 }

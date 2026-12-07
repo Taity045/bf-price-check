@@ -12,7 +12,7 @@ import { W, planSrcHash } from "../helpers/load-worker.mjs";
 
 const root = new URL("../../", import.meta.url);
 const ROOT = root.pathname;
-const NEEDED = ["build.py", "public", "src", "data", "examples.json", "schema.sql"];
+const NEEDED = ["build.py", "public", "src", "data", "schema.sql"];
 function copy(t) {
   const d = mkdtempSync(join(tmpdir(), "plan-hash-"));
   t.after(() => rmSync(d, { recursive: true, force: true }));

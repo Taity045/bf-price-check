@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { W, worker } from "../helpers/load-worker.mjs";
 import { testDb } from "../helpers/db.mjs";
+import { BRAND_PLAIN, SITE_HOST } from "../helpers/brand.mjs";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const quiet = (t) => { const log = console.log; console.log = () => {}; t.after(() => { console.log = log; }); };
@@ -91,7 +92,7 @@ describe("/api/assist: OpenRouter free models first, then Workers AI, then the r
     assert.equal(orCalls.length, 2);
     assert.ok(orCalls.every((c) => c.body.model === "google/gemma-4-26b-a4b-it:free"));
     const h = orCalls[0].headers;
-    assert.equal(h.authorization, "Bearer " + KEY); assert.equal(h["HTTP-Referer"], "https://eish.veldwire.com"); assert.equal(h["X-Title"], "Deal or Dud");
+    assert.equal(h.authorization, "Bearer " + KEY); assert.equal(h["HTTP-Referer"], "https://" + SITE_HOST); assert.equal(h["X-Title"], BRAND_PLAIN);
     assert.equal(orCalls[0].body.messages[0].role, "system"); assert.match(orCalls[0].body.messages[0].content, /only one JSON object/);
     assert.equal(ai.calls.length, 0, "no Workers AI call");
     assert.equal(d.intent.by, "ai"); assert.equal(d.picks.length, 3);

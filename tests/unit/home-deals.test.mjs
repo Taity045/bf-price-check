@@ -128,72 +128,69 @@ describe("GET /api/home", () => {
   });
 });
 
-describe("home page: deal cards written into the page", () => {
-  test("GET / has the live flyer cards, 4 shown, View all with the count, and the note; no request needed", async (t) => {
+describe("home page: the price-drop strip written into the page (PR 3: drops only, 4 cards)", () => {
+  const five = (n) => Array.from({ length: n }, (_, i) => ({ url: `https://www.takealot.com/p/PLID000000${40 + i}`, title: "Drop " + i + (i === 0 ? " <b>bold</b>" : ""), verdict: "Real deal", price: 800 + i, med: 1000 }));
+  test("GET / has at most 4 price-drop cards, no hidden cards, no View all, no flyer cards; no request needed", async (t) => {
     at(DURING, t); W.homeMemReset(); t.after(() => W.homeMemReset());
     const { db, env } = testDb(t);
-    seed(db, DURING, [
-      { url: "https://www.takealot.com/p/PLID00000031", title: "Kettle <b>bold</b>", verdict: "Real deal", price: 799, med: 999 },
-      { url: "https://www.currys.co.uk/products/x-10199998.html", title: "UK TV", verdict: "Decent deal", price: 85, med: 100, currency: "GBP" },
-    ]);
-    const r = await worker.fetch(new Request("https://site.test/"), env, { waitUntil() {} });
-    const html = await r.text();
-    const lis = [...html.matchAll(/<li(?: class="hf")? data-cc="(ZA|GB)" data-kind="(drop|flyer)"(?: data-cat="[a-z]+")? data-p="[\d.]+"(?: data-until="\d+")?( hidden)?><a class="dcard" href="([^"]+)"/g)];
-    const za = lis.filter((m) => m[1] === "ZA"), gb = lis.filter((m) => m[1] === "GB");
-    assert.ok(za.length >= 5, `${za.length} ZA cards`);
-    assert.equal(za.filter((m) => !m[3]).length, 4, "4 shown at first");
-    assert.equal(za[0][2], "drop", "our own price drop first");
-    assert.equal(gb.length, 0, "AB-46: South Africa first: no UK cards in the home page");
-    assert.ok(html.includes(`>View all (${za.length})</button>`));
-    assert.ok(html.includes("Kettle &lt;b&gt;bold&lt;/b&gt;"), "titles are escaped");
-    assert.match(html, /Lowest price we found<\/span><b class="dtitle">Kettle/);
-    assert.match(html, /R\s?799<\/span><span class="dmeta">Usual price R\s?999 · <b>Save R\s?200<\/b><br>From 9 older prices · Checked today/);
-    assert.match(html, /Flyer deals come from the shop&#39;s printed flyer/);
-    // AB-46: the empty note is not in the page when there are deals (not only hidden)
-    assert.ok(!/<li class="dempty"/.test(html) && !/<li[^>]*>No (?:genuine deals|checked UK)/.test(html));
+    seed(db, DURING, [...five(6), { url: "https://www.currys.co.uk/products/x-10199998.html", title: "UK TV", verdict: "Decent deal", price: 85, med: 100, currency: "GBP" }]);
+    const html = await (await worker.fetch(new Request("https://site.test/"), env, { waitUntil() {} })).text();
+    const lis = [...html.matchAll(/<li(?: class="hf")? data-cc="(ZA|GB)" data-kind="(drop|flyer)"><a class="dcard" href="([^"]+)"/g)];
+    assert.equal(lis.length, 4, "4 cards, no more");
+    assert.ok(lis.every((m) => m[1] === "ZA" && m[2] === "drop"), "South Africa only, price drops only");
+    assert.ok(!/ hidden>|data-p=|data-cat=|data-until=/.test(html.match(/<ul[^>]*id="dealList"[\s\S]*?<\/ul>/)[0]), "nothing hidden in the strip");
+    assert.ok(!/View all|id="dealsAll"|Flyer deals come from/.test(html));
+    assert.ok(!/class="dtag fly"/.test(html), "no flyer card on the home page");
+    assert.ok(html.includes("Drop 0 &lt;b&gt;bold&lt;/b&gt;"), "titles are escaped");
+    assert.match(html, /Lowest price we found<\/span><b class="dtitle">Drop 0/);
+    assert.match(html, /R\s?800<\/span><span class="dmeta">Usual price R\s?1[\s\u00a0]?000 · <b>Save R\s?200<\/b><br>From 9 older prices · Checked today/);
+    assert.ok(!/<li class="dempty"/.test(html), "no empty note when there are drops");
   });
-  test("after the flyers end and with no drops: an honest empty note, no View all", async (t) => {
+  test("with fewer than 4 drops it shows what it has; flyer deals alone do not fill the strip", async (t) => {
+    at(DURING, t); W.homeMemReset(); t.after(() => W.homeMemReset());
+    const { db, env } = testDb(t); seed(db, DURING, five(2));
+    const html = await (await worker.fetch(new Request("https://site.test/"), env, { waitUntil() {} })).text();
+    assert.equal([...html.matchAll(/<a class="dcard"/g)].length, 2);
+    // no drops, flyers live (during the Black Friday flyers): the honest empty note, no flyer card
+    W.homeMemReset();
+    const h2 = await (await worker.fetch(new Request("https://site.test/"), {}, { waitUntil() {} })).text();
+    assert.equal([...h2.matchAll(/<a class="dcard"/g)].length, 0);
+    assert.match(h2, /<li class="dempty" data-empty="ZA">No price drops to show now\. Search for a product or paste a link to check it\./);
+  });
+  test("after the flyers end and with no drops: an honest empty note", async (t) => {
     at(AFTER, t); W.homeMemReset(); t.after(() => W.homeMemReset());
     const html = await (await worker.fetch(new Request("https://site.test/"), {}, { waitUntil() {} })).text();
     assert.ok(!/<li data-cc=/.test(html));
-    assert.match(html, /<li class="dempty" data-empty="ZA">No genuine deals to show now/);
-    assert.match(html, /class="linkbtn more hidden" id="dealsAll"/);
+    assert.match(html, /<li class="dempty" data-empty="ZA">No price drops to show now/);
   });
-  test("a shared result or search link gets no cards (the home parts are hidden there) and no SA / UK switch on a result", async (t) => {
+  test("a shared result or search link gets no cards (the home parts are hidden there) and no SA / UK switch", async (t) => {
     at(DURING, t); W.homeMemReset(); t.after(() => W.homeMemReset());
-    const a = await (await worker.fetch(new Request("https://site.test/?u=" + encodeURIComponent("https://www.takealot.com/p/PLID1")), {}, { waitUntil() {} })).text();
-    // AB-43: no SA / UK switch anywhere on the page (South Africa first)
-    assert.ok(!/<li data-cc=/.test(a)); assert.ok(!/id="ccrow"/.test(a));
-    const b = await (await worker.fetch(new Request("https://site.test/?q=PS5&c=ZA"), {}, { waitUntil() {} })).text();
-    assert.ok(!/<li data-cc=/.test(b)); assert.ok(!/id="ccrow"/.test(b));
-    const c = await (await worker.fetch(new Request("https://site.test/?m=ai"), {}, { waitUntil() {} })).text();
-    assert.ok(/<li data-cc=/.test(c), "the AI tab link still shows the deals");
+    const { db, env } = testDb(t); seed(db, DURING, five(3));
+    const get = async (u) => (await worker.fetch(new Request("https://site.test/" + u), env, { waitUntil() {} })).text();
+    const a = await get("?u=" + encodeURIComponent("https://www.takealot.com/p/PLID1"));
+    assert.ok(!/<li[^>]*data-cc=/.test(a)); assert.ok(!/id="ccrow"/.test(a));
+    const b = await get("?q=PS5&c=ZA");
+    assert.ok(!/<li[^>]*data-cc=/.test(b)); assert.ok(!/id="ccrow"/.test(b));
+    const c = await get("?m=ai");
+    assert.ok(/<li[^>]*data-cc=/.test(c), "the old Ask AI link still shows the home page and its strip");
   });
 });
 
-describe("home page: the built page", () => {
+describe("home page: the built page (PR 3: one box)", () => {
   execFileSync("python3", ["build.py"], { cwd: new URL("../../", import.meta.url), stdio: "ignore" });
   const worker2 = readFileSync(new URL("../../dist/worker.js", import.meta.url), "utf8");
   const html = JSON.parse(worker2.match(/\nconst HTML = (".*");\n/)[1]);
-  test("4 mode pills: Find a product, Verify a deal, Ask AI, Plan a list (the shopping planner); no camera button", () => {
-    const pills = [...html.matchAll(/<button type="button" class="mode" data-m="(\w+)" aria-pressed="false">([^<]+)<\/button>/g)].map((m) => m[1] + ":" + m[2]);
-    assert.deepEqual(pills, ["find:Find a product", "verify:Verify a deal", "ai:Ask AI", "plan:Plan a list"]);
+  test("the strip is called \"Price drops we checked today\" and has a list for the cards", () => {
+    assert.ok(html.includes("Price drops we checked today") && html.includes('id="dealList"'));
+    assert.ok(!/id="dealsAll"|Today's genuine deals|id="forYou"|id="fyCats"/.test(html), "View all and For you are gone");
+  });
+  test("no mode pills, no quick searches, no AI block, no steps, no bottom bar, no camera button", () => {
+    assert.ok(!/class="mode"|data-m=|class="tp"|aiblk|id="steps"|class="bnav"|id="bnav"|id="srcBtn"/.test(html));
     assert.ok(!/camera|type="file"|capture=/i.test(html), "no camera or image upload");
   });
-  test("today's genuine deals, quick searches, the AI block with the law student example", () => {
-    assert.ok(html.includes("Today's genuine deals") && html.includes('id="dealList"') && html.includes('id="dealsAll"'));
-    const tp = [...html.matchAll(/<button type="button" class="tp" data-q="([^"]+)">([^<]+)<\/button>/g)].map((m) => m[2]);
-    assert.deepEqual(tp, ["iPhone 16", "Gaming laptops", "Running watches", "Air fryers", "TVs"]);
-    assert.ok(html.includes("Your AI shopping expert"));
-    assert.ok(html.includes('data-q="I have R10,000. I need a laptop for a law student">Laptop for a law student, R10,000<'));
-  });
-  test("bottom bar and top bar: Home, Deals, AI, Saved (no Alerts)", () => {
-    const bnav = html.match(/<nav class="bnav"[\s\S]*?<\/nav>/)[0];
-    assert.deepEqual([...bnav.matchAll(/<\/svg>(\w+)(?:<span class="ddot[^"]*" id="\w+"><span class="sr">[^<]+<\/span><\/span>)?<\/(?:a|button)>/g)].map((m) => m[1]), ["Home", "Deals", "AI", "Saved"]);
-    assert.match(bnav, /<a href="\/\?saved" id="savedTab"/, "AB-48: Saved is a page");
-    assert.ok(!/Alerts/.test(bnav));
+  test("the top bar has the brand and Saved only", () => {
     const top = html.match(/<nav class="topnav"[\s\S]*?<\/nav>/)[0];
-    assert.ok(/>Home</.test(top) && />Deals</.test(top) && />AI</.test(top) && /id="savedBtn"/.test(top) && !/Alerts/.test(top));
+    assert.ok(/id="savedBtn"/.test(top) && !/>Home<|>Deals<|>AI<|Alerts/.test(top));
   });
   test("never the owner's name or email", () => {
     assert.ok(!/tatenda|magondo|@gmail/i.test(html));

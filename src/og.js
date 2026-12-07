@@ -117,7 +117,7 @@ async function renderOg(info) {
   const cv = new Canvas(OG_W, OG_H, "#fbfaf6");
   cv.rect(0, 0, OG_W, 14, col);
   cv.rect(72, 68, 40, 28, ink); cv.rect(75, 71, 34, 22, "#ffc21a"); // price tag mark
-  cv.text(F.s, "Deal or Dud?", 120, 93, ink);
+  cv.text(F.s, BRAND, 120, 93, ink);
   if (!info.verdict && !info.price) {
     wrap(F.h1, "You think you found a good deal? Let's find out!", 1056, 3).forEach((l, i) => cv.text(F.h1, l, 72, 250 + i * 92, ink));
     cv.text(F.b, "Search for a product or paste a link. Compare the prices.", 72, 520, mut);
@@ -195,7 +195,7 @@ async function apiOg(req, env) {
 }
 // AB-15: the OG and Twitter tags for one page (the same shape for every shared link, in the first part of <head>).
 function ogMeta({ title, desc, pageUrl, img, type }) {
-  return `<!--OG--><meta property="og:type" content="website">\n<meta property="og:site_name" content="Deal or Dud?">\n<meta property="og:locale" content="en_ZA">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:url" content="${escHtml(pageUrl)}">\n<meta property="og:image" content="${escHtml(img)}">\n<meta property="og:image:secure_url" content="${escHtml(img)}">\n<meta property="og:image:type" content="${type}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="Deal or Dud? price check">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:title" content="${escHtml(title)}">\n<meta name="twitter:description" content="${escHtml(desc)}">\n<meta name="twitter:image" content="${escHtml(img)}"><!--/OG-->`;
+  return `<!--OG--><meta property="og:type" content="website">\n<meta property="og:site_name" content="${escHtml(BRAND)}">\n<meta property="og:locale" content="en_ZA">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:url" content="${escHtml(pageUrl)}">\n<meta property="og:image" content="${escHtml(img)}">\n<meta property="og:image:secure_url" content="${escHtml(img)}">\n<meta property="og:image:type" content="${type}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="${escHtml(BRAND)} price check">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:title" content="${escHtml(title)}">\n<meta name="twitter:description" content="${escHtml(desc)}">\n<meta name="twitter:image" content="${escHtml(img)}"><!--/OG-->`;
 }
 // AB-15: a shared search or Ask AI link (/?q=…&c=ZA, &m=ai): its own title, words and og:url (the fixed card image).
 function ogSearchMeta(url, html) {
@@ -205,13 +205,13 @@ function ogSearchMeta(url, html) {
   const c = /^(gb|uk)$/i.test(sp.get("c") || "") ? "GB" : "ZA", ai = sp.get("m") === "ai", pl = sp.get("m") === "plan";
   const where = c === "GB" ? "the UK" : "South Africa";
   const pageUrl = url.origin + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c + (ai ? "&m=ai" : pl ? "&m=plan" : "");
-  const title = pl ? `Shopping list: \u201c${q}\u201d · Deal or Dud?` : ai ? `Ask AI: \u201c${q}\u201d · Deal or Dud?` : `Prices for \u201c${q}\u201d · Deal or Dud?`;
+  const title = pl ? `Shopping list: \u201c${q}\u201d · ${BRAND}` : ai ? `Ask AI: \u201c${q}\u201d · ${BRAND}` : `Prices for \u201c${q}\u201d · ${BRAND}`;
   const desc = pl ? `A shopping list for \u201c${q}\u201d, with today's prices at shops in ${where}. Tap to see it.` : ai ? `Top picks from real products at shops in ${where}, with today's prices. Tap to see them.` : `Today's prices for \u201c${q}\u201d at shops in ${where}. Tap to see them and compare.`;
   return html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => ogMeta({ title, desc, pageUrl, img: url.origin + "/og-home.jpg", type: "image/jpeg" }));
 }
 // Server-side meta tags for shared links (/?u=...), so chat apps show the verdict and price.
 async function homeWithMeta(req, env, html, ctx) {
-  const url = new URL(req.url);
+  const url = siteUrl(req, env);   // og:url and the card image use the site's own host (src/brand.js)
   const u = url.searchParams.get("u") || url.searchParams.get("url");
   if (!u) return url.searchParams.get("q") ? ogSearchMeta(url, html) : html;
   const vv = validateUrl(u); if (!vv.url) return html;
