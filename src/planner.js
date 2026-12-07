@@ -16,7 +16,7 @@
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p7";                      // p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
+const PL_VER = "p8";                      // p8: PLAN-CACHE the key also has the planner source hash (PL_SRC); p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
@@ -519,7 +519,12 @@ function plGoalFit(items, rules, q) {
   for (const r of own) if (r.priority === 1 && !keep.some((it) => plSameKind(it, r))) { keep.push({ ...r }); added.push(r.item); }
   return { items: keep, dropped, added };
 }
-const plCacheKey = (q, country) => `https://search-cache.eish.veldwire.com/plan-${PL_VER}/${country}/${encodeURIComponent(plNorm(q).slice(0, PL_MAX))}`;
+// PLAN-CACHE: the cache key has PL_VER and the planner source hash (PL_SRC, built in by build.py from src/planner.js
+// and src/plan_pick.js; tests/helpers/load-worker.mjs computes it the same way). A deploy that changes the planner
+// never answers with a plan made by the old code (live 9bf8e8c: a cached p7 plan hid the #87 shop words). "dev":
+// a run without build.py or the helper.
+const PL_KEY = PL_VER + "-" + (typeof PL_SRC === "string" && /^[0-9a-f]{8}$/.test(PL_SRC) ? PL_SRC : "dev");
+const plCacheKey = (q, country) => `https://search-cache.eish.veldwire.com/plan-${PL_KEY}/${country}/${encodeURIComponent(plNorm(q).slice(0, PL_MAX))}`;
 const plMem = new Map();
 async function plMake(env, q, country) {
   const rules = plRules(q, country), hard = plHard(q);
