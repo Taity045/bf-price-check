@@ -17,7 +17,7 @@ const SRCH_PER_SHOP = 8;                 // products per shop in the answer
 const SRCH_MAX_SHOPS = 12;               // shops per search
 const SRCH_TIMEOUT = 8000;               // ms for one shop's search (AB-43: was 14 s; a slower shop still fills the cache)
 const SRCH_CC = { ZA: "ZAR", GB: "GBP", UK: "GBP" };
-const SRCH_VER = "v7";               // v7: soft words and close matches, other models out, parts and toys after products, more kinds of product (AB-49); v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46); v6: sizes, people and plurals written another way, pet items and parts after the products (search review)
+const SRCH_VER = "v8";               // v8: a temperature is a soft word, exact number of people first, no books for a kind of product we know; v7: soft words and close matches, other models out, parts and toys after products, more kinds of product (AB-49); v2: main products before accessories; v3: one-word forms, spelling fixes (AB-43); v4: accessories after products for every search (AB-43b); v5: books and media last, small items after devices for a brand alone (AB-46); v6: sizes, people and plurals written another way, pet items and parts after the products (search review)
 // When we can't tell the kind of product: the general shops (Takealot, Loot) only. The electronics, appliance and
 // home shops too only when the search names a maker of devices ("samsung", "russell hobbs"): an unknown kind is
 // not a computer part ("2 person tent" never goes to Evetech, Computer Mania or Matrix).
@@ -404,10 +404,12 @@ const SRCH_UNITS = [
   [/^(mm)$/, "len", 1], [/^(cm)$/, "len", 10], [/^(m)$/, "len", 1000], [/^(in)$/, "in", 1],
   [/^(mah)$/, "mah", 1], [/^(w)$/, "w", 1], [/^(gb)$/, "mem", 1], [/^(tb)$/, "mem", 1024], [/^(hz)$/, "hz", 1],
   [/^(person)$/, "person", 1], [/^(pk|pack|pcs|pieces?|rolls?)$/, "pack", 1],
+  // a temperature ("sleeping bag 0°C"): only with the degree sign ("iPhone 5c" is a model, not a temperature)
+  [/^(\u00b0c?)$/, "temp", 1],
 ];
 // A size or amount word: { kind, n } in the base unit, or null ("30l" -> { vol, 30000 })
 function srchUnit(w) {
-  const m = /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(String(w));
+  const m = /^(\d+(?:\.\d+)?)([a-z]+|\u00b0c?)$/.exec(String(w));
   if (!m) return null;
   for (const [re, kind, k] of SRCH_UNITS) if (re.test(m[2])) return { kind, n: Number(m[1]) * k };
   return null;
@@ -446,16 +448,26 @@ function srchNear(soft, tok) {
   let d = 0;
   for (const w of soft) {
     const pp = /^(\d+)person$/.exec(w);
-    if (pp) {   // "2 person": the numbers just before "person" in the name ("2 3 person" = 2 or 3)
+    if (pp) {   // "2 person": the numbers just before "person" in the name ("2 3 person", "2/4 person", "2 to 3 people")
       const n = Number(pp[1]), seen = [];
-      tok.tw.forEach((t, i) => { if (t === "person") for (let k = i - 1; k >= 0 && k >= i - 2 && /^\d{1,2}$/.test(tok.tw[k]); k--) seen.push(Number(tok.tw[k])); });
-      if (seen.includes(n)) continue;
-      d += seen.length ? Math.min(1, Math.min(...seen.map((x) => Math.abs(x - n) / n))) : 1;
+      tok.tw.forEach((t, i) => {
+        if (t !== "person") return;
+        for (let k = i - 1; k >= 0 && k >= i - 3; k--) { if (/^\d{1,2}$/.test(tok.tw[k])) seen.push(Number(tok.tw[k])); else if (!/^(to|or)$/.test(tok.tw[k])) break; }
+      });
+      // the number of people is more than a feature word: the exact number first (0), then a range with it
+      // ("2/4 person": 1.5, after a 2 person tent with no "waterproof"), then no number (2), then another number (2.5 to 3)
+      const other = seen.filter((x) => x !== n);
+      if (seen.includes(n)) { if (other.length) d += 1.5; continue; }
+      d += seen.length ? 2 + Math.min(1, Math.min(...other.map((x) => Math.abs(x - n) / n))) / 2 : 2;
       continue;
     }
     if (srchHasTok([w], tok) || (SRCH_SYN_OF.get(w) || []).some((x) => tok.set.has(x))) continue;
     const u = srchUnit(w);
-    if (u) {
+    if (u && u.kind === "temp") {   // degrees: nearer by a difference, not a ratio (0°C is a temperature too)
+      const ts = tok.tw.map(srchUnit).filter((x) => x && x.kind === "temp");
+      if (ts.some((x) => x.n === u.n)) continue;
+      d += ts.length ? Math.min(1, Math.min(...ts.map((x) => Math.abs(x.n - u.n))) / 20) : 1;
+    } else if (u) {
       const same = tok.tw.map(srchUnit).filter((x) => x && x.kind === u.kind && x.n > 0);
       if (same.some((x) => Math.abs(x.n - u.n) / u.n < 0.02)) continue;
       d += same.length ? Math.min(1, Math.min(...same.map((x) => Math.abs(Math.log(x.n / u.n))))) : 1;
@@ -466,14 +478,22 @@ function srchNear(soft, tok) {
 // Another model of the same line: "iPhone 16 Pro" or "Galaxy S24 FE" is not "iPhone 16" or "Galaxy S24".
 // A word after a model word with digits, that is not in the search.
 const SRCH_VARIANTS = new Set(["pro", "max", "plus", "ultra", "mini", "lite", "fe"]);
-function srchOtherModel(words, tw) {
+// srchOtherName: the other model's name, for the close-match label ("Galaxy S24 FE"), or null.
+function srchOtherName(words, tw) {
   const ws = new Set(words);
   for (let i = 0; i + 1 < tw.length; i++) {
     if (!ws.has(tw[i]) || !/\d/.test(tw[i]) || srchUnit(tw[i])) continue;
-    if (SRCH_VARIANTS.has(tw[i + 1]) && !ws.has(tw[i + 1])) return true;
+    if (SRCH_VARIANTS.has(tw[i + 1]) && !ws.has(tw[i + 1])) {
+      let a = i; while (a > 0 && ws.has(tw[a - 1]) && i - a < 2) a--;
+      const cap = (w) => (w === "fe" ? "FE" : w.charAt(0).toUpperCase() + w.slice(1));
+      return tw.slice(a, i + 2).map(cap).join(" ");
+    }
   }
-  return false;
+  return null;
 }
+const srchOtherModel = (words, tw) => !!srchOtherName(words, tw);
+// LATER-5: an accessory word in an other model's name: never a close match ("Galaxy S24 FE Screen Film")
+const SRCH_OTHER_ACC = /\b(?:screen|film|protectors?|tempered|glass|cases?|covers?|chargers?|charging|cables?|skins?|straps?|bands?|holders?|mounts?|stands?|adapters?|pouch(?:es)?|lens(?:es)?|wallets?|flip|bumpers?|stylus|pens?|docks?|earphones?|headphones?)\b/;
 // A part or an add-on for the product: a part word just after the main word ("Office Chair Castors", "Tent Pegs").
 // (The main word only after "for", "fits" or "compatible" is srchForOnly, from the search review.)
 const SRCH_PART = new Set(["guy", "rope", "ropes", "arm", "arms", "armrest", "armrests", "castor", "castors", "caster", "casters", "wheel", "wheels", "cushion", "cushions", "pillow", "pad", "pads", "peg", "pegs", "pole", "poles", "cover", "covers", "liner", "liners", "strap", "straps", "mount", "bracket", "holder", "lid", "lids", "refill", "refills", "replacement", "part", "parts", "spare", "spares", "cable", "charger", "filter", "filters", "tube", "tubes", "tyre", "tyres", "tire", "tires", "brake", "brakes", "sheet", "footprint", "groundsheet", "repair", "regulator", "hose", "rocks", "bricks", "grid", "grate", "skewers", "accessory", "accessories", "case", "bag", "bags", "net", "netting", "seat", "base", "mat", "mats", "light", "lights", "hook", "hooks", "clip", "clips", "screws", "bolts", "kit"]);
@@ -550,6 +570,9 @@ function srchFilter(q, shop, list, info) {
   const dev = srchDevice(fq);
   const genAcc = !dev && !wantAcc && !srchGenAcc(fq);   // AB-43b: accessories after the products for this search
   const mediaLast = !srchMediaAsk(fq) && !srchMediaAsk(q);  // AB-46: books and media after the products
+  // LATER-4: a search for a kind of product we know ("baby formula", "air fryer"): no books or media at all (a
+  // paperback about formula feeding is not formula). A search we can't place ("harry potter") keeps them, last.
+  const mediaCat = cmpCatOf(fq) || cmpCatOf(q), mediaOut = mediaLast && !!mediaCat && mediaCat !== "books";
   const brandOnly = !dev && !wantAcc && srchBrandOnly(fq) && !SRCH_MINOR.test(cmpNorm(fq));   // AB-46: devices before small items
   const petLast = !SRCH_PET.test(cmpNorm(fq)) && !SRCH_PET.test(cmpNorm(q));   // search review: pet items after the products
   const head = dev ? null : srchHead(q);                                        // search review: "… for <it>" after the products
@@ -561,7 +584,7 @@ function srchFilter(q, shop, list, info) {
   // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
   const loose = info && info.loose ? new Set(info.loose) : null;
   const humanSleepingBag = /\bsleeping[ -]bags?\b/.test(nq) && !/\b(?:pet|cat|dog|kitten|puppy|puppies)s?\b/.test(nq);
-  const seen = new Set(), out = [];
+  const seen = new Set(), out = [], others = [];
   let hidden = 0;
   for (const c of list || []) {
     if (!c || !c.title || !c.url || !(c.price > 0) || c.in_stock === false) continue;
@@ -587,7 +610,10 @@ function srchFilter(q, shop, list, info) {
     }
     // a pet bed or a pet sleeping bag is not a sleeping bag for people, even with the words in its name (#73)
     if (humanSleepingBag && /\b(?:(?:cat|dog|pet) beds?|(?:pet|dog|cat) sleeping bags?)\b/.test(t)) continue;
-    if (srchOtherModel(words, tok.tw)) continue;           // AB-49: "iPhone 16 Pro" for "iPhone 16"
+    // AB-49: "iPhone 16 Pro" for "iPhone 16" is left out. LATER-5: kept apart, and shown as a close match only when
+    // no exact model is left (the shop sells only the S24 FE): better than an empty page.
+    const otherName = srchOtherName(words, tok.tw);
+    if (otherName && SRCH_OTHER_ACC.test(t)) continue;
     if (!srchGenericOk(core, title, brand)) continue;      // AB-49: a keyword-stuffed "Generic" listing
     if (!wantAcc && CMP_ACCESSORY.test(t)) { if (dev) hidden++; continue; }
     if (!wantUsed && CMP_CONDITION.test(t)) continue;
@@ -608,12 +634,16 @@ function srchFilter(q, shop, list, info) {
     if (!dev && !wantAcc && head && srchPartOf(head, tok.tw, words)) row.rank = Math.max(row.rank || 0, 1);
     if (!dev && srchToy(q, title)) row.rank = Math.max(row.rank || 0, 2);
     // Loot says itself when a product is a Book (#73): its title may not have a book word
-    if (mediaLast && (c.isBook || srchMedia(title))) row.rank = 3;
+    if (mediaLast && (c.isBook || srchMedia(title))) { if (mediaOut) continue; row.rank = 3; }
     const near = srchNear(soft, tok) + (miss ? 2 + miss : 0);
     if (near > 0) row.near = Math.round(near * 100) / 100;
+    if (otherName) { if (!row.rank) others.push({ ...row, near: Math.round((near + 5) * 100) / 100, other: otherName + ": other model" }); continue; }
     out.push(row);
   }
   if (info) info.hidden = hidden;
+  // LATER-5: no main product of the exact model: the other models of the line, as labelled close matches (the page
+  // also leaves them out when another shop has the exact model)
+  if (others.length && !out.some((r) => !r.rank)) out.push(...others);
   return out.sort(srchOrder).slice(0, SRCH_PER_SHOP);
 }
 

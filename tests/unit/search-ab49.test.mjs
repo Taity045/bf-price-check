@@ -29,8 +29,10 @@ describe("AB-49: soft words and close matches", () => {
     assert.equal(W.srchUnit("ps5"), null);
     // the same size written another way is read the same way in the search and in the name (srchCanon, search review)
     for (const t of ["Cooler Box 30L", "Cooler Box 30 Litre", "Cooler Box 30lt", "Cooler Box (30 Liters)"]) assert.equal(W.srchNear(["30l"], W.srchTokens(t)), 0, t);
-    for (const t of ["Dome Tent 2 Person", "Dome Tent 2-Person", "Naturehike 2P Tent", "Tent for 2 People", "2-3 Person Tent"]) assert.equal(W.srchNear(["2person"], W.srchTokens(t)), 0, t);
-    assert.equal(W.srchNear(["2person"], W.srchTokens("Dome Tent 4 Person")), 1, "a bigger tent is a close match");
+    for (const t of ["Dome Tent 2 Person", "Dome Tent 2-Person", "Naturehike 2P Tent", "Tent for 2 People"]) assert.equal(W.srchNear(["2person"], W.srchTokens(t)), 0, t);
+    // LATER-3: a range with the number ("2-3 Person", "2/4 Person") is after the exact number
+    for (const t of ["2-3 Person Tent", "Pop Up Tent for 2/4 Person", "Tent for 2 to 3 people"]) assert.equal(W.srchNear(["2person"], W.srchTokens(t)), 1.5, t);
+    assert.equal(W.srchNear(["2person"], W.srchTokens("Dome Tent 4 Person")), 2.5, "a bigger tent is a close match, after a range and a tent with no number");
     assert.ok(W.srchNear(["2person"], W.srchTokens("Dome Tent 3 Person")) < W.srchNear(["2person"], W.srchTokens("Dome Tent 6 Person")), "3 people are nearer to 2 than 6");
     assert.equal(W.srchNear(["30l"], W.srchTokens("Cooler Box 300L")), 1, "30L is not 300L");
   });

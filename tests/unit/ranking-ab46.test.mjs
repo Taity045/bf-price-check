@@ -14,9 +14,9 @@ function fakeAI(replies) {
 }
 
 describe("AB-46: books and media after the products (search)", () => {
-  test("airfryer: air fryers before air fryer cookbooks (even when the books cost less)", () => {
+  test("airfryer: air fryers only; the cookbooks are left out (LATER-4: a kind of product we know, the search is not for a book)", () => {
     assert.deepEqual(order("airfryer", ["The Air Fryer Cookbook (Paperback)", "Air Fryer Recipes for Beginners", "Russell Hobbs Air Fryer 5L", "Philips Airfryer 3000 with recipe book"]),
-      ["Russell Hobbs Air Fryer 5L", "Philips Airfryer 3000 with recipe book", "media:The Air Fryer Cookbook (Paperback)", "media:Air Fryer Recipes for Beginners"]);
+      ["Russell Hobbs Air Fryer 5L", "Philips Airfryer 3000 with recipe book"]);
   });
   test("samsng / samsung: devices first, then small items (memory cards, earbuds), then the book", () => {
     for (const q of ["samsng", "samsung"]) {
