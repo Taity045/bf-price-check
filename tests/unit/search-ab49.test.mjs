@@ -120,12 +120,16 @@ describe("AB-49: kinds of product and the shops", () => {
     assert.equal(cat("fitness tracker"), "electronics");
     assert.equal(cat("exercise bike"), "sport");
   });
-  test("a tent never goes to the computer shops; outdoor shops that block search are listed", () => {
+  test("a tent never goes to the computer shops; the outdoor shops come from their shop index; blocked ones are listed", () => {
     const p = W.srchPlan("grey tent", "ZA");
     assert.equal(p.category, "camping");
     assert.ok(!p.shops.some((s) => ["evetech", "matrix", "computermania", "firstshop", "edgars"].includes(s.id)), JSON.stringify(p.shops));
     assert.ok(p.shops.some((s) => s.id === "bash"));
-    assert.ok(["Outdoor Warehouse", "Sportsmans Warehouse", "Cape Union Mart", "Decathlon"].every((n) => p.notSearched.some((x) => x.name === n && x.why === "robots")));
+    // Outdoor Warehouse and Sportsmans Warehouse: their search is disallowed, their sitemap and product pages are not
+    assert.deepEqual(p.shops.filter((s) => s.index).map((s) => s.id), ["ow", "swh"]);
+    assert.ok(!p.notSearched.some((x) => ["Outdoor Warehouse", "Sportsmans Warehouse"].includes(x.name)));
+    assert.ok(p.notSearched.some((x) => x.name === "Decathlon" && x.why === "robots"));
+    assert.ok(p.notSearched.some((x) => x.name === "Cape Union Mart" && x.why === "blocks"), "AWS WAF bot check, even on robots.txt");
     assert.ok(W.srchPlan("braai tongs", "ZA").shops.some((s) => s.id === "hirschs"));
   });
   test("a bike shop: 'gravel bike' finds bikes without the word bike in the name", () => {
