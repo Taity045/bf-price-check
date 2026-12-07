@@ -99,8 +99,9 @@ describe("LATER-2: quantities for a number of people (braai for 20)", () => {
     assert.equal(W.plMatch(g, { title: "Bennett Read Grill Boss 2.0 Non-Stick Griller & Sandwich Press", price: 1299, url: "https://www.takealot.com/x/PLID1" }).why, "avoid: sandwich");
     assert.equal(W.plMatch(g, { title: "Weber Original Kettle Charcoal Braai 57cm", price: 3999, url: "https://www.takealot.com/x/PLID2" }).ok, true);
   });
-  test("one person or no number: the plan's quantities are not changed", () => {
-    for (const n of [null, 1]) assert.deepEqual(W.plScale([{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }], n), [{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }]);
+  test("no number: the plan's quantities are not changed; one person: one of each (GAPS-1)", () => {
+    assert.deepEqual(W.plScale([{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }], null), [{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }]);
+    assert.deepEqual(W.plScale([{ item: "camping chair", qty: 2 }, { item: "paper plates", qty: 4 }], 1), [{ item: "camping chair", qty: 1, per: "each", people: 1 }, { item: "paper plates", qty: 1, per: "pack", people: 1 }]);
   });
   test("the pack size in the recorded product names sets how many to buy, and the total is price times that number", () => {
     const by = Object.fromEntries(scaled().map((x) => [x.item, x]));

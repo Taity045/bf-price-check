@@ -16,7 +16,7 @@
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p6";                      // p5: AGENTIC shop words from the goal, people fit, food shops, self-check;                       // p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
+const PL_VER = "p7";                      // p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
@@ -378,6 +378,14 @@ const PL_FUEL = /\b(charcoal|briquettes?|firewood|wood|fire ?lighters?|fire ?sta
 const PL_GRILL = /\b(braais?|bbqs?|barbecues?|grills?)$/;
 function plScale(items, people) {
   const n = Number(people);
+  // GAPS-1: one person (a live solo camping plan had plates x4 and cups x4): one of each thing for each person
+  if (n === 1) {
+    for (const it of items) {
+      const name = plNorm(it.item).split(" for ")[0].replace(/ (?:sets?|packs?|kits?)$/, "");
+      if (PL_PER_PACK.test(name) || PL_PER_EACH.test(name) || /\b(mugs?|utensils?)$/.test(name)) { it.per = PL_PER_PACK.test(name) ? "pack" : "each"; it.people = 1; it.qty = 1; }
+    }
+    return items;
+  }
   if (!Number.isInteger(n) || n < 2) return items;
   for (const it of items) {
     // the kind of thing is the last word of the item's name ("disposable plates", "braai wood", "charcoal grill")
@@ -411,7 +419,9 @@ const PL_CONTEXT = {
     [/^plates?$/, "paper plates"], [/^(drinks?|cool ?drinks?|cold ?drinks?)$/, "soft drinks"], [/^(meat|braai meat)$/, "braai meat"], [/^(rolls|bread)$/, "bread rolls"],
     [/^(tongs)$/, "braai tongs"], [/^(grid)$/, "braai grid"], [/^(wood)$/, "braai wood"], [/^(napkins|serviettes)$/, "paper serviettes"]],
   camping: [[/^(stove|stoves|gas stove|cooker)$/, "camping gas stove"], [/^(mat|sleeping mat|mattress)$/, "camping mat"], [/^(light|lights|lamp|lantern)$/, "camping lantern"],
-    [/^(chair|chairs)$/, "camping chair"], [/^(cooler|cooler box)$/, "cooler box"], [/^(pot|pots|cookware)$/, "camping pot"], [/^(torch|headlamp|head torch)$/, "headlamp"]],
+    [/^(chair|chairs)$/, "camping chair"], [/^(cooler|cooler box)$/, "cooler box"], [/^(pot|pots|cookware)$/, "camping pot"], [/^(torch|headlamp|head torch)$/, "headlamp"],
+    // GAPS-3: a live solo plan found 100 ml tea cups and ceramic side plates for "cups" and "plates"
+    [/^(cups?|mugs?|camping cups?)$/, "camping mug"], [/^(plates?|camping plates?)$/, "camping plate"], [/^(utensils?|cutlery|cutlery set|eating utensils)$/, "camping cutlery set"]],
   cycling: [[/^(bike|bicycle)$/, "mountain bike"], [/^(lights?)$/, "bike lights"], [/^(lock)$/, "bike lock"], [/^(pump)$/, "bike pump"], [/^(helmet)$/, "bike helmet"],
     [/^(tube|inner tube)$/, "bike inner tube"], [/^(bottle)$/, "cycling water bottle"]],
   office: [[/^(chair)$/, "office chair"], [/^(desk)$/, "office desk"], [/^(lamp|light)$/, "desk lamp"], [/^(monitor|screen)$/, "computer monitor"], [/^(keyboard)$/, "wireless keyboard"],
@@ -420,6 +430,7 @@ const PL_CONTEXT = {
     [/^(nappies|diapers)$/, "newborn nappies"], [/^(wipes)$/, "baby wipes"], [/^(formula|milk)$/, "baby formula"], [/^(blanket|blankets)$/, "baby blanket"]],
 };
 const PL_INDOOR_GRILL = ["electric", "indoor", "health grill", "contact grill", "griddle", "sandwich", "panini", "press", "air fryer", "toaster"];
+const PL_NOT_CAMP = ["ceramic", "porcelain", "china", "stoneware", "tea cup", "teacup", "side plate", "saucer", "espresso", "100ml", "90ml", "80ml"];
 const PL_TENT = /\b(tents?|dome)$/;
 function plContext(items, facts, goal, country, q) {
   const n = Number(facts && facts.people), low = plNorm(q);
@@ -429,11 +440,13 @@ function plContext(items, facts, goal, country, q) {
     for (const [re, to] of PL_CONTEXT[goal] || (party ? PL_CONTEXT.braai : [])) if (re.test(sq) || (sq.split(" ").length < 2 && re.test(name))) { it.search_query = to; break; }
     if (it.search_query && plNorm(it.search_query) !== sq) {
       // the new words name the same kind of thing: a correct name contains them too
-      const head = plNorm(it.search_query).split(" ").filter((w) => !/^\d/.test(w)).pop();
+      const head = plNorm(it.search_query).split(" ").filter((w) => !/^\d/.test(w) && !/^(sets?|kits?|packs?)$/.test(w)).pop();
       if (!(it.match_any || []).some((m) => plNorm(m).split(" ").includes(head))) it.match_any = [...(it.match_any || []), head].slice(0, 5);
     }
     if (PL_GRILL.test(name) || /^(braai|kettle braai|charcoal braai)$/.test(plNorm(it.search_query)))
       it.avoid = [...new Set([...(it.avoid || []).filter((w) => !/^(charcoal|gas|wood|kettle)$/.test(plNorm(w))), ...PL_INDOOR_GRILL])];
+    // GAPS-3: camping cups, plates and cutlery are for outdoors: no china, ceramic or small tea cups
+    if (goal === "camping" && /\b(camping mug|camping plate|camping cutlery set)$/.test(plNorm(it.search_query))) it.avoid = [...new Set([...(it.avoid || []), ...PL_NOT_CAMP])];
     if (PL_TENT.test(name) && Number.isInteger(n) && n >= 1 && n <= 12) {
       it.fit = n;
       if (!/\bperson\b/.test(plNorm(it.search_query))) it.search_query = n + " person tent";
