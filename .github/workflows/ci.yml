@@ -45,6 +45,9 @@ jobs:
           # A throwaway test key so the browser tests are not rate limited (local worker only).
           key=$(openssl rand -hex 16); echo "::add-mask::$key"
           echo "E2E_KEY=$key" > .dev.vars; echo "E2E_KEY=$key" >> "$GITHUB_ENV"
+          # A throwaway aggregate stats key too (local worker only), for /api/agg-stats and its beacon probe.
+          agg=$(openssl rand -hex 32); echo "::add-mask::$agg"
+          echo "AGG_STATS_KEY=$agg" >> .dev.vars; echo "AGG_STATS_KEY=$agg" >> "$GITHUB_ENV"
           # Local only: open the stats dashboard at /__stats without Access, and count test traffic.
           printf 'STATS_DEV=1\nSTATS_COUNT_E2E=1\n' >> .dev.vars
           # The Workers AI binding needs a Cloudflare login in wrangler dev, and this job has none: the local
@@ -153,6 +156,9 @@ jobs:
       - name: Smoke test (custom domain)
         run: node tests/smoke.mjs "$CUSTOM_DOMAIN_URL"
       - name: Stats host stays private
+        # With AGG_STATS_KEY it also runs the beacon probe (favourite_add, return_visit), which removes its own counts.
+        env:
+          AGG_STATS_KEY: ${{ secrets.AGG_STATS_KEY }}
         run: node tests/stats_smoke.mjs "$STATS_URL" "$CUSTOM_DOMAIN_URL"
       - name: Report a failed deploy
         if: failure()

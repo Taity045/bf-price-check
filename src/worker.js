@@ -1269,6 +1269,7 @@ export default {
       if (url.pathname === "/api/assist") return req.method === "GET" || req.method === "POST" ? statsTap(req, env, ctx, "assist", await apiAssist(req, env, ctx)) : json({ error: "method not allowed" }, 405);
       // AB-5: read-only daily totals (Bearer AGG_STATS_KEY; 404 without it)
       if (url.pathname === "/api/agg-stats") return await apiAggStats(req, env);
+      if (url.pathname === "/api/agg-stats/beacon-probe") return await statsBeaconProbe(req, env);   // the beacon counts work (key only)
       if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "method not allowed" }, 405);
       if (url.pathname === "/api/shops") return await apiShops(env, ctx);
       if (url.pathname === "/api/home") return req.method === "GET" ? await apiHome(req, env, ctx) : json({ error: "method not allowed" }, 405);
