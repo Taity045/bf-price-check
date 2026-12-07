@@ -2289,6 +2289,18 @@ function outParseSitemap(xml, base) {
 // The words of a product link: "hilight-saber-300-led-2025" -> "hilight saber 300 led 2025". Only a stand-in
 // for the real name until the product page was read.
 const outSlugTitle = (slug) => String(slug).replace(/-+/g, " ").trim();
+// The whole words of a product link, for the indexed search (table outdoor_tok): lower case, 2 to 24 letters or digits,
+// no number-only words, no filler words, each word once, at most 10 per product.
+const OUT_STOP = new Set(["and", "the", "for", "with", "of", "in", "to", "by", "an"]);
+function outTokens(slug) {
+  const seen = new Set();
+  for (const w of String(slug).toLowerCase().split(/[^a-z0-9]+/)) {
+    if (w.length < 2 || w.length > 24 || /^\d+$/.test(w) || OUT_STOP.has(w)) continue;
+    seen.add(w);
+    if (seen.size >= 10) break;
+  }
+  return [...seen];
+}
 const outProductUrl = (base, slug) => String(base).replace(/\/+$/, "") + "/product/" + slug + "/";
 
 // A small robots.txt check for the daily job: the group for "*" or for our token, longest rule wins, Allow wins a tie.
@@ -2355,7 +2367,7 @@ const OUT_TOP = 6;                      // product pages read for one search (be
 const OUT_CAND = 300;                   // links the word match may return
 const OUT_PAGE_BYTES = 65536;           // the price block is in the first 15 KB of the page: read no more
 const OUT_ADMIN_ROWS = 300;             // links in one admin call
-const OUT_DAILY_CAP = 20000;            // links written per day by the admin call (D1 free plan: 100,000 rows a day for everything)
+const OUT_DAILY_CAP = 25000;            // rows written per day by the admin call: links plus their words (D1 free plan: 100,000 rows a day for everything)
 const OUT_IDS = ["ow", "swh"];
 
 let outEnv = null, outTablesReady = false;
@@ -2366,6 +2378,7 @@ async function ensureOutdoorTables(env) {
   if (outTablesReady) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS outdoor_index (shop TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL, lastmod TEXT, name TEXT, brand TEXT, price REAL, in_stock INTEGER, price_at INTEGER, PRIMARY KEY (shop, slug)) WITHOUT ROWID"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS outdoor_tok (shop TEXT NOT NULL, tok TEXT NOT NULL, slug TEXT NOT NULL, PRIMARY KEY (shop, tok, slug)) WITHOUT ROWID"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS outdoor_load (day TEXT PRIMARY KEY, written INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0)"),
   ]);
   outTablesReady = true;
@@ -2374,7 +2387,14 @@ async function ensureOutdoorTables(env) {
 // SQL words for a search: the main words (not colours or sizes), each with the other spellings of its group
 // ("headlamp" / "headtorch" / "head lamp"), plural cut off. Each word must be in the link words.
 function outWordGroups(q, shop) {
-  const base = typeof srchSplit === "function" ? srchSplit(q).core : cmpNorm(q).split(" ");
+  const base0 = typeof srchSplit === "function" ? srchSplit(q).core : cmpNorm(q).split(" ");
+  // "head lamp" and "headlamp" are one word group (the links hold the joined form as one word)
+  const base = [];
+  for (let i = 0; i < base0.length; i++) {
+    const a = String(base0[i]).toLowerCase(), b = String(base0[i + 1] || "").toLowerCase().replace(/s$/, "");
+    if (/^(head|back|sleeping|cooler|cool|camp|water|hand)$/.test(a) && /^(lamp|torch|pack|bag|box|bottle|light|chair|table|stove)$/.test(b)) { base.push(a + b); i++; }
+    else base.push(base0[i]);
+  }
   const groups = [];
   for (const raw of base) {
     const w = String(raw).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -2421,15 +2441,33 @@ async function outReadPrice(shop, slug, rules) {
   return p || { skip: "no price" };
 }
 
+// Remove links and their words (the words are found again from the link, so no scan is needed)
+async function outDelete(env, shopId, slugs) {
+  const toks = JSON.stringify(slugs.map((sl) => [sl, ...outTokens(sl)]));
+  const res = await env.DB.batch([
+    env.DB.prepare("DELETE FROM outdoor_tok WHERE (shop, tok, slug) IN (SELECT ?, t.value, json_extract(j.value, '$[0]') FROM json_each(?) j, json_each(j.value) t WHERE t.key > 0)").bind(shopId, toks),
+    env.DB.prepare("DELETE FROM outdoor_index WHERE shop = ? AND slug IN (SELECT value FROM json_each(?))").bind(shopId, JSON.stringify(slugs)),
+  ]);
+  return res.reduce((n, r) => n + Number((r.meta && r.meta.changes) || 0), 0);
+}
+
+// Indexed prefilter (table outdoor_tok, one row for each whole word of a link): a link must have, for each word group,
+// one of its words (or the plural). Only those links are read: no scan of the whole index.
+function outCandSql(shop, groups) {
+  const wordsOf = (g) => [...new Set(g.flatMap((a) => { const f = a.split(" ")[0]; return [f, f + "s", f + "es"]; }))];
+  const parts = groups.map((g) => `SELECT slug FROM outdoor_tok WHERE shop = ? AND tok IN (${wordsOf(g).map(() => "?").join(",")})`);
+  const binds = [shop.id, ...groups.flatMap((g) => [shop.id, ...wordsOf(g)]), OUT_CAND];
+  return { sql: `SELECT slug, title, name, brand, price, in_stock, price_at FROM outdoor_index WHERE shop = ? AND slug IN (${parts.join(" INTERSECT ")}) ORDER BY length(title), slug LIMIT ?`, binds };
+}
+
 async function outSearch(shop, q) {
   const env = outEnv;
   if (!env || !env.DB) throw new CmpError("no shop index", "error");
   await ensureOutdoorTables(env);
   const groups = outWordGroups(q, shop);
   if (!groups.length) return [];
-  const where = groups.map((g) => "(" + g.map(() => "title LIKE ?").join(" OR ") + ")").join(" AND ");
-  const binds = groups.flatMap((g) => g.map((w) => "%" + w + "%"));
-  const rs = (await env.DB.prepare(`SELECT slug, title, name, brand, price, in_stock, price_at FROM outdoor_index WHERE shop = ? AND ${where} ORDER BY length(title), slug LIMIT ?`).bind(shop.id, ...binds, OUT_CAND).all()).results || [];
+  const { sql, binds } = outCandSql(shop, groups);
+  const rs = (await env.DB.prepare(sql).bind(...binds).all()).results || [];
   if (!rs.length) return [];
   // Order the best matches with the same rules as the answer (src/search.js). The stand-in price (the name length) only
   // orders equal matches shortest first (the product before its accessories); it is never shown.
@@ -2451,7 +2489,7 @@ async function outSearch(shop, q) {
   let blocked = null;
   const one = async (x) => {
     let p; try { p = await outReadPrice(shop, x.slug, rb.rules); } catch (e) { if (e instanceof CmpError && e.kind === "blocked") blocked = e; return; }
-    if (p.skip === "gone") { await env.DB.prepare("DELETE FROM outdoor_index WHERE shop = ? AND slug = ?").bind(shop.id, x.slug).run().catch(() => {}); return; }
+    if (p.skip === "gone") { await outDelete(env, shop.id, [x.slug]).catch(() => {}); return; }
     if (p.skip) { await env.DB.prepare("UPDATE outdoor_index SET price = NULL, price_at = NULL WHERE shop = ? AND slug = ?").bind(shop.id, x.slug).run().catch(() => {}); return; }
     await env.DB.prepare("UPDATE outdoor_index SET name = ?, brand = ?, price = ?, in_stock = ?, price_at = ? WHERE shop = ? AND slug = ?").bind(p.name, p.brand, p.price, p.in_stock ? 1 : 0, Date.now(), shop.id, x.slug).run().catch(() => {});
     out.push({ title: p.name, brand: p.brand, price: p.price, was: null, url: x.url, in_stock: p.in_stock, gtins: [] });
@@ -2487,18 +2525,20 @@ async function apiOutdoorIndex(req, env) {
   if (add.length > OUT_ADMIN_ROWS || del.length > OUT_ADMIN_ROWS || (!add.length && !del.length)) return json({ error: `send 1 to ${OUT_ADMIN_ROWS} links` }, 400);
   const day = new Date(Date.now()).toISOString().slice(0, 10);
   const used = (await env.DB.prepare("SELECT written FROM outdoor_load WHERE day = ?").bind(day).first())?.written || 0;
-  if (used + add.length + del.length > OUT_DAILY_CAP) return json({ error: "daily load cap reached", day, written_today: used, cap: OUT_DAILY_CAP }, 429);
+  const cost = add.reduce((n, [sl]) => n + 1 + outTokens(sl).length, 0) + del.reduce((n, sl) => n + 1 + outTokens(sl).length, 0);   // links and their words
+  if (used + cost > OUT_DAILY_CAP) return json({ error: "daily load cap reached", day, written_today: used, cap: OUT_DAILY_CAP }, 429);
   let written = 0;
   if (add.length) {
     // one statement for all links (json_each): D1 allows 100 bound values per statement. A link we have keeps its price (the sitemap date changes every day, so it is not written again).
     const arr = JSON.stringify(add.map(([s, l]) => ({ s, l, t: outSlugTitle(s) })));
-    const r = await env.DB.prepare("INSERT INTO outdoor_index (shop, slug, title, lastmod) SELECT ?, json_extract(value, '$.s'), json_extract(value, '$.t'), json_extract(value, '$.l') FROM json_each(?) WHERE true ON CONFLICT(shop, slug) DO NOTHING").bind(body.shop, arr).run();
-    written += Number((r.meta && r.meta.changes) || 0);
+    const toks = JSON.stringify(add.map(([s]) => [s, ...outTokens(s)]));
+    const res = await env.DB.batch([
+      env.DB.prepare("INSERT INTO outdoor_index (shop, slug, title, lastmod) SELECT ?, json_extract(value, '$.s'), json_extract(value, '$.t'), json_extract(value, '$.l') FROM json_each(?) WHERE true ON CONFLICT(shop, slug) DO NOTHING").bind(body.shop, arr),
+      env.DB.prepare("INSERT INTO outdoor_tok (shop, tok, slug) SELECT ?, t.value, json_extract(j.value, '$[0]') FROM json_each(?) j, json_each(j.value) t WHERE t.key > 0 ON CONFLICT(shop, tok, slug) DO NOTHING").bind(body.shop, toks),
+    ]);
+    written += res.reduce((n, r) => n + Number((r.meta && r.meta.changes) || 0), 0);
   }
-  if (del.length) {
-    const r = await env.DB.prepare("DELETE FROM outdoor_index WHERE shop = ? AND slug IN (SELECT value FROM json_each(?))").bind(body.shop, JSON.stringify(del)).run();
-    written += Number((r.meta && r.meta.changes) || 0);
-  }
+  if (del.length) written += await outDelete(env, body.shop, del);
   await env.DB.prepare("INSERT INTO outdoor_load (day, written, requests) VALUES (?, ?, 1) ON CONFLICT(day) DO UPDATE SET written = outdoor_load.written + excluded.written, requests = outdoor_load.requests + 1").bind(day, written).run();
   return json({ shop: body.shop, written, cap_left: Math.max(0, OUT_DAILY_CAP - used - written) });
 }
@@ -4613,6 +4653,7 @@ function srchGenericOk(core, title, brand) {
   return tw.includes(core.join(" ")) || tw.includes(core.map((w) => w.replace(/s$/, "")).join(" "));
 }
 // The order of the products: main products, then close matches (nearest first), then by price.
+const SRCH_OUTDOORISH = /\b(?:camp\w*|hik\w*|outdoors?|folding|fold ?up|picnic|beach|portable|travel|trek\w*)\b/;
 const srchOrder = (a, b) => (a.rank || 0) - (b.rank || 0) || (a.near || 0) - (b.near || 0) || a.price - b.price;
 
 // AB-46: books, films and music (a paperback, a cookbook, a DVD…) come after the products themselves for every
@@ -4675,7 +4716,10 @@ function srchFilter(q, shop, list, info) {
   let { core, soft } = srchSplit(q);
   // (an outdoor shop with a shop index names its own kind words: "camping chair" is a "folding chair" there)
   const catWords = shop && shop.catWords ? shop.catWords : shop && shop.sells && shop.sells.length === 1 ? SRCH_CAT_WORDS[shop.sells[0]] || [] : [];
-  if (catWords.length && core.some((w) => !catWords.includes(w))) core = core.filter((w) => !catWords.includes(w));
+  // At such a shop a product that does not say "camping" (or a camping word) is a close match, after the ones that do
+  // ("Patio Chair" is not a "camping chair"); a folding, picnic or beach chair is one.
+  let dropCat = [];
+  if (catWords.length && core.some((w) => !catWords.includes(w))) { if (shop && shop.catWords) dropCat = core.filter((w) => catWords.includes(w)); core = core.filter((w) => !catWords.includes(w)); }
   // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
   const loose = info && info.loose ? new Set(info.loose) : null;
   const humanSleepingBag = /\bsleeping[ -]bags?\b/.test(nq) && !/\b(?:pet|cat|dog|kitten|puppy|puppies)s?\b/.test(nq);
@@ -4730,7 +4774,8 @@ function srchFilter(q, shop, list, info) {
     if (!dev && srchToy(q, title)) row.rank = Math.max(row.rank || 0, 2);
     // Loot says itself when a product is a Book (#73): its title may not have a book word
     if (mediaLast && (c.isBook || srchMedia(title))) { if (mediaOut) continue; row.rank = 3; }
-    const near = srchNear(soft, tok) + (miss ? 2 + miss : 0);
+    const catMiss = dropCat.length && !dropCat.some((w) => srchHasCore([w], tok)) && !SRCH_OUTDOORISH.test(t) ? 1 : 0;
+    const near = srchNear(soft, tok) + (miss ? 2 + miss : 0) + catMiss;
     if (near > 0) row.near = Math.round(near * 100) / 100;
     if (otherName) { if (!row.rank) others.push({ ...row, near: Math.round((near + 5) * 100) / 100, other: otherName + ": other model" }); continue; }
     out.push(row);

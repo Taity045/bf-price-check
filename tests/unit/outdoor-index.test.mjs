@@ -84,7 +84,8 @@ describe("words for the index search", () => {
     assert.deepEqual(W.outWordGroups("headlamp")[0].sort(), ["head lamp", "head torch", "headlamp", "headtorch"].sort());
     assert.deepEqual(W.outWordGroups("camping chair"), [["camping"], ["chair"]]);
     assert.deepEqual(W.outWordGroups("camping chair", W.cmpShopById("ow")), [["chair"]], "at an outdoor shop 'camping' is not in the name");
-    assert.deepEqual(W.outWordGroups("sleeping bags"), [["sleeping"], ["bag"]]);
+    assert.deepEqual(W.outWordGroups("sleeping bags"), [["sleepingbag", "sleeping bag"]], "two words that the links write as one word are one group");
+    assert.deepEqual(W.outWordGroups("head lamp")[0].sort(), ["head lamp", "head torch", "headlamp", "headtorch"].sort());
     assert.deepEqual(W.outWordGroups("a"), []);
   });
 });
@@ -124,6 +125,17 @@ describe("the shops in a search", () => {
       assert.ok(p.shops.some((s) => s.id === "takealot"), q);
     }
   });
+  test("camping chair at an outdoor shop: a chair that does not say camping, folding or picnic is a close match, after the ones that do", () => {
+    const shop = W.cmpShopById("ow");
+    const mk = (title, i) => ({ title, price: 100 + i, in_stock: true, url: shop.base + "/product/p" + i + "/" });
+    const out = W.srchFilter("camping chair", shop, ["Tentco DC3 Chair", "Natural Instincts Patio Chair", "Lifetime Folding Chair", "Desert Rock Padded Picnic Chair", "Camping Chair Blue"].map(mk), {});
+    const near = (t) => out.find((x) => x.title === t).near;
+    for (const t of ["Lifetime Folding Chair", "Desert Rock Padded Picnic Chair", "Camping Chair Blue"]) assert.ok(!near(t), t);
+    for (const t of ["Tentco DC3 Chair", "Natural Instincts Patio Chair"]) assert.ok(near(t) > 0, t);
+    assert.deepEqual(out.map((x) => !!x.near), [false, false, false, true, true], "close matches last");
+    // other queries and other shops are not changed
+    assert.ok(!W.srchFilter("headlamp", shop, [mk("Zartek headlamp", 1)], {})[0].near);
+  });
   test("not for computers, and not the shops we keep out", () => {
     assert.ok(!W.srchPlan("rtx 5060", "ZA").shops.some((s) => s.index));
     const p = W.srchPlan("2 person tent", "ZA");
@@ -154,7 +166,9 @@ describe("daily load (admin)", () => {
   test("add, list, add again (no repeat), delete", async (t) => {
     const { admin, db } = setup(t);
     let r = await admin("POST", { shop: "ow", add: SLUGS.map((s) => [s, "2026-12-06"]) });
-    assert.equal(r.status, 200); assert.equal((await r.json()).written, SLUGS.length);
+    const rowsFor = (l) => l.reduce((n, x) => n + 1 + W.outTokens(x).length, 0);   // a link and its words
+    assert.equal(r.status, 200); assert.equal((await r.json()).written, rowsFor(SLUGS));
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_tok WHERE shop = 'ow'").get().n, rowsFor(SLUGS) - SLUGS.length);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_index WHERE shop = 'ow'").get().n, SLUGS.length);
     assert.equal(db.prepare("SELECT title FROM outdoor_index WHERE slug = 'dome-tent-3-person'").get().title, "dome tent 3 person");
     db.prepare("UPDATE outdoor_index SET price = 123, price_at = 5 WHERE slug = 'dome-tent-3-person'").run();
@@ -164,8 +178,10 @@ describe("daily load (admin)", () => {
     r = await admin("GET", null, KEY, "?shop=ow");
     const d = await r.json(); assert.equal(d.count, SLUGS.length); assert.deepEqual(d.slugs.sort(), [...SLUGS].sort());
     r = await admin("POST", { shop: "ow", del: ["dome-tent-3-person", "no-such-link"] });
-    assert.equal((await r.json()).written, 1);
+    assert.equal((await r.json()).written, rowsFor(["dome-tent-3-person"]), "the link and its words");
     assert.equal((await (await admin("GET", null, KEY, "?shop=ow")).json()).count, SLUGS.length - 1);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_tok WHERE slug = 'dome-tent-3-person'").get().n, 0, "no word of the removed link is left");
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_tok WHERE shop = 'ow'").get().n, rowsFor(SLUGS) - SLUGS.length - 3, "the words of the other links stay");
     assert.equal((await (await admin("GET", null, KEY, "?shop=swh")).json()).count, 0, "the other shop is separate");
   });
   test("bad input: unknown shop, wrong slug, too many, empty; and a daily cap", async (t) => {
@@ -176,10 +192,11 @@ describe("daily load (admin)", () => {
     assert.equal((await admin("GET", null, KEY, "?shop=makro")).status, 400);
     const day = new Date().toISOString().slice(0, 10);
     await admin("POST", { shop: "ow", add: [["first-one", null]] });
-    db.prepare("UPDATE outdoor_load SET written = 19999 WHERE day = ?").run(day);
-    const r = await admin("POST", { shop: "ow", add: [["second-one", null], ["third-one", null]] });
+    db.prepare("UPDATE outdoor_load SET written = 24990 WHERE day = ?").run(day);
+    const r = await admin("POST", { shop: "ow", add: [["second-one-with-many-words-in-it", null], ["third-one-with-many-words-in-it", null]] });
     assert.equal(r.status, 429);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_index").get().n, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM outdoor_tok").get().n, 2, "nothing of the refused call is written");
   });
 });
 
@@ -287,6 +304,31 @@ describe("the search of the index", () => {
     await load(admin); // the real tents come last in the table
     const d = await (await get("/api/search/shop?q=tent&c=ZA&shop=ow")).json();
     assert.ok(d.items.some((x) => /Dome Tent/.test(x.title)), d.items.map((x) => x.title).join("|"));
+  });
+  test("guard: Outdoor Warehouse and Sportsmans Warehouse are NEVER sent a search-page URL, only robots.txt, sitemap and product URLs", async (t) => {
+    const { admin, get, calls, db } = setup(t, { pages: pages() });
+    await load(admin); await load(admin, "swh");
+    const qs = ["2 person tent", "sleeping bag", "camping chair", "headlamp", "head lamp", "tent?q=x", "tent&search=1", "../etc/passwd", "braai", "camping lantern", "a", "tents %27 OR 1=1"];
+    for (const shop of ["ow", "swh"]) for (const q of qs) await get(`/api/search/shop?q=${encodeURIComponent(q)}&c=ZA&shop=${shop}`);
+    await get("/api/search?q=sleeping+bag&c=ZA");
+    db.prepare("UPDATE outdoor_index SET price_at = 1").run();     // every price is old: read again
+    for (const q of ["headlamp", "camping chair"]) await get(`/api/search/shop?q=${encodeURIComponent(q)}+x&c=ZA&shop=ow`);
+    const shopUrls = calls.filter((u) => /outdoorwarehouse\.co\.za|sportsmanswarehouse\.co\.za/.test(u));
+    assert.ok(shopUrls.some((u) => /\/product\//.test(u)), "the test did read product pages");
+    for (const u of shopUrls) {
+      const x = new URL(u);
+      assert.ok(x.search === "" && x.hash === "", "no query string: " + u);
+      assert.ok(x.pathname === "/robots.txt" || x.pathname === "/sitemap.xml" || /^\/product\/[a-z0-9-]+\/$/.test(x.pathname), "only robots.txt, the sitemap or a product page: " + u);
+      assert.ok(!/search|catalogsearch|[?&]q=|[?&]s=/i.test(u), u);
+    }
+    // the shop records have no search address, and the adapter builds none
+    for (const id of ["ow", "swh"]) {
+      const sh = W.cmpShopById(id);
+      assert.equal(sh.kind, "index"); assert.ok(sh.index);
+      assert.ok(!Object.keys(sh).some((k) => /search|template|url/i.test(k)), "no search address in the shop record: " + Object.keys(sh));
+    }
+    const src = [readFileSync(new URL("../../src/outdoor.js", import.meta.url), "utf8"), readFileSync(new URL("../../src/outdoor_sitemap.js", import.meta.url), "utf8"), readFileSync(new URL("../../scripts/outdoor/index.mjs", import.meta.url), "utf8")].join("\n");
+    assert.ok(!/[?&]q=|\/search|catalogsearch|\?s=|\?search/i.test(src.replace(/(^|\s)\/\/[^\n]*/g, "")), "no search URL is built in the outdoor code");
   });
   test("Sportsmans Warehouse is the same, with its own links", async (t) => {
     const { admin, get, calls } = setup(t, { pages: pages() });
