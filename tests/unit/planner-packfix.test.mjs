@@ -79,3 +79,50 @@ describe("PACKFIX-3: a fixed braai plan for 20 with paper plates (no AI needed)"
     assert.equal(W.plTotal([plates], 0).total, 80);
   });
 });
+
+describe("PACKFIX-4: a repair through the real code path, with the real shop list from /api/plan", () => {
+  test("the real item shops are { id, name } objects; each repair ask passes the /api/plan/shop allowed check; a blocked shop is not asked again", async (t) => {
+    quiet(t);
+    const { env } = testDb(t);
+    const yes = { limit: async () => ({ success: true }) };
+    Object.assign(env, { RL_ASSIST: yes, RL_SEARCH: yes, OPENROUTER_API_KEY: "test-key-not-real" });
+    const plan = { facts: { people: 4, owned: [], budget_level: "mid" }, items: [
+      { item: "charcoal lighter", why: "x", search_query: "braai charcoal lighter", match_any: ["lighter"], avoid: [], required_attributes: [], nice_to_have: [], price_min: 20, price_max: 200, qty: 1, priority: 1 }] };
+    const real = globalThis.fetch;
+    // the AI is mocked; every shop site answers 599, so each real shop ask is "error" (no pick, so each item fails the self-check)
+    globalThis.fetch = async (input) => { const url = typeof input === "string" ? input : input.url; if (url.startsWith("https://openrouter.ai/")) return new Response(JSON.stringify({ model: "fixed:free", choices: [{ message: { content: JSON.stringify(plan) } }] }), { status: 200 }); return new Response("not mocked", { status: 599 }); };
+    t.after(() => { globalThis.fetch = real; });
+    W.asAiReset(); W.asOrReset(); W.asRlReset();
+    const call = (path) => worker.fetch(new Request("https://eish.veldwire.com" + path, { headers: { "cf-connecting-ip": "203.0.113.78" } }), env, { waitUntil() {} });
+    const d = await (await call("/api/plan?q=" + encodeURIComponent("braai for 4") + "&c=ZA")).json();
+    const lighter = d.items.find((it) => it.item === "charcoal lighter");
+    // the shape: plShops (src/planner.js) gives { general: [{ id, name }], special: [{ id, name }] }
+    for (const s of [...lighter.shops.general, ...lighter.shops.special]) { assert.equal(typeof s.id, "string"); assert.equal(typeof s.name, "string"); }
+    assert.deepEqual(lighter.shops.general.map((s) => s.id), ["takealot", "loot"]);
+    assert.ok(lighter.shops.special.some((s) => s.id === "hirschs"));
+    const fixQ = W.plSimpler(lighter.search_query);
+    assert.equal(fixQ, "charcoal lighter");
+    // why: Hirsch's is not allowed for the simpler words "lighter" (the live 400)
+    assert.equal((await call("/api/plan/shop?q=lighter&c=ZA&shop=hirschs")).status, 400);
+    // a wrong shape (id strings, so shop.id is undefined) fails the same allowed check
+    assert.equal((await call("/api/plan/shop?q=" + encodeURIComponent(fixQ) + "&c=ZA&shop=undefined")).status, 400);
+    const xs = d.items.map((it) => ({ it, shops: [], results: {}, rows: [], res: null }));
+    const asks = [];
+    const log = await W.plRun(xs, {
+      ask: async (x, shop, q) => {
+        // Loot blocks the first search (403): the plan must not ask Loot again, also not for the repair
+        if (shop.id === "loot" && q === "braai charcoal lighter") { asks.push({ item: x.it.item, shop: shop.id, q, http: 200 }); return { status: "blocked", http: 403, items: [] }; }
+        const r = await call("/api/plan/shop?q=" + encodeURIComponent(q) + "&c=ZA&shop=" + encodeURIComponent(shop.id));
+        asks.push({ item: x.it.item, shop: shop.id, q, http: r.status });
+        return r.json();
+      },
+      wait: async () => {}, stop: () => false, update: () => {}, fix: async () => ({}),
+    });
+    assert.ok(log.blocked.includes("loot:403"));
+    const repair = asks.filter((a) => a.item === "charcoal lighter" && a.q === fixQ);
+    assert.deepEqual(repair.map((a) => a.shop), ["takealot"], "the repair: own general shops, less the blocked one");
+    assert.ok(log.repairs.length >= 1);
+    assert.ok(asks.length > 0 && asks.every((a) => typeof a.shop === "string" && a.http === 200), "every ask passed the allowed check: " + JSON.stringify(asks.filter((a) => a.http !== 200)));
+    assert.ok(!asks.some((a) => a.shop === "loot" && a.q !== "braai charcoal lighter" && a.item === "charcoal lighter"), "Loot not asked again");
+  });
+});
