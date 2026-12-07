@@ -8,11 +8,14 @@ let state = null, runId = 0;
 // PR 4: one wording for a saved verdict in search, picks and plans: "Price history: <verdict>", or "Price history: not
 // enough history yet". A plan always shows one of the two. Search and picks show it only when we have a verdict.
 // The verdicts come from /api/plan/verdicts (saved checks only, at today's price; no shop is asked).
-const verdictLine = (v) => (v === undefined ? "" : "Price history: " + (v && v.verdict ? v.verdict : "not enough history yet"));
+// The server saves "Not enough history" as a verdict name when a check had too few older prices (src/features.js). It is not a verdict:
+// it is the same as no verdict, so a plan says "not enough history yet" and search and picks show nothing.
+const realVerdict = (v) => { const t = v && typeof v.verdict === "string" ? v.verdict.trim() : ""; return t && t.toLowerCase() !== "not enough history" ? t : ""; };
+const verdictLine = (v) => (v === undefined ? "" : "Price history: " + (realVerdict(v) || "not enough history yet"));
 const vdCache = new Map();
 async function paintVerdicts(ul) {
   const hs = [...ul.querySelectorAll("button.fav")].slice(0, 12).map((b) => ({ b, url: b.dataset.fu, price: +b.dataset.fp })).filter((x) => x.url && x.price > 0), key = (x) => x.url + "|" + x.price;
-  const put = () => { for (const x of hs) { const v = vdCache.get(key(x)), sm = x.b.closest("li") && x.b.closest("li").querySelector(".sm"); if (v && v.verdict && sm && !sm.querySelector(".vd")) sm.insertAdjacentHTML("beforeend", `<span class="vd">${esc(verdictLine(v))}</span>`); } };
+  const put = () => { for (const x of hs) { const v = vdCache.get(key(x)), sm = x.b.closest("li") && x.b.closest("li").querySelector(".sm"); if (realVerdict(v) && sm && !sm.querySelector(".vd")) sm.insertAdjacentHTML("beforeend", `<span class="vd">${esc(verdictLine(v))}</span>`); } };
   put();
   const todo = hs.filter((x) => !vdCache.has(key(x)));
   if (!todo.length) return;
