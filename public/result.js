@@ -5,6 +5,22 @@ const DAY = 864e5;
 /*DEAL_SCORE*/
 const SITE = location.origin, BRAND = window.BRAND;
 let state = null, runId = 0;
+// PR 4: one wording for a saved verdict in search, picks and plans: "Price history: <verdict>", or "Price history: not
+// enough history yet". A plan always shows one of the two. Search and picks show it only when we have a verdict.
+// The verdicts come from /api/plan/verdicts (saved checks only, at today's price; no shop is asked).
+const verdictLine = (v) => (v === undefined ? "" : "Price history: " + (v && v.verdict ? v.verdict : "not enough history yet"));
+const vdCache = new Map();
+async function paintVerdicts(ul) {
+  const hs = [...ul.querySelectorAll("button.fav")].slice(0, 12).map((b) => ({ b, url: b.dataset.fu, price: +b.dataset.fp })).filter((x) => x.url && x.price > 0), key = (x) => x.url + "|" + x.price;
+  const put = () => { for (const x of hs) { const v = vdCache.get(key(x)), sm = x.b.closest("li") && x.b.closest("li").querySelector(".sm"); if (v && v.verdict && sm && !sm.querySelector(".vd")) sm.insertAdjacentHTML("beforeend", `<span class="vd">${esc(verdictLine(v))}</span>`); } };
+  put();
+  const todo = hs.filter((x) => !vdCache.has(key(x)));
+  if (!todo.length) return;
+  const r = await fetch("/api/plan/verdicts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: todo.map((x) => ({ url: x.url, price: x.price })) }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!r) return;
+  for (const x of todo) vdCache.set(key(x), (r.verdicts && r.verdicts[x.url]) || null);
+  put();
+}
 // AB-43: one request at a time. A new search, check or Ask AI stops the older request (AbortController), so an
 // old answer can never write over a new one.
 let liveCtl = null;
@@ -799,6 +815,7 @@ async function search(q, c, opt = {}) {
     const nsTxt = NS_WHY.map(([w, t]) => [ns.filter((x) => x.why === w).map((x) => x.name), t]).filter(([n]) => n.length).map(([n, t]) => `${srchAnd(n)} (${t})`);
     if (nsTxt.length && done.length === shops.length) parts.push(`We can't search ${nsTxt.join("; ")}.`);
     $("sShops").textContent = parts.join(" ");
+    if (done.length === shops.length) paintVerdicts($("sList"));
     if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
       fellBack = true;
       assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
@@ -921,6 +938,7 @@ async function assist(q, c, opt = {}) {
     + `<div class="sm"><span class="sp num">${esc(asPrice(it))}</span><span class="small">${esc(it.shop)}</span>${ob(it)}</div>`
     + asFly(it) + asAct(it) + `</li>`).join("");
   $("asAct").classList.toggle("hidden", !picks.length);
+  if (picks.length) paintVerdicts($("asPicks"));
   const sh = d.shops || {}, parts = [];
   if ((sh.searched || []).length) parts.push(`Searched: ${sh.searched.join(", ")}.`);
   if ((sh.failed || []).length) parts.push(`Couldn't search now: ${sh.failed.join(", ")} (try again later).`);
@@ -943,6 +961,26 @@ $("asShare").addEventListener("click", async () => {
 // Never a product of another kind: an item with no good match says so, with a link to search by hand.
 /*PLAN_PICK*/
 const PL_PRI = { 1: "Must have", 2: "Should have", 3: "Nice to have" };
+// PR 4: "Share this list" (the link with m=plan) and "Save this list" (this browser only, dod:plans, shown in Saved)
+let planCur = null;
+const plIdx = () => { const l = P.get("plans", []); return planCur && Array.isArray(l) ? l.findIndex((x) => x && x.q === planCur.q && x.c === planCur.c) : -1; };
+function paintPlSave() { const on = plIdx() >= 0; $("plSave").setAttribute("aria-pressed", on); $("plSave").textContent = on ? "List saved" : "Save this list"; }
+$("plShare").addEventListener("click", async () => {
+  if (!planCur) return;
+  const link = shareUrl(planCur.q, planCur.c) + "&m=plan";
+  try { if (navigator.share && matchMedia("(pointer:coarse)").matches) { await navigator.share({ title: "Shopping list \u00b7 " + BRAND, url: link }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch { prompt("Copy this link:", link); }
+});
+$("plSave").addEventListener("click", () => {
+  if (!planCur) return;
+  let l = P.get("plans", []); if (!Array.isArray(l)) l = [];
+  const i = plIdx();
+  if (i >= 0) { l.splice(i, 1); if (!P.set("plans", l)) return toast("We could not save on this phone or computer."); paintPlSave(); toast("Removed from Saved"); return; }
+  l.unshift({ q: planCur.q, c: planCur.c, n: planCur.n, tot: planCur.tot, cur: planCur.cur, t: Date.now() });
+  if (!P.set("plans", l.slice(0, 20))) return toast("We could not save on this phone or computer.");
+  try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", "plan_save"); } catch {}   // a count only, no words
+  paintPlSave(); toast("List saved on this phone or computer");
+});
 async function plan(q, c) {
   q = String(q || "").replace(/\s+/g, " ").trim();
   c = c === "GB" ? "GB" : "ZA";
@@ -958,6 +996,7 @@ async function plan(q, c) {
   document.title = q + " · Shopping plan · " + BRAND;
   $("plLab").textContent = "Shopping plan · shops in " + (c === "GB" ? "the UK" : "South Africa");
   $("plTitle").textContent = "“" + q + "”";
+  planCur = null; $("plAct").classList.add("hidden");
   $("plWhat").textContent = ""; $("plList").innerHTML = ""; $("plTotal").classList.add("hidden"); $("plNote").classList.add("hidden");
   $("plStatus").innerHTML = '<span class="spin"></span>Working out what you need…';
   // PR2 F5: a finished plan is kept in this tab (sessionStorage, 8 minutes, like search and Ask AI). Back from a price
@@ -984,19 +1023,21 @@ async function plan(q, c) {
     return [by(["ok", "none"]).length ? "Searched: " + by(["ok", "none"]).join(", ") + "." : "", by(["error", "busy", "blocked", "slow"]).length ? "Couldn't search now: " + by(["error", "busy", "blocked", "slow"]).join(", ") + "." : "",
       by(["robots"]).length ? "Not searched: " + by(["robots"]).join(", ") + " (the shop asks tools not to)." : ""].filter(Boolean).join(" ");
   };
-  const verdictTxt = (x, p) => (x.verdict === undefined ? "" : x.verdict && x.verdict.verdict ? `${BRAND.replace(/[?!]+$/, "")}: ${x.verdict.verdict}` : "Price history: not enough history yet");
+  const verdictTxt = (x) => verdictLine(x.verdict);
+  let fk = P.favKeys();
   // how many to buy: plQty (src/plan_pick.js) reads the pack size in the product name for a number of people
   const qtyOf = (x) => (x.res && x.res.qty) || x.it.qty || 1;
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`
-    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${verdictTxt(x, p) ? `<span class="vd">${esc(verdictTxt(x, p))}</span>` : ""}</div>`
+    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${verdictTxt(x) ? `<span class="vd">${esc(verdictTxt(x))}</span>` : ""}</div>`
     + (x.res && x.res.priceyPerPerson ? `<p class="small"><b>Pricey per person.</b> It costs ${esc(money(x.res.perPerson, p.currency || cur))} for each person. We found no cheaper pack.</p>` : "")
     + (x.res && x.res.packUnclear ? `<p class="small">The name does not show how many are in the pack. Make sure that you have enough for ${esc(x.it.people)} people.</p>` : "")
-    + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></div>`;
+    + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: p.url, name: p.title, shop: p.shop, p: p.price, cur: p.currency || cur, cc: c }, false, fk)}</div></div>`;
   // an item is done when every shop asked has answered and no specialist shop is still to be asked
   let checking = !(kept && kept.d === d);
   const isDone = (x) => x.planned && !x.repairing && x.shops.every((s) => x.results[s.id]) && (!x.waitSpecial || !!(x.res && x.res.pick)) && (!checking || !!(x.res && x.res.pick));
   const render = () => {
     if (my !== searchId) return;
+    fk = P.favKeys();
     $("plList").innerHTML = items.map((x) => {
       const it = x.it, done = isDone(x);
       const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
@@ -1024,6 +1065,8 @@ async function plan(q, c) {
     const missing = items.filter((x) => !(x.res && x.res.pick)).map((x) => x.it.item);
     $("plNote").textContent = missing.length ? `Search for these yourself: ${missing.join(", ")}. We checked each pick against your goal and searched again once. We only show products we're sure are the right kind.` : "";
     $("plNote").classList.toggle("hidden", !missing.length);
+    planCur = got.length ? { q, c, n: got.length, tot: total, cur } : null;
+    $("plAct").classList.toggle("hidden", !planCur); paintPlSave();
   };
   render();
   if (kept && kept.d === d) { finish(); return; }
