@@ -29,7 +29,7 @@ export const NAMES = [
   "srchIsLink", "srchClean", "srchCountry", "srchAiOk", "srchFix", "srchFixWord", "SRCH_COMMON", "srchFixed", "srchEd1", "srchRead", "srchVisitorCc", "SRCH_TIMEOUT", "srchWords", "srchKey", "srchPlan", "srchHas", "srchFilter", "srchCacheUrl", "apiSearch", "apiSearchShop", "SRCH_TTL", "SRCH_MIN", "SRCH_MAX", "srchDevice", "srchKind",
   "asIsAssist", "AS_VER", "asClean", "asBudget", "asRules", "asMerge", "asAiJson", "asIntent", "asPairs", "asFits", "asCandidates", "asPick", "asScore", "asRuleReason", "asReasonOk", "asReasons", "asValidate", "asUnderstanding", "asModelKey", "asSameModel", "asTail", "asHasTerm", "apiAssist", "AS_REASON_SYSTEM", "asFeats", "asUse", "asBudgetLine", "asNoBudget", "AS_AI_DAILY", "AS_AI_TIMEOUT", "AS_TTL", "AS_ASK_RE", "asAiReset", "asOffTopic", "AS_OFF_RE", "AS_OFF_MSG", "AS_RL_MSG", "AS_RL_MIN", "AS_RL_HOUR", "asRateLimited", "asRlReset", "asOrCall", "asOrReset", "asAiCall", "AS_OR_MODELS", "AS_OR_URL", "AS_OR_TIMEOUT", "AS_OR_DEADLINE", "AS_OR_DAILY", "AS_INTENT_KEYS", "AS_REASON_KEYS", "AS_SHOP_SOFT", "AS_SHOP_TIMEOUT", "AS_ENOUGH", "AS_INTENT_MS", "AS_REASON_MS", "AS_REASON_SKIP", "asSearchAll", "srchAlias", "srchShopQ", "asBulk", "asPackN", "asFixQueries", "asFlyerCands", "asGroceryFits", "asStripBulk", "AS_PARTS", "AS_FLOOR", "asAiList", "asAiPick", "asPickParse", "asPickShape", "asPickLine", "asDedupe", "asRank", "asRel", "AS_PICK_SYSTEM", "AS_AI_N", "AS_PICK_MS", "AS_PICK_END",
   "srchMedia", "srchMediaAsk", "srchBrandOnly", "renderOg", "ogMeta", "ogSearchMeta", "asJunkName", "asHeadNouns", "asHasNoun", "asNoTopTier", "asPlainAsk",
-  "cmpRobotsOk", "plNorm", "plAttr", "plAttrOk", "plMatch", "PL_MOTOR", "plPick", "plFacts", "plHard", "plRules", "plValidate", "plShortQ", "PL_FILLER", "plScale", "plKinds", "plSpecOut", "PL_SPEC", "plQty", "plPackN", "plPhraseAt", "PL_QTY_MAX", "plJson", "plAi", "plMake", "plAttach", "apiPlan", "apiPlanVerdicts", "apiPlanShop", "plShops", "plHead", "plFit", "plIsFood", "plSimpler", "plCheck", "plTotal", "plRun", "plContext", "plFoodShops", "plGoalFit", "apiPlanFix", "PL_CONTEXT", "PL_BLOCK_WAIT", "PL_BUSY_WAIT", "PL_SHOP_GAP", "PL_SHOP_PER_MIN", "PL_GOALS", "PL_SYSTEM", "PL_TRIES",
+  "cmpRobotsOk", "plNorm", "plAttr", "plAttrOk", "plMatch", "PL_MOTOR", "plPick", "plFacts", "plHard", "plRules", "plValidate", "plShortQ", "PL_FILLER", "plScale", "plKinds", "plSpecOut", "PL_SPEC", "plQty", "plPackN", "plPhraseAt", "plCacheKey", "PL_KEY", "PL_SRC", "PL_VER", "PL_QTY_MAX", "plJson", "plAi", "plMake", "plAttach", "apiPlan", "apiPlanVerdicts", "apiPlanShop", "plShops", "plHead", "plFit", "plIsFood", "plSimpler", "plCheck", "plTotal", "plRun", "plContext", "plFoodShops", "plGoalFit", "apiPlanFix", "PL_CONTEXT", "PL_BLOCK_WAIT", "PL_BUSY_WAIT", "PL_SHOP_GAP", "PL_SHOP_PER_MIN", "PL_GOALS", "PL_SYSTEM", "PL_TRIES",
   "dealScore", "dsRaw", "dsCompare", "publicDeal",
   "outParseSitemap", "outSlugTitle", "outTokens", "outLiveCheck", "outIsLive", "outLiveReset", "outDelete", "outCandSql", "outProductUrl", "outRobotsAllows", "outRobotsSitemaps", "outProductPage", "OUT_SITES", "outWordGroups", "outSearch", "cmpIdxBind", "apiOutdoorIndex", "ensureOutdoorTables", "OUT_FRESH_MS",
   "srchSplit", "srchNear", "srchUnit", "srchOtherModel", "srchOtherName", "srchPartOf", "srchToy", "srchGenericOk", "srchMoreQ", "srchOrder", "srchHead", "srchRrOrder", "srchRrReset", "SRCH_RR_OR_DAILY", "SRCH_VER",
@@ -37,7 +37,14 @@ export const NAMES = [
   "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL",
 ];
 
+// PLAN-CACHE: the planner source hash, the same as build.py plan_src_hash (sha256 of the two files' names and bytes, first 8 hex)
+export function planSrcHash(base = root) {
+  const h = createHash("sha256");
+  for (const f of ["src/planner.js", "src/plan_pick.js"]) h.update(Buffer.concat([Buffer.from(f + "\0"), readFileSync(new URL(f, base)), Buffer.from("\0")]));
+  return h.digest("hex").slice(0, 8);
+}
 const source = [
+  "const PL_SRC = " + JSON.stringify(planSrcHash()) + ";",
   "const FLM_FLYER = " + read("data/flm-flyer-2026-11-23.json") + ";",
   "const PNP_FLYER = " + read("data/pnp-flyer-2026-11-26.json") + ";",
   "const SPAR_FLYER = " + read("data/spar-flyer-2026-11-25.json") + ";",

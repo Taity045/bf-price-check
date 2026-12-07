@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
 """Build dist/worker.js (HTML inlined) and deploy_exec.js (Cloudflare MCP 'execute' payload)."""
-import json, pathlib
+import json, pathlib, hashlib, sys
 root = pathlib.Path(__file__).parent
+def plan_src_hash(base):
+    """PLAN-CACHE: a short hash of the planner's source (src/planner.js and src/plan_pick.js), built into the Worker as
+    PL_SRC. The plan cache key is PL_VER plus this hash, so any change to the planner makes the old cached plans unused.
+    Only the two files' bytes and their names in the repo: the same source gives the same hash on any path, at any time."""
+    h = hashlib.sha256()
+    for f in ("src/planner.js", "src/plan_pick.js"):
+        h.update(f.encode() + b"\0" + (pathlib.Path(base) / f).read_bytes() + b"\0")
+    return h.hexdigest()[:8]
+if __name__ == "__main__" and "--plan-hash" in sys.argv:
+    print(plan_src_hash(root)); sys.exit(0)
+PL_SRC = plan_src_hash(root)
 html = (root / "public/index.html").read_text()
 import html as htmllib, urllib.parse
 def picks_html(groups):
@@ -73,7 +84,7 @@ for f in sorted((root / "public/fonts").glob("*.woff2")):
     html = html.replace(f"/fonts/{f.name}", f"/fonts/{hashed}")
 font = (root / "src/og_font.js").read_text().replace("export const OG_FONT", "const OG_FONT")
 static = {n: base64.b64encode((root / "public" / n).read_bytes()).decode() for n in ["og-home.png", "og-home.jpg", "og-square.jpg", "favicon.ico", "apple-touch-icon.png"]}
-worker = flyer_js() + "const STATIC_IMG = " + json.dumps(static) + ";\nconst FONTS = " + json.dumps(fonts) + ";\nconst APP = " + json.dumps({"name": app_name, "js": APP_JS, "lazy_name": lazy_name, "lazy": LAZY_JS}) + ";\n" + (root / "src/shops.js").read_text() + "\n" + (root / "src/worker.js").read_text() + "\n" + (root / "src/readers.js").read_text() + "\n" + (root / "src/features.js").read_text() + "\n" + (root / "src/archive.js").read_text() + "\n" + OUTDOOR_SITEMAP_JS + "\n" + (root / "src/outdoor.js").read_text() + "\n" + (root / "src/daily.js").read_text() + "\n" + (root / "src/compare.js").read_text() + "\n" + (root / "src/search.js").read_text() + "\n" + (root / "src/assist.js").read_text() + "\n" + PLAN_PICK_JS + "\n" + (root / "src/planner.js").read_text() + "\n" + SCORE_JS + "\n" + (root / "src/flyer.js").read_text() + "\n" + (root / "src/home.js").read_text() + "\n" + (root / "src/og.js").read_text() + "\n" + (root / "src/stats.js").read_text() + "\n" + font + "\nconst HTML = " + json.dumps(html) + ";\n"
+worker = "const PL_SRC = " + json.dumps(PL_SRC) + ";\n" + flyer_js() + "const STATIC_IMG = " + json.dumps(static) + ";\nconst FONTS = " + json.dumps(fonts) + ";\nconst APP = " + json.dumps({"name": app_name, "js": APP_JS, "lazy_name": lazy_name, "lazy": LAZY_JS}) + ";\n" + (root / "src/shops.js").read_text() + "\n" + (root / "src/worker.js").read_text() + "\n" + (root / "src/readers.js").read_text() + "\n" + (root / "src/features.js").read_text() + "\n" + (root / "src/archive.js").read_text() + "\n" + OUTDOOR_SITEMAP_JS + "\n" + (root / "src/outdoor.js").read_text() + "\n" + (root / "src/daily.js").read_text() + "\n" + (root / "src/compare.js").read_text() + "\n" + (root / "src/search.js").read_text() + "\n" + (root / "src/assist.js").read_text() + "\n" + PLAN_PICK_JS + "\n" + (root / "src/planner.js").read_text() + "\n" + SCORE_JS + "\n" + (root / "src/flyer.js").read_text() + "\n" + (root / "src/home.js").read_text() + "\n" + (root / "src/og.js").read_text() + "\n" + (root / "src/stats.js").read_text() + "\n" + font + "\nconst HTML = " + json.dumps(html) + ";\n"
 (root / "dist").mkdir(exist_ok=True)
 def write_atomic(path, text):
     """Write to a temporary file, then rename it. Tests (and CI) run build.py in several processes at once while other
@@ -103,4 +114,4 @@ exec_js = f"""async () => {{
 }}
 """
 write_atomic(root / "deploy_exec.js", exec_js)
-print("html bytes", len(html)); print("worker bytes", len(worker))
+print("html bytes", len(html)); print("worker bytes", len(worker)); print("plan source hash", PL_SRC)
