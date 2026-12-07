@@ -32,6 +32,16 @@
     { "q": "airpods pro", "group": "electronics", "want": "\\bairpods\\b", "not": "\\b(cases?|covers?|tips|straps?|holders?)\\b" },
     { "q": "bike helmet", "group": "cycling", "want": "\\bhelmets?\\b", "not": "\\b(lights?|mounts?|stickers?|books?)\\b" },
     { "q": "bike lights", "group": "cycling", "want": "\\blights?\\b|\\blamps?\\b", "not": "\\b(mounts?|brackets?|books?)\\b" },
-    { "q": "29 inner tube", "group": "cycling", "want": "\\btubes?\\b", "not": "\\b(patch|levers?|books?)\\b" }
+    { "q": "29 inner tube", "group": "cycling", "want": "\\btubes?\\b", "not": "\\b(patch|levers?|books?)\\b" },
+    { "q": "grey tent", "group": "camping", "want": "\\btents?\\b", "not": "\\b(pegs?|poles?|lights?|lamps?|pet|dog|cat|kids?|play|teepee|toys?|books?|paperback)\\b" },
+    { "q": "k-way tent", "group": "camping", "want": "\\btents?\\b", "not": "\\b(pegs?|poles?|lights?|lamps?|pet|dog|cat|kids?|play|teepee|toys?|books?|paperback)\\b" },
+    { "q": "vango tent", "group": "camping", "want": "\\btents?\\b", "not": "\\b(pegs?|poles?|lights?|lamps?|pet|dog|cat|kids?|play|teepee|toys?|books?|paperback)\\b" },
+    { "q": "waterproof 2 person tent", "group": "camping", "want": "\\btents?\\b", "not": "\\b(pegs?|poles?|lights?|lamps?|pet|dog|cat|kids?|play|teepee|toys?|books?|paperback)\\b|(?<!\\d\\s*-\\s*)\\b[3-9]\\s*-?\\s*(person|people|man|p)\\b" },
+    { "q": "grey sleeping bag", "group": "camping", "want": "\\bsleeping bags?\\b", "not": "\\b(pet|dog|cat|kitty|puppy|baby|books?)\\b" },
+    { "q": "grey camping chair", "group": "camping", "want": "\\bchairs?\\b", "not": "\\b(covers?|cushions?|books?)\\b" },
+    { "q": "self inflating sleeping mat", "group": "camping", "want": "\\b(mat|mats|mattress|pad)\\b", "not": "(?<!with )(?<!with a )(?<!built-in )(?<!foot )\\bpumps?\\b|\\b(repair|covers?|pillows?|books?)\\b" },
+    { "q": "gravel bike", "group": "cycling", "want": "\\b(gravel|bikes?|bicycles?)\\b", "not": "\\b(rides|scotland|books?|paperback|guide|tubes?|tyres?|tires?|helmets?|lights?|locks?|pumps?|wheels?|bags?|saddles?)\\b" },
+    { "q": "baby stroller", "group": "baby", "want": "\\b(strollers?|prams?|pushchairs?|buggy|travel system)\\b", "not": "\\b(liner|footmuff|rain cover|covers?|organi[sz]er|hooks?|clips?|wheels?|cup holder|mosquito|nets?|sleeping bag|blanket|mat|pad|cushion)\\b" },
+    { "q": "iphone 16", "group": "electronics", "want": "\\biphone 16\\b", "not": "\\b(pro|plus|case|cover|charger|cable|screen|protector|stand|holder|glass)\\b" }
   ]
 }

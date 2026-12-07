@@ -185,6 +185,10 @@ function canonicalize(u) {
   for (const k of [...c.searchParams.keys()]) if (TRACKING.test(k)) c.searchParams.delete(k);
   c.searchParams.sort();
   // Takealot: the PLID identifies the product; only variant parameters change what is sold.
+  // AB-49: a colour choice (?colour_variant=) is removed: the product page with it has no price for us, and
+  // the PLID gives the product's price (the price of the colour Takealot shows first). Size and other
+  // variants still go to the page itself.
+  if (/(^|\.)takealot\.com$/.test(host)) c.searchParams.delete("colour_variant");
   if (/(^|\.)takealot\.com$/.test(host) && ![...c.searchParams.keys()].some((k) => /variant|sku/i.test(k))) {
     const m = c.pathname.match(/PLID(\d+)/i);
     if (m) return { canon: `https://www.takealot.com${c.pathname.replace(/\/+$/, "")}`, kind: "takealot", plid: m[1] };
@@ -1256,6 +1260,7 @@ export default {
       if (url.pathname === "/api/plan") return req.method === "GET" || req.method === "POST" ? await apiPlan(req, env, ctx) : json({ error: "method not allowed" }, 405);
       if (url.pathname === "/api/plan/verdicts") return await apiPlanVerdicts(req, env);
       if (url.pathname === "/api/plan/shop") return await apiPlanShop(req, env, ctx);
+      if (url.pathname === "/api/search/rerank") return await apiSearchRerank(req, env);   // AB-49 (off unless SEARCH_RERANK = "on")
       if (url.pathname === "/api/assist") return req.method === "GET" || req.method === "POST" ? statsTap(req, env, ctx, "assist", await apiAssist(req, env, ctx)) : json({ error: "method not allowed" }, 405);
       // AB-5: read-only daily totals (Bearer AGG_STATS_KEY; 404 without it)
       if (url.pathname === "/api/agg-stats") return await apiAggStats(req, env);

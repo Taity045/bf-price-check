@@ -31,6 +31,7 @@ export const NAMES = [
   "srchMedia", "srchMediaAsk", "srchBrandOnly", "renderOg", "ogMeta", "ogSearchMeta", "asJunkName", "asHeadNouns", "asHasNoun", "asNoTopTier", "asPlainAsk",
   "cmpRobotsOk", "plNorm", "plAttr", "plAttrOk", "plMatch", "PL_MOTOR", "plPick", "plFacts", "plHard", "plRules", "plValidate", "plShortQ", "PL_FILLER", "plJson", "plAi", "plMake", "plAttach", "apiPlan", "apiPlanVerdicts", "apiPlanShop", "plShops", "PL_SHOP_PER_MIN", "PL_GOALS", "PL_SYSTEM", "PL_TRIES",
   "dealScore", "dsRaw", "dsCompare", "publicDeal",
+  "srchSplit", "srchNear", "srchUnit", "srchOtherModel", "srchPartOf", "srchToy", "srchGenericOk", "srchMoreQ", "srchOrder", "srchHead", "srchRrOrder", "srchRrReset", "SRCH_RR_OR_DAILY", "SRCH_VER",
   "M_EVENTS", "statsTap", "AGG_FIELDS", "homeCatRules", "homeHeart", "homeCat", "homeKey", "homeDedupe",
   "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL",
 ];

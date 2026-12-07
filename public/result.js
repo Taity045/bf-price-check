@@ -741,6 +741,10 @@ async function search(q, c, opt = {}) {
   }
   const t0 = Date.now();
   let fellBack = false;
+  // AB-49: an AI order (plan.rerank, free models) for a search where the rules are not sure, asked once
+  let rrAsked = false, rrKeys = null;
+  const itKey = (it) => (it.flyer ? "flyer:" + it.id : it.url);
+  const lowConf = (its) => its.length >= 4 && (!plan.category || its.slice(0, 3).some((x) => x.tier || x.near || /^\s*generic\b/i.test(x.title)) || its.filter((x) => !x.tier && !x.near).length < 3);
   history.replaceState(null, "", "/?q=" + encodeURIComponent(plan.q).replace(/%20/g, "+") + "&c=" + c);
   $("result").classList.add("hidden"); $("assist").classList.add("hidden");
   S.classList.remove("hidden"); boxMode();
@@ -768,10 +772,22 @@ async function search(q, c, opt = {}) {
     // flyer deals share one link (the shop's home page): keep them apart by their id
     for (const s of shops) for (const it of ((results[s.id] || {}).items || [])) { const k = it.flyer ? "flyer:" + it.id : it.url; if (!seen.has(k)) { seen.add(k); items.push({ ...it, shop: s.name }); } }
     // a search for a main product (plan.device, src/search.js): the products themselves first, then lowest price
-    items.sort((a, b) => (a.rank || 0) - (b.rank || 0) || a.price - b.price);
+    // AB-49: then close matches (not all of the words; nearest first). A main product at less than 30% of the
+    // middle price of the main products (4 or more) is most likely a part or a toy: it goes one step down.
+    const main = items.filter((x) => !x.rank && !x.near).map((x) => x.price).sort((a, b) => a - b);
+    const mid = main.length >= 4 ? (main.length % 2 ? main[(main.length - 1) / 2] : (main[main.length / 2 - 1] + main[main.length / 2]) / 2) : 0;
+    for (const it of items) it.tier = (it.rank || 0) + (!it.rank && mid && it.price < 0.3 * mid ? 1 : 0);
+    items.sort((a, b) => a.tier - b.tier || (a.near || 0) - (b.near || 0) || a.price - b.price);
+    if (rrKeys) { const pos = new Map(rrKeys.map((k, i) => [k, i])); const top = items.filter((x) => pos.has(itKey(x))).sort((a, b) => pos.get(itKey(a)) - pos.get(itKey(b))); items.splice(0, items.length, ...top, ...items.filter((x) => !pos.has(itKey(x)))); }
+    if (plan.rerank && !rrAsked && done.length === shops.length && lowConf(items)) {
+      rrAsked = true;
+      const top = items.slice(0, 30);
+      fetch("/api/search/rerank", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: plan.q, c, items: top.map((x) => ({ t: x.title, p: x.price, s: x.shop })) }) })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.by !== "rules" && Array.isArray(d.order) && my === searchId) { rrKeys = d.order.map((i) => top[i] && itKey(top[i])).filter(Boolean); render(); } }).catch(() => {});
+    }
     const shown = items.slice(0, MAX_SHOWN);
     const dev = plan.device, hidden = done.reduce((n, s) => n + ((results[s.id] || {}).hidden || 0), 0);
-    const isLow = (it, i) => i === 0 && done.length === shops.length && !it.rank;
+    const isLow = (it, i) => i === 0 && done.length === shops.length && !it.tier && !it.near;
     // AB-43b: any search: accessories and parts after the products themselves
     const accAfter = !dev && items.some((x) => x.rank) && items.some((x) => !x.rank);
     const lowTxt = (it, i) => (isLow(it, i) && items.length > 1 ? (it.flyer && it.multi ? ` · lowest price for one, when you buy ${it.qty}` : dev ? ` · lowest price we found (${dev})` : " · lowest price we found") : "");
@@ -785,28 +801,20 @@ async function search(q, c, opt = {}) {
         + (it.fine ? `<div class="small fn fp">${esc(it.fine)}</div>` : "")
         + `<div class="sa"><span class="ftag">In-store flyer deal</span>${(it.badges || []).map((b) => `<span class="ftag card" title="Loyalty card deal">${esc(b)}</span>`).join("")}<a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">${esc(it.site || "Shop site")} ↗</a></div></li>`
       : `<li${isLow(it, i) ? ' class="low"' : ""}><div class="st">${esc(it.title)}</div>`
-      + `<div class="sm"><span class="sp num">${it.from ? "From " : ""}${esc(money(it.price, it.currency))}</span><span class="small">${esc(it.shop)}${esc(lowTxt(it, i))}</span></div>`
+      + `<div class="sm"><span class="sp num">${it.from ? "From " : ""}${esc(money(it.price, it.currency))}</span><span class="small">${esc(it.shop)}${esc(lowTxt(it, i))}${it.near ? '<span class="near" title="Not all of your words are in the name"> · close match</span>' : ""}</span></div>`
       + `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: it.url, name: it.title, shop: it.shop, p: it.from ? null : it.price, cur: it.currency, cc: c }, false, fk)}</div></li>`).join("");
     const shopsWith = new Set(items.map((x) => x.shop)).size;
     const fixed = plan.fixed ? `We searched for \u201c${plan.fixed}\u201d. ` : "";
     if (!shops.length) $("sStatus").textContent = "";
     else if (done.length < shops.length) $("sStatus").innerHTML = `<span class="spin"></span>Searching ${shops.length} shop${shops.length === 1 ? "" : "s"}… ${done.length} of ${shops.length} done.`;
-    else $("sStatus").textContent = items.length ? fixed + `${items.length > MAX_SHOWN ? `The ${MAX_SHOWN} lowest of ${items.length}` : items.length} product${items.length === 1 ? "" : "s"} at ${shopsWith} shop${shopsWith === 1 ? "" : "s"}, ${dev ? `${dev} first, then lowest price` : accAfter ? (items.some((x) => x.rank === 3) ? "main products first, then accessories, parts and books, lowest price first in each" : "main products first, then accessories and parts, lowest price first in each") : "lowest price first"}. The prices come from each shop now.${flyerNote(items)}` : "";
+    else $("sStatus").textContent = items.length ? fixed + `${items.length > MAX_SHOWN ? `The ${MAX_SHOWN} lowest of ${items.length}` : items.length} product${items.length === 1 ? "" : "s"} at ${shopsWith} shop${shopsWith === 1 ? "" : "s"}, ${dev ? `${dev} first, then lowest price` : accAfter ? (items.some((x) => x.rank === 3) ? "main products first, then accessories, parts and books, lowest price first in each" : "main products first, then accessories and parts, lowest price first in each") : "lowest price first"}.${items.some((x) => x.near) ? " Close matches (not all of your words are in the name) come after the full matches." : ""} The prices come from each shop now.${flyerNote(items)}` : "";
     if (done.length === shops.length && hidden) $("sStatus").textContent += `${items.length ? " " : ""}We did not show ${hidden} accessor${hidden === 1 ? "y" : "ies"}, games or covers. To find them, add the word to your search, for example \u201c${plan.accessory_example}\u201d.`;
     const empty = done.length === shops.length && !items.length;
     // AB-43: no product with all of the words: the AI Shopping Assistant searches for the same words (once), so a
     // search is never a dead end. Not when no shop could answer (then the AI can't search them either).
-    const answered = !shops.length || done.some((s) => ["ok", "none"].includes(results[s.id].status));
+    const answered = done.some((s) => ["ok", "none"].includes(results[s.id].status));
     // a shop that failed or was too slow: no AI fallback (it would search the same shops again); Ask AI instead stays
     const failed = done.some((s) => ["slow", "error", "busy", "blocked"].includes(results[s.id].status));
-    if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
-      fellBack = true;
-      assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
-      return;
-    }
-    $("sEmpty").classList.toggle("hidden", !empty);
-    $("sAskAi").classList.toggle("hidden", !(empty && shops.length && q.split(" ").length >= 3));
-    if (empty) $("sEmpty").textContent = shops.length ? SRCH_NONE : `We have no shops in ${where} that we can search for this. Paste a product link to check its price.`;
     const by = (st) => done.filter((s) => (Array.isArray(st) ? st : [st]).includes(results[s.id].status)).map((s) => s.name);
     const parts = [];
     const searched = by(["ok", "none"]);
@@ -821,6 +829,17 @@ async function search(q, c, opt = {}) {
     const nsTxt = NS_WHY.map(([w, t]) => [ns.filter((x) => x.why === w).map((x) => x.name), t]).filter(([n]) => n.length).map(([n, t]) => `${srchAnd(n)} (${t})`);
     if (nsTxt.length && done.length === shops.length) parts.push(`We can't search ${nsTxt.join("; ")}.`);
     $("sShops").textContent = parts.join(" ");
+    if (empty && plan.ai_fallback && answered && !failed && !fellBack && !opt.noAi) {
+      fellBack = true;
+      assist(q, c, { fallback: true, onFail: () => { S.classList.remove("hidden"); $("sEmpty").textContent = SRCH_NONE; $("sEmpty").classList.remove("hidden"); $("sAskAi").classList.remove("hidden"); } });
+      return;
+    }
+    $("sEmpty").classList.toggle("hidden", !empty);
+    $("sAskAi").classList.toggle("hidden", !(empty && answered && q.split(" ").length >= 3));
+    if (empty) {
+      if (!shops.length) $("sEmpty").textContent = `We have no shops in ${where} that we can search for this. Paste a product link to check its price.`;
+      else $("sEmpty").textContent = answered ? SRCH_NONE : "No shop could finish this search. Try again in a minute, or paste a product link.";
+    }
     // AB-43: enough products are in: the Search button works again while the slowest shops finish
     if (done.length === shops.length || (items.length >= SOFT_N && Date.now() - t0 >= SOFT_MS)) finish();
   };

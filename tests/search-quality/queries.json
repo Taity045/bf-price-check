@@ -1,0 +1,1147 @@
+[
+ {
+  "id": "cam-01",
+  "topic": "camping",
+  "query": "2 person tent",
+  "expectedType": "a 1-3 person camping tent",
+  "match": "\\btents?\\b(?!\\s*(pegs?|poles?|footprint|repair))",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\b([4-9]|1\\d)[ -]?(person|man|p)\\b|\\bfor\\b.*\\btents?\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-02",
+  "topic": "camping",
+  "query": "sleeping bag",
+  "expectedType": "a sleeping bag",
+  "match": "\\bsleeping[ -]?bags?\\b",
+  "accessoryOrWrong": "\\b(liner|liners|compression|stuff sack|storage|cover|bivvy|pillow|mat|mattress|toy|doll|kids? ?(sleeping)?|baby)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-03",
+  "topic": "camping",
+  "query": "self inflating mat",
+  "expectedType": "a self-inflating camping mat",
+  "match": "\\b(self[ -]?inflat\\w*|sleeping mat|camping mat|camp mat|air mat|mattress)\\b",
+  "accessoryOrWrong": "\\b(pump|repair|patch|valve|cover|sheet|bed ?sheet|yoga|gym|exercise|baby|play|pool|swimming|cot)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-04",
+  "topic": "camping",
+  "query": "cooler box",
+  "expectedType": "a cooler box / ice chest",
+  "match": "\\b(cooler|cooler ?box|coolbox|cool ?box|ice ?chest|ice box)\\b",
+  "accessoryOrWrong": "\\b(ice ?packs?|freezer bricks?|bag|bags|lunch|ice maker|replacement|lid|wheels? kit|cover)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Checkers",
+   "Cape Union Mart"
+  ]
+ },
+ {
+  "id": "cam-05",
+  "topic": "camping",
+  "query": "headlamp",
+  "expectedType": "a head torch / headlamp",
+  "match": "\\b(head ?lamps?|head ?torch(es)?|head ?lights?)\\b",
+  "accessoryOrWrong": "\\b(battery|batteries|charger|strap|bracket|holder|bike|car|truck|bulb|globe|led kit|motorcycle|helmet clip)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-06",
+  "topic": "camping",
+  "query": "gas canister",
+  "expectedType": "a camping gas canister / cartridge",
+  "match": "\\b(gas (canister|cartridge|cylinder|bottle)s?|(canister|cartridge)s?|butane|isobutane|lpg|gas refill)\\b",
+  "accessoryOrWrong": "\\b(stove|braai|burner|lantern|heater|regulator|hose|adapter|lighter|torch|cooker|geyser|bbq|grill|tent|jug|fridge)\\b(?!.*\\b(canister|cartridge)s?\\b)",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-07",
+  "topic": "camping",
+  "query": "camping chair",
+  "expectedType": "a folding camping chair",
+  "match": "\\b(camp(ing)?|folding|fold ?up|picnic|outdoor)\\b.*\\bchairs?\\b|\\bchairs?\\b.*\\b(camp(ing)?|folding|fold ?up|picnic|outdoor)\\b",
+  "accessoryOrWrong": "\\b(cover|cushion|office|gaming|dining|bar stool|high ?chair|car seat|toy|kids|baby|doll|lounger set|table)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "cam-08",
+  "topic": "camping",
+  "query": "camping lantern",
+  "expectedType": "a camping lantern / light",
+  "match": "\\b(lantern|camp(ing)? lights?|camping lamp|lamp)\\b",
+  "accessoryOrWrong": "\\b(mantle|bulb|globe|ceiling|desk|bedside|wall|street|garden|christmas|fairy|string|night ?light|baby|projector|salt|lava)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ]
+ },
+ {
+  "id": "hom-01",
+  "topic": "home office",
+  "query": "monitor 27 inch",
+  "expectedType": "a 27-inch computer monitor",
+  "match": "\\b27\\b.{0,20}\\b(monitor|display|ips|qhd|fhd|uhd|curved|gaming)\\b|\\b(monitor|display)\\b.{0,30}\\b27\\b|\\b27 ?(inch|in|\\\"|\u201d)",
+  "accessoryOrWrong": "\\b(arm|stand|mount|bracket|cable|cover|screen protector|wall|riser|tv|smart tv|laptop|all[- ]in[- ]one|desktop|imac|pc bundle|tablet)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ]
+ },
+ {
+  "id": "hom-02",
+  "topic": "home office",
+  "query": "office chair",
+  "expectedType": "an office / desk chair",
+  "match": "\\b(office|desk|executive|ergonomic|task|computer|gaming|mesh|swivel|manager|boss)\\b.{0,25}\\bchairs?\\b|\\bchairs?\\b.{0,25}\\b(office|ergonomic|gaming|swivel)\\b",
+  "accessoryOrWrong": "\\b(mat|cover|cushion|caster|castors|wheels?|gas lift|armrest|pad|back support|massage|lumbar|baby|doll|toy|dining|bar stool)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "@home",
+   "Hirsch's",
+   "Loot",
+   "Evetech"
+  ]
+ },
+ {
+  "id": "hom-03",
+  "topic": "home office",
+  "query": "webcam",
+  "expectedType": "a USB webcam",
+  "match": "\\bweb ?cams?\\b|\\bwebcam\\b",
+  "accessoryOrWrong": "\\b(cover|privacy|tripod|mount|stand|ring light|light|lens|security|ip camera|cctv|baby monitor|dash ?cam|action|doorbell|wifi camera|spy)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ]
+ },
+ {
+  "id": "hom-04",
+  "topic": "home office",
+  "query": "standing desk",
+  "expectedType": "a height-adjustable / standing desk",
+  "match": "\\b(standing|stand[- ]up|sit[- ]stand|height[- ]adjustable|electric)\\b.{0,25}\\bdesks?\\b|\\bdesks?\\b.{0,25}\\b(standing|height[- ]adjust\\w*|sit[- ]stand|electric)\\b",
+  "accessoryOrWrong": "\\b(converter|riser|mat|cable|tray|lamp|organi[sz]er|kids|children|toy|frame only|legs? only|motor|controller|handset|mat)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Hirsch's",
+   "@home",
+   "Evetech",
+   "Loot"
+  ]
+ },
+ {
+  "id": "hom-05",
+  "topic": "home office",
+  "query": "mechanical keyboard",
+  "expectedType": "a mechanical keyboard",
+  "match": "\\bmechanical\\b.{0,30}\\bkeyboards?\\b|\\bkeyboards?\\b.{0,40}\\bmechanical\\b",
+  "accessoryOrWrong": "\\b(keycaps?|switch(es)? set|switch tester|cable|wrist|palm rest|cover|case|dust|lube|puller|piano|midi|synth|toy|kids|ipad case|mouse combo|combo)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ]
+ },
+ {
+  "id": "hom-06",
+  "topic": "home office",
+  "query": "wireless mouse",
+  "expectedType": "a wireless computer mouse",
+  "match": "\\b(wireless|bluetooth|cordless|2\\.4 ?g)\\b.{0,30}\\bmouse\\b|\\bmouse\\b.{0,30}\\b(wireless|bluetooth|cordless)\\b",
+  "accessoryOrWrong": "\\b(mat|pad|bungee|feet|skates|keyboard (and|&) mouse|keyboard mouse|combo|set|kit|trap|toy|pet|cat|battery|dongle|receiver)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ]
+ },
+ {
+  "id": "hom-07",
+  "topic": "home office",
+  "query": "laptop stand",
+  "expectedType": "a laptop stand",
+  "match": "\\blap ?top\\b.{0,20}\\b(stand|riser|holder)\\b|\\b(stand|riser)\\b.{0,15}\\blaptops?\\b",
+  "accessoryOrWrong": "\\b(bag|backpack|sleeve|cooling pad|cooler|charger|cable|screen|skin|sticker|monitor stand|phone|tablet stand|ipad|desk lamp)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ]
+ },
+ {
+  "id": "bab-01",
+  "topic": "baby",
+  "query": "baby monitor",
+  "expectedType": "a baby monitor (audio/video)",
+  "match": "\\b(baby|video|audio|nursery)\\b.{0,20}\\bmonitors?\\b|\\bmonitors?\\b.{0,20}\\bbaby\\b",
+  "accessoryOrWrong": "\\b(camera only|mount|bracket|stand|charger|cable|breathing|movement|sensor pad|replacement|mattress|toy|doll|heart rate)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-02",
+  "topic": "baby",
+  "query": "car seat",
+  "expectedType": "a baby/child car seat",
+  "match": "\\b(car ?seats?|child seat|booster seat|infant carrier|group [0-3])\\b",
+  "accessoryOrWrong": "\\b(cover|protector|organi[sz]er|mirror|sun ?shade|seat cover|pram|stroller|toy|doll|mat|bag|isofix base only|rain cover|hook|cup holder|massage|dog|pet|cushion|gap filler)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-03",
+  "topic": "baby",
+  "query": "pram",
+  "expectedType": "a pram / stroller",
+  "match": "\\b(prams?|strollers?|pushchairs?|travel systems?|buggy|buggies)\\b",
+  "accessoryOrWrong": "\\b(rain ?cover|cover|bag|liner|organi[sz]er|hook|toy|doll|mosquito|net|wheel|replacement|footmuff|cup holder|clip|fan|mobile|canopy|handle|blanket|dog|pet|adapter)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-04",
+  "topic": "baby",
+  "query": "nappies size 3",
+  "expectedType": "disposable nappies/diapers, size 3",
+  "match": "\\b(nappies|nappy|diapers?|huggies|pampers|pull[- ]?ups|drypers|baby love|babylove|snuggles|joya|little one)\\b",
+  "accessoryOrWrong": "\\b(bag|bin|cream|rash|wipes?|changing|mat|pail|cloth|reusable|disposal|dispenser|caddy|cover|toy|doll|stacker|cake|organi[sz]er)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-05",
+  "topic": "baby",
+  "query": "baby bottle",
+  "expectedType": "a baby feeding bottle",
+  "match": "\\b(baby|feeding|infant|anti[- ]colic|newborn)\\b.{0,25}\\bbottles?\\b|\\bbottles?\\b.{0,25}\\b(baby|feeding|anti[- ]colic|newborn)\\b|\\b(avent|tommee tippee|nuk|dr\\.? brown'?s?|mam)\\b.{0,30}\\bbottles?\\b",
+  "accessoryOrWrong": "\\b(brush|steri\\w*|warmer|teat|teats?|nipple|nipples|cleaner|holder|bag|cooler|drying|cover|toy|doll|replacement|spare|travel kit|pump|formula)\\b(?!.*\\bbottles?\\b.*\\bset\\b)",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-06",
+  "topic": "baby",
+  "query": "baby cot",
+  "expectedType": "a baby cot / crib",
+  "match": "\\b(baby|travel|camping|nursery)?\\s*\\b(cots?|cribs?|bassinets?|moses basket|co[- ]sleepers?)\\b",
+  "accessoryOrWrong": "\\b(mattress|sheet|sheets|fitted|bumper|mobile|mosquito|net|toy|doll|duvet|bedding|blanket|lamp|canopy|protector|organi[sz]er|rail|cover|dog|pet|cat|cot bed)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bab-07",
+  "topic": "baby",
+  "query": "baby formula",
+  "expectedType": "infant formula milk",
+  "match": "\\b(infant formula|baby formula|follow[- ]on|formula milk|nan |nestogen|aptamil|lactogen|similac|enfamil|infacare|s-26|stage [1-3])\\b",
+  "accessoryOrWrong": "\\b(dispenser|maker|warmer|bottle|spoon|container|tin holder|scoop|bag|cereal|puree|porridge|toy|doll|steriliser|steriliser|pot)\\b",
+  "expectShops": [
+   "Baby City",
+   "Takealot",
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Pep",
+   "Babies R Us"
+  ]
+ },
+ {
+  "id": "bra-01",
+  "topic": "braai",
+  "query": "gas braai",
+  "expectedType": "a gas braai / BBQ",
+  "match": "\\b(gas|lpg)\\b.{0,30}\\b(braai|bbq|barbecue|grill)\\b|\\b(braai|bbq|barbecue)\\b.{0,30}\\bgas\\b",
+  "accessoryOrWrong": "\\b(cover|regulator|hose|cylinder|bottle|refill|burner only|replacement|tongs|brush|cleaner|grid|stone|plate|mat|lighter|starter|tool|apron|glove|spares?|thermometer|skewer|rotisserie|smoker box|pizza|knob|igniter|lava)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "bra-02",
+  "topic": "braai",
+  "query": "weber braai",
+  "expectedType": "a Weber braai (kettle/gas)",
+  "match": "\\bweber\\b.{0,40}\\b(braai|bbq|barbecue|kettle|grill|spirit|genesis|q\\b|go-?anywhere|smokey)\\b|\\b(braai|bbq|kettle)\\b.{0,30}\\bweber\\b",
+  "accessoryOrWrong": "\\b(cover|tongs|brush|cleaner|grid|grate|stone|chimney|starter|tool|apron|glove|spares?|thermometer|skewer|rotisserie|basket|cookbook|book|cookbook|handle|ash|smoker box|pizza|knob|igniter|lid hook|shelf|side table|hinge|wheel|plate|set|carry|kit|brick|briquettes?|charcoal|wood chips?|pellets?|rub|sauce|spice|seasoning)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "bra-03",
+  "topic": "braai",
+  "query": "braai tongs",
+  "expectedType": "braai / BBQ tongs",
+  "match": "\\btongs?\\b",
+  "accessoryOrWrong": "\\b(set|kit|apron|glove|grid|fork|spatula|brush|skewer|case|bbq set|braai set)\\b(?!.*tongs)|\\b(bbq|braai)\\b.*\\bset\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "bra-04",
+  "topic": "braai",
+  "query": "charcoal briquettes",
+  "expectedType": "braai charcoal / briquettes",
+  "match": "\\b(charcoal|briquettes?|lump wood|braai wood|hardwood|kameeldoring|sekelbos|rooikrans)\\b",
+  "accessoryOrWrong": "\\b(toothpaste|mask|soap|face|filter|cleanser|scrub|bag only|grill|braai stand|chimney|starter|lighter|fire ?lighters?|firelighters?|stove|burner|brush|apron|tongs|cover)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "bra-05",
+  "topic": "braai",
+  "query": "firelighters",
+  "expectedType": "braai firelighters / fire starters",
+  "match": "\\b(fire ?lighters?|fire ?starters?|lighter cubes?|ignite|lighter blocks?|kindling|flame starter|bbq starter)\\b",
+  "accessoryOrWrong": "\\b(lighter fluid|gas lighter|torch|chimney|braai set|grid|tongs|stove|burner|cover|apron|brush|charcoal|briquettes?)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "bra-06",
+  "topic": "braai",
+  "query": "braai grid",
+  "expectedType": "a braai / grill grid or grate",
+  "match": "\\b(braai|grill|bbq|barbecue|cooking)\\b.{0,15}\\b(grids?|grates?|grills?|racks?)\\b|\\bgrids?\\b",
+  "accessoryOrWrong": "\\b(brush|cleaner|cover|tongs|stand|set of tools|apron|glove|igniter|burner|knob|plate)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Pick n Pay",
+   "Builders Warehouse",
+   "Sportsmans Warehouse",
+   "Outdoor Warehouse"
+  ]
+ },
+ {
+  "id": "gro-01",
+  "topic": "groceries",
+  "query": "full cream milk 2l",
+  "expectedType": "2 litre full cream milk",
+  "match": "\\bmilk\\b",
+  "accessoryOrWrong": "\\b(chocolate|choc|shake|powder|cream|yoghurt|yogurt|custard|cheese|butter|ice cream|coffee|tea|bath|body|lotion|cleanser|soap|formula|oat|almond|soy|coconut|rice milk|condensed|evaporated|candle|cookie|biscuit|rusk|bar|sweet|tart|pudding|malt|caramel|mousse|jelly|toy)\\b(?!.*\\bmilk\\b.*\\b(2 ?l|2 ?litres?)\\b)",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-02",
+  "topic": "groceries",
+  "query": "eggs large 18",
+  "expectedType": "a tray of 18 large eggs",
+  "match": "\\beggs?\\b",
+  "accessoryOrWrong": "\\b(chocolate|easter|cadbury|noodles?|pasta|mayo|mayonnaise|powder|substitute|boiler|cooker|tray|holder|toy|candle|poacher|slicer|whisk|beater|timer|dye|egg ?cup|rack|carton only|plant|scented)\\b",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-03",
+  "topic": "groceries",
+  "query": "coca cola 2l",
+  "expectedType": "Coca-Cola 2 litre bottle",
+  "match": "\\bcoca[ -]?cola\\b|\\bcoke\\b",
+  "accessoryOrWrong": "\\b(glass|mug|cup|fridge|cooler|dispenser|toy|truck|tshirt|t-shirt|hoodie|cap|bear|keyring|towel|tray|poster|can radio|lego|figurine|plush|sign|tin sign|magnet|miniature|candy|gummy|gummies|sweets|jelly|cookie|biscuits?)\\b",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-04",
+  "topic": "groceries",
+  "query": "rooibos tea bags 80",
+  "expectedType": "rooibos teabags (80)",
+  "match": "\\brooibos\\b",
+  "accessoryOrWrong": "\\b(soap|lotion|cream|serum|shampoo|conditioner|body|face|hair|mask|scrub|candle|toner|mist|oil|latte|syrup|cleanser|wash|ice tea|iced tea|chai|cordial|cookie|biscuit|rusk|spice|rub|toothpaste|moisturis\\w+)\\b(?!.*\\b(bags?|loose|tea)\\b)",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-05",
+  "topic": "groceries",
+  "query": "basmati rice 2kg",
+  "expectedType": "basmati rice, around 2 kg",
+  "match": "\\brice\\b",
+  "accessoryOrWrong": "\\b(cooker|steamer|noodles?|cakes?|crackers?|crispies|krispies|cereal|flour|milk|vinegar|paper|bubbles|pudding|wine|bowl|spoon|measuring|bag only|cooker|krispie|snack|chips|protein|puffs?|malt|wafers?|bran oil|pasta|seasoning|spice|sushi kit|rack|dish|toy)\\b",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-06",
+  "topic": "groceries",
+  "query": "sunflower oil 2l",
+  "expectedType": "sunflower cooking oil, 2 litre",
+  "match": "\\b(sunflower|cooking|vegetable|canola|olive|fry|frying)\\b.{0,20}\\boil\\b|\\boil\\b.{0,20}\\b(sunflower|cooking|canola)\\b",
+  "accessoryOrWrong": "\\b(spray|pump|diffuser|essential|hair|face|body|massage|baby|bath|beard|engine|motor|lamp|heater|fryer|dispenser|bottle only|candle|serum|lotion|cream|massage|aromatherapy|cleanser|cleaning|lubricant|oil filter|perfume)\\b",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "gro-07",
+  "topic": "groceries",
+  "query": "toilet paper 9 roll",
+  "expectedType": "toilet paper, 9 rolls",
+  "match": "\\b(toilet (paper|tissue|rolls?)|loo roll|bathroom tissue|toilet tissue)\\b",
+  "accessoryOrWrong": "\\b(holder|dispenser|stand|cover|wipes?|bidet|brush|freshener|cleaner|bowl|seat|roll holder|spray|stool|plunger|toy|cardboard tube|kitchen towel|paper towel|cutter|safe)\\b",
+  "expectShops": [
+   "Checkers",
+   "Pick n Pay",
+   "Woolworths",
+   "Shoprite",
+   "Takealot",
+   "Clicks",
+   "Makro"
+  ]
+ },
+ {
+  "id": "ele-01",
+  "topic": "electronics",
+  "query": "AirPods 4",
+  "expectedType": "Apple AirPods 4 earbuds",
+  "match": "\\bair ?pods\\b.{0,20}\\b(4|4th|gen ?4|fourth)\\b|\\bair ?pods 4\\b",
+  "accessoryOrWrong": "\\b(case|cover|skin|strap|hook|holder|keychain|ear ?tips?|ear ?hooks?|ear ?covers?|protector|sleeve|pouch|charger|charging|cable|adapter|sticker|stand|wallet|lanyard|clip|cleaner|cleaning|pro|max|lanyard)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-02",
+  "topic": "electronics",
+  "query": "iPhone 16 128GB",
+  "expectedType": "Apple iPhone 16 128GB phone",
+  "match": "\\bi ?phone 16\\b(?!.{0,6}\\b(pro|plus|max|e)\\b).{0,60}\\b128 ?gb\\b|\\b128 ?gb\\b.{0,40}\\bi ?phone 16\\b(?!\\s*(pro|plus|max|e)\\b)|\\bi ?phone 16\\b(?!\\s*(pro|plus|max|e)\\b)",
+  "accessoryOrWrong": "\\b(case|cover|screen|protector|glass|charger|cable|adapter|holder|mount|skin|strap|lens|wallet|sleeve|pouch|magsafe|tempered|film|stand|ring|cleaner|sticker|battery|replacement|housing|dock|speaker|toy|dummy|mock)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-03",
+  "topic": "electronics",
+  "query": "Samsung Galaxy S24",
+  "expectedType": "Samsung Galaxy S24 phone",
+  "match": "\\bgalaxy s24\\b(?!\\s*(ultra|plus|\\+|fe)\\b)|\\bs24\\b(?!\\s*(ultra|plus|\\+|fe)\\b).{0,40}\\bgalaxy\\b|\\bsamsung\\b.{0,20}\\bs24\\b(?!\\s*(ultra|plus|\\+|fe)\\b)",
+  "accessoryOrWrong": "\\b(case|cover|screen|protector|glass|charger|cable|adapter|holder|mount|skin|strap|lens|wallet|sleeve|pouch|tempered|film|stand|ring|cleaner|sticker|battery|replacement|housing|dock|toy|dummy|mock)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-04",
+  "topic": "electronics",
+  "query": "ps5 slim",
+  "expectedType": "PlayStation 5 Slim console",
+  "match": "\\b(ps5|playstation 5)\\b.{0,40}\\b(slim|console|digital|disc)\\b|\\bconsole\\b.{0,30}\\b(ps5|playstation 5)\\b",
+  "accessoryOrWrong": "\\b(controller|dualsense|game|games|headset|charging|dock|stand|cover|skin|case|faceplate|plate|cable|hdmi|camera|remote|bundle with game|vertical|fan|ssd|storage|portal|pulse|edge|pro|disc drive|gift card|voucher|wallet|credit|subscription|plus)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-05",
+  "topic": "electronics",
+  "query": "55 inch smart tv",
+  "expectedType": "a 55-inch smart TV",
+  "match": "\\b55\\b.{0,30}\\b(tv|television|uhd|qled|oled|led|smart)\\b|\\b(tv|television)\\b.{0,30}\\b55\\b",
+  "accessoryOrWrong": "\\b(bracket|wall mount|mount|stand|cover|cable|remote|antenna|soundbar|stick|box|decoder|dvb|screen protector|trolley|cabinet|unit|replacement|backlight|hdmi|toy|dummy)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-06",
+  "topic": "electronics",
+  "query": "bluetooth speaker",
+  "expectedType": "a portable bluetooth speaker",
+  "match": "\\b(bluetooth|wireless|portable|party)\\b.{0,30}\\bspeakers?\\b|\\bspeakers?\\b.{0,25}\\b(bluetooth|wireless|portable)\\b|\\b(jbl|ue boom|boom|soundcore|marshall|bose|sony)\\b.{0,40}\\bspeaker\\b",
+  "accessoryOrWrong": "\\b(case|cover|strap|stand|mount|bag|pouch|cable|charger|adapter|bike mount|shower|replacement|toy|dummy|cleaner|ring)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-07",
+  "topic": "electronics",
+  "query": "power bank 20000mah",
+  "expectedType": "a 20000mAh power bank",
+  "match": "\\bpower ?banks?\\b.{0,40}\\b20 ?000 ?mah\\b|\\b20 ?000 ?mah\\b.{0,40}\\bpower ?banks?\\b|\\b20 ?000 ?mah\\b|\\bpower ?banks?\\b",
+  "accessoryOrWrong": "\\b(case|cover|pouch|bag|cable|cord|cables|charger only|wall charger|adapter|solar panel|replacement|cells?|battery holder|toy|dummy)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ]
+ },
+ {
+  "id": "ele-08",
+  "topic": "electronics",
+  "query": "air fryer",
+  "expectedType": "an air fryer",
+  "match": "\\bair ?fry(er|ers)\\b|\\bairfryer\\b",
+  "accessoryOrWrong": "\\b(liner|liners|paper|parchment|rack|tray|cover|accessor\\w*|cookbook|recipe|book|basket only|replacement|tongs|silicone|mat|spray|oil|toy|mini|pot|set of|cake|baking|pan|tin|skewer|foil|mould|mold)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Hirsch's",
+   "Loot",
+   "Takealot",
+   "Checkers",
+   "Mr Price Home"
+  ]
+ },
+ {
+  "id": "cyc-01",
+  "topic": "cycling",
+  "query": "bike helmet",
+  "expectedType": "a bicycle helmet",
+  "match": "\\b(bike|bicycle|cycling|cycle|mtb|road|mountain)\\b.{0,25}\\bhelmets?\\b|\\bhelmets?\\b.{0,25}\\b(bike|cycling|mtb|bicycle|road|mountain)\\b|\\b(giro|bell|poc|specialized|met|abus|kask|lazer|boll\u00e9|bolle|scott|smith|fox|uvex|catlike|oakley)\\b.{0,40}\\bhelmets?\\b",
+  "accessoryOrWrong": "\\b(visor|cover|lights?|bag|mirror|camera|strap|pads?|sticker|decal|lock|motorbike|motorcycle|moto|ski|snow|hard hat|construction|kids toy|doll|toy|equestrian|horse|skate|ram|riding hat|roller)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-02",
+  "topic": "cycling",
+  "query": "inner tube 700c",
+  "expectedType": "a 700c bicycle inner tube",
+  "match": "\\b(inner ?tubes?|tubes?)\\b.{0,40}\\b700\\b|\\b700\\b.{0,40}\\b(inner ?tubes?|tubes?)\\b|\\binner ?tubes?\\b",
+  "accessoryOrWrong": "\\b(tyre|tire|tubeless|sealant|lever|levers|patch|repair|kit|pump|valve extender|valve|rim tape|liner|wheel|rim|cassette|chain|toy|swim|pool|float|car|motorcycle|wheelbarrow|tubing|tubing)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-03",
+  "topic": "cycling",
+  "query": "gravel bike",
+  "expectedType": "a gravel bike (complete bike)",
+  "match": "\\bgravel\\b.{0,25}\\b(bikes?|bicycles?)\\b|\\b(bikes?|bicycles?)\\b.{0,25}\\bgravel\\b|\\bgravel\\b.{0,15}\\b(grx|lauf|diverge|crux|grail|topstone|checkpoint|fx|aspero|revolt|bad boy)\\b|\\b(grizl|grail|crux|diverge|aspero|topstone|checkpoint|revolt|cutthroat|kona rove|vision gravel)\\b",
+  "accessoryOrWrong": "\\b(tyre|tire|handlebars?|bars?|frame ?set|frameset|saddle|stem|wheels?|wheelset|bag|pump|lights?|helmet|shoes|shorts|jersey|rack|mudguards?|fenders?|pedals?|bottle|cage|computer|lock|trainer|kids|toy|cover|stand|lever|brake|crank|derailleur|shifter|chain|sealant|tape|cassette|fork|groupset|rim|hub|tube|mount|clipless)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-04",
+  "topic": "cycling",
+  "query": "bike pump",
+  "expectedType": "a bicycle pump",
+  "match": "\\b(bike|bicycle|cycle|floor|track|hand|mini|frame|foot|mtb)\\b.{0,20}\\bpumps?\\b|\\bpumps?\\b.{0,20}\\b(bike|bicycle|cycling)\\b",
+  "accessoryOrWrong": "\\b(head|adapter|valve|hose|gauge|replacement|spare|cartridge|co2|inflator|kit|gasket|rubber|o-?ring|bag|holder|mount|water|fuel|swimming pool|shock|suspension fork|toy|air mattress|car|truck|motorbike|breast|soap|sump)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-05",
+  "topic": "cycling",
+  "query": "bike lock",
+  "expectedType": "a bicycle lock",
+  "match": "\\b(bike|bicycle|cycle|cycling|d[- ]?lock|u[- ]?lock|chain|cable|folding|combination)\\b.{0,20}\\blocks?\\b|\\blocks?\\b.{0,20}\\b(bike|bicycle|cycle|cycling)\\b|\\b(kryptonite|abus|oxford|onguard|hiplok|litelok|trelock)\\b",
+  "accessoryOrWrong": "\\b(key|spare|replacement|bracket|holder|mount|cover|door|padlock only|safe|luggage|suitcase|steering|car|motorbike|motorcycle|gate|window|toy|disc brake|helmet)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-06",
+  "topic": "cycling",
+  "query": "bike light",
+  "expectedType": "a bicycle light (front/rear)",
+  "match": "\\b(bike|bicycle|cycle|cycling|front|rear|tail|handlebar|mtb)\\b.{0,20}\\b(lights?|lamps?)\\b|\\b(lights?|lamps?)\\b.{0,20}\\b(bike|bicycle|cycling)\\b|\\bcat ?eye\\b|\\blezyne\\b|\\bknog\\b|\\bmoon\\b.{0,20}\\blight\\b",
+  "accessoryOrWrong": "\\b(mount|bracket|holder|battery|batteries|charger|cable|helmet|car|truck|motorbike|motorcycle|head ?torch|headlamp|christmas|fairy|string|ceiling|garden|desk|toy|dummy|reflector only|strap|case|bag)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot",
+   "Sportsmans Warehouse"
+  ]
+ },
+ {
+  "id": "cyc-07",
+  "topic": "cycling",
+  "query": "cycling shorts",
+  "expectedType": "cycling shorts / bib shorts",
+  "match": "\\b(cycling|bike|bicycle|mtb|bib|padded|road)\\b.{0,20}\\bshorts?\\b|\\bbib ?(shorts?|tights?)\\b|\\bshorts?\\b.{0,20}\\b(cycling|padded|bib)\\b",
+  "accessoryOrWrong": "\\b(helmet|gloves|shoes|socks|jersey only|chamois cream|cream|bag|pump|lights?|pad insert|liner|undershorts?|kids toy|doll|swim|wetsuit|football|rugby|running|gym|yoga|fashion|denim)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Totalsports",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot"
+  ]
+ },
+ {
+  "id": "cax-01",
+  "topic": "camping-extra",
+  "query": "dome tent 2 person",
+  "expectedType": "a 1-3 person camping tent",
+  "match": "\\btents?\\b(?!\\s*(pegs?|poles?|footprint|repair))",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\b([4-9]|1\\d)[ -]?(person|man|p)\\b|\\bfor\\b.*\\btents?\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "note": "live evidence 6 Dec: found only one product"
+ },
+ {
+  "id": "cax-02",
+  "topic": "camping-extra",
+  "query": "cooler box 30l",
+  "expectedType": "a cooler box / ice chest",
+  "match": "\\b(cooler|cooler ?box|coolbox|cool ?box|ice ?chest|ice box)\\b",
+  "accessoryOrWrong": "\\b(ice ?packs?|freezer bricks?|bag|bags|lunch|ice maker|replacement|lid|wheels? kit|cover)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Checkers",
+   "Cape Union Mart"
+  ],
+  "note": "live evidence 6 Dec: found nothing"
+ },
+ {
+  "id": "cax-03",
+  "topic": "camping-extra",
+  "query": "first aid kit",
+  "expectedType": "a first aid kit",
+  "match": "\\bfirst[ -]?aid\\b",
+  "accessoryOrWrong": "\\b(book|manual|course|training|certificate|poster|sign|bag only|refill|plaster|bandage|dressing|wipes?|tape)\\b(?!.*kit)|\\b(book|manual|course|handbook)\\b",
+  "expectShops": [
+   "Takealot",
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Clicks",
+   "Dis-Chem",
+   "Cape Union Mart"
+  ],
+  "note": "live evidence: Loot returned books"
+ },
+ {
+  "id": "cax-04",
+  "topic": "camping-extra",
+  "query": "tarp 3x3m",
+  "expectedType": "a tarpaulin / camping tarp",
+  "match": "\\b(tarp|tarpaulin|ground ?sheet|tarps)\\b",
+  "accessoryOrWrong": "\\b(suction|hook|clip|clamp|peg|rope|strap|cover for|car cover|pool cover|rain cover|toy|bike cover)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "note": "live evidence: Loot returned suction cups"
+ },
+ {
+  "id": "att-01",
+  "topic": "attributes",
+  "query": "grey sleeping bag",
+  "expectedType": "a sleeping bag",
+  "match": "\\bsleeping[ -]?bags?\\b",
+  "accessoryOrWrong": "\\b(liner|liners|compression|stuff sack|storage|cover|bivvy|pillow|mat|mattress|toy|doll|kids? ?(sleeping)?|baby)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "attr": "\\b(gr[ae]y|charcoal|silver)\\b",
+  "attrName": "grey"
+ },
+ {
+  "id": "att-02",
+  "topic": "attributes",
+  "query": "waterproof 2 person tent 3000mm",
+  "expectedType": "a 1-3 person camping tent",
+  "match": "\\btents?\\b(?!\\s*(pegs?|poles?|footprint|repair))",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\b([4-9]|1\\d)[ -]?(person|man|p)\\b|\\bfor\\b.*\\btents?\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "attr": "\\b(waterproof|3000 ?mm|3000|rain ?fly|hydrostatic)\\b",
+  "attrName": "waterproof/3000mm"
+ },
+ {
+  "id": "att-03",
+  "topic": "attributes",
+  "query": "black office chair",
+  "expectedType": "an office / desk chair",
+  "match": "\\b(office|desk|executive|ergonomic|task|computer|gaming|mesh|swivel|manager|boss)\\b.{0,25}\\bchairs?\\b|\\bchairs?\\b.{0,25}\\b(office|ergonomic|gaming|swivel)\\b",
+  "accessoryOrWrong": "\\b(mat|cover|cushion|caster|castors|wheels?|gas lift|armrest|pad|back support|massage|lumbar|baby|doll|toy|dining|bar stool)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "@home",
+   "Hirsch's",
+   "Loot",
+   "Evetech"
+  ],
+  "attr": "\\bblack\\b",
+  "attrName": "black"
+ },
+ {
+  "id": "att-04",
+  "topic": "attributes",
+  "query": "144hz 27 inch monitor",
+  "expectedType": "a 27-inch computer monitor",
+  "match": "\\b27\\b.{0,20}\\b(monitor|display|ips|qhd|fhd|uhd|curved|gaming)\\b|\\b(monitor|display)\\b.{0,30}\\b27\\b|\\b27 ?(inch|in|\\\"|\u201d)",
+  "accessoryOrWrong": "\\b(arm|stand|mount|bracket|cable|cover|screen protector|wall|riser|tv|smart tv|laptop|all[- ]in[- ]one|desktop|imac|pc bundle|tablet)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Makro",
+   "Game",
+   "Loot"
+  ],
+  "attr": "\\b144 ?hz\\b",
+  "attrName": "144Hz"
+ },
+ {
+  "id": "att-05",
+  "topic": "attributes",
+  "query": "iPhone 16 black 128GB",
+  "expectedType": "Apple iPhone 16 128GB phone",
+  "match": "\\bi ?phone 16\\b(?!.{0,6}\\b(pro|plus|max|e)\\b).{0,60}\\b128 ?gb\\b|\\b128 ?gb\\b.{0,40}\\bi ?phone 16\\b(?!\\s*(pro|plus|max|e)\\b)|\\bi ?phone 16\\b(?!\\s*(pro|plus|max|e)\\b)",
+  "accessoryOrWrong": "\\b(case|cover|screen|protector|glass|charger|cable|adapter|holder|mount|skin|strap|lens|wallet|sleeve|pouch|magsafe|tempered|film|stand|ring|cleaner|sticker|battery|replacement|housing|dock|speaker|toy|dummy|mock)\\b",
+  "expectShops": [
+   "Takealot",
+   "Incredible Connection",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "Loot",
+   "Makro",
+   "Game",
+   "Hirsch's"
+  ],
+  "attr": "\\bblack\\b",
+  "attrName": "black"
+ },
+ {
+  "id": "att-06",
+  "topic": "attributes",
+  "query": "red cooler box 25l",
+  "expectedType": "a cooler box / ice chest",
+  "match": "\\b(cooler|cooler ?box|coolbox|cool ?box|ice ?chest|ice box)\\b",
+  "accessoryOrWrong": "\\b(ice ?packs?|freezer bricks?|bag|bags|lunch|ice maker|replacement|lid|wheels? kit|cover)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Checkers",
+   "Cape Union Mart"
+  ],
+  "attr": "\\bred\\b",
+  "attrName": "red"
+ },
+ {
+  "id": "att-07",
+  "topic": "attributes",
+  "query": "grey camping chair",
+  "expectedType": "a folding camping chair",
+  "match": "\\b(camp(ing)?|folding|fold ?up|picnic|outdoor)\\b.*\\bchairs?\\b|\\bchairs?\\b.*\\b(camp(ing)?|folding|fold ?up|picnic|outdoor)\\b",
+  "accessoryOrWrong": "\\b(cover|cushion|office|gaming|dining|bar stool|high ?chair|car seat|toy|kids|baby|doll|lounger set|table)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "attr": "\\b(gr[ae]y|charcoal)\\b",
+  "attrName": "grey"
+ },
+ {
+  "id": "tnt-01",
+  "topic": "tents-cbo",
+  "query": "grey tent",
+  "expectedType": "a camping tent (grey)",
+  "match": "\\btents?\\b(?!\\s*(pegs?|poles?|footprint|repair))",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\bfor\\b.*\\btents?\\b|\\b(cat|dog|pet|kids?|children|play ?(tent|house)|teepee|tipi|princess|castle|toy)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "attr": "\\b(gr[ae]y|charcoal|slate|graphite)\\b",
+  "attrName": "grey",
+  "note": "CBO 6 Dec: returned a kids play tent and a cat tent"
+ },
+ {
+  "id": "tnt-02",
+  "topic": "tents-cbo",
+  "query": "k-way tent",
+  "expectedType": "a K-Way camping tent",
+  "match": "\\bk[- ]?way\\b.*\\btents?\\b|\\btents?\\b.*\\bk[- ]?way\\b",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\bfor\\b.*\\btents?\\b|\\b(cat|dog|pet|kids?|children|play ?(tent|house)|teepee|tipi|princess|castle|toy)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "note": "CBO 6 Dec brand + category query"
+ },
+ {
+  "id": "tnt-03",
+  "topic": "tents-cbo",
+  "query": "vango tent",
+  "expectedType": "a Vango camping tent",
+  "match": "\\bvango\\b.*\\btents?\\b|\\btents?\\b.*\\bvango\\b",
+  "accessoryOrWrong": "\\b(pegs?|poles?|footprints?|groundsheets?|repair|seam|tarp|lantern|light|fan|heater|cleaner|waterproofer|gazebo|toy|play|kids?)\\b|\\bfor\\b.*\\btents?\\b|\\b(cat|dog|pet|kids?|children|play ?(tent|house)|teepee|tipi|princess|castle|toy)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "note": "CBO 6 Dec brand + category query"
+ },
+ {
+  "id": "lnk-01",
+  "topic": "links",
+  "kind": "link",
+  "query": "https://www.takealot.com/naturehike-p-series-2p-tent/PLID100208044?colour_variant=LightSlateGray",
+  "expectedType": "a price for the Takealot product (colour variant link)",
+  "match": ".",
+  "accessoryOrWrong": "",
+  "expectShops": [
+   "Takealot"
+  ],
+  "note": "CBO 6 Dec: ?colour_variant= link gave no price"
+ }
+]

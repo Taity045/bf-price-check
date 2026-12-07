@@ -28,16 +28,16 @@ const CMP_MAX_DETAILS = 3;            // product-detail reads per shop per produ
 // Shops we can search. kind = how we search; sells = kinds of products (see cmpCategory); brands = brand-only shops.
 const CMP_SHOPS = [
   { id: "takealot", name: "Takealot", cur: "ZAR", hosts: ["takealot.com"], kind: "takealot", sells: ["*"] },
-  { id: "loot", name: "Loot", cur: "ZAR", hosts: ["loot.co.za"], kind: "loot", base: "https://www.loot.co.za", sells: ["*"] },
+  { id: "loot", name: "Loot", cur: "ZAR", hosts: ["loot.co.za"], kind: "loot", base: "https://www.loot.co.za", timeout: 25000, sells: ["*"] },   // AB-49: often slower than 15 s (it goes on in the background)
   { id: "evetech", name: "Evetech", cur: "ZAR", hosts: ["evetech.co.za"], kind: "evetech", base: "https://www.evetech.co.za", sells: ["computer", "electronics"] },
   { id: "computermania", name: "Computer Mania", cur: "ZAR", hosts: ["computermania.co.za"], kind: "shopify", base: "https://computermania.co.za", sells: ["computer", "electronics", "appliances"] },
   { id: "matrix", name: "Matrix Warehouse", cur: "ZAR", hosts: ["matrixwarehouse.co.za"], kind: "shopify", base: "https://matrixwarehouse.co.za", sells: ["computer", "electronics"] },
   { id: "firstshop", name: "First Shop", cur: "ZAR", hosts: ["firstshop.co.za"], kind: "shopify", base: "https://www.firstshop.co.za", sells: ["computer", "electronics", "appliances"] },
-  { id: "hirschs", name: "Hirsch's", cur: "ZAR", hosts: ["hirschs.co.za"], kind: "magento", gql: "special", base: "https://www.hirschs.co.za", sells: ["appliances", "electronics"] },
-  { id: "okfurniture", name: "OK Furniture", cur: "ZAR", hosts: ["okfurniture.co.za"], kind: "magento", base: "https://www.okfurniture.co.za", off: "robots", sells: ["appliances", "electronics", "home"] },
+  { id: "hirschs", name: "Hirsch's", cur: "ZAR", hosts: ["hirschs.co.za"], kind: "magento", gql: "special", base: "https://www.hirschs.co.za", sells: ["appliances", "electronics", "braai"] },
+  { id: "okfurniture", name: "OK Furniture", cur: "ZAR", hosts: ["okfurniture.co.za"], kind: "magento", base: "https://www.okfurniture.co.za", off: "robots", sells: ["appliances", "electronics", "home", "furniture"] },
   { id: "toysrus", name: "Toys R Us", cur: "ZAR", hosts: ["toysrus.co.za"], kind: "magento", base: "https://www.toysrus.co.za", off: "robots", sells: ["toys", "baby", "electronics"] },
   { id: "babiesrus", name: "Babies R Us", cur: "ZAR", hosts: ["babiesrus.co.za"], kind: "magento", base: "https://www.babiesrus.co.za", off: "robots", sells: ["baby"] },
-  { id: "bash", name: "Bash (TFG)", cur: "ZAR", hosts: ["bash.com", "zando.co.za", "foschini.co.za", "americanswiss.co.za", "sportscene.co.za", "totalsports.co.za", "markham.co.za", "volpes.co.za", "hi-online.co.za"], kind: "vtex", base: "https://bash.com", sells: ["fashion", "beauty", "electronics", "home"] },
+  { id: "bash", name: "Bash (TFG)", cur: "ZAR", hosts: ["bash.com", "zando.co.za", "foschini.co.za", "americanswiss.co.za", "sportscene.co.za", "totalsports.co.za", "markham.co.za", "volpes.co.za", "hi-online.co.za"], kind: "vtex", base: "https://bash.com", sells: ["fashion", "beauty", "electronics", "home", "camping", "sport"] },
   { id: "superbalist", name: "Superbalist", cur: "ZAR", hosts: ["superbalist.com"], kind: "ldlist", search: "https://superbalist.com/search?q={q}", off: "robots", sells: ["fashion", "beauty", "home"] },
   { id: "studio88", name: "Studio 88", cur: "ZAR", hosts: ["studio-88.co.za"], kind: "magento", base: "https://www.studio-88.co.za", off: "robots", sells: ["fashion"] },
   { id: "puma", name: "PUMA ZA", cur: "ZAR", hosts: ["za.puma.com"], kind: "ldlist", search: "https://za.puma.com/search?q={q}", sells: ["fashion"], brands: ["puma"] },
@@ -55,7 +55,7 @@ const CMP_SHOPS = [
   { id: "bicyclepower", name: "Bicycle Power", cur: "ZAR", hosts: ["bicyclepower.co.za"], kind: "woo", base: "https://bicyclepower.co.za", sells: ["cycling"] },
   { id: "evobikes", name: "Evo Bikes", cur: "ZAR", hosts: ["evobikes.co.za"], kind: "woo", base: "https://evobikes.co.za", sells: ["cycling"] },
   // Groceries, household and toiletries (South Africa). Both ask for 10 s between requests (Crawl-delay).
-  { id: "pnp", name: "Pick n Pay", cur: "ZAR", hosts: ["pnp.co.za"], kind: "pnp", base: "https://www.pnp.co.za", slow: true, grocer: true, sells: ["groceries", "beauty", "baby", "liquor"] },
+  { id: "pnp", name: "Pick n Pay", cur: "ZAR", hosts: ["pnp.co.za"], kind: "pnp", base: "https://www.pnp.co.za", slow: true, grocer: true, sells: ["groceries", "beauty", "baby", "liquor", "braai"] },
   { id: "clicks", name: "Clicks", cur: "ZAR", hosts: ["clicks.co.za"], kind: "clicks", base: "https://clicks.co.za", slow: true, grocer: true, sells: ["groceries", "beauty", "baby"] },
   // Food Lover's Market: not a site search. Its printed Black Friday flyer (Western Cape) is built into the Worker
   // (src/flyer.js, FLM_FLYER), and it shows only while the flyer is valid. In-store deals: no product pages.
@@ -92,6 +92,12 @@ const CMP_NOT_SEARCHED = {
     // general: they sell every kind of product, so a search names them whatever the kind (src/search.js srchPlan)
     { name: "Makro", hosts: ["makro.co.za"], why: "blocks", general: true },              // bot check (PerimeterX); robots.txt disallows search
     { name: "Game", hosts: ["game.co.za"], why: "blocks", general: true },
+    // AB-49: outdoor and sport shops. robots.txt asks tools not to use their search (Outdoor Warehouse and
+    // Sportsmans Warehouse: Disallow /*?; Cape Union Mart: /*search; Decathlon: /search/ and *?q=).
+    { name: "Outdoor Warehouse", hosts: ["outdoorwarehouse.co.za"], why: "robots", cats: ["camping", "braai", "sport"] },
+    { name: "Sportsmans Warehouse", hosts: ["sportsmanswarehouse.co.za"], why: "robots", cats: ["camping", "sport", "cycling"] },
+    { name: "Cape Union Mart", hosts: ["capeunionmart.co.za"], why: "robots", cats: ["camping"] },
+    { name: "Decathlon", hosts: ["decathlon.co.za"], why: "robots", cats: ["camping", "sport", "cycling"] },
     { name: "Amazon South Africa", hosts: ["amazon.co.za"], why: "blocks", cats: ["computer", "electronics", "appliances", "toys", "books", "home"] },   // bot check (captcha page) on product pages                // bot check (PerimeterX); robots.txt disallows search
   ],
   GBP: [
@@ -278,14 +284,25 @@ const CMP_CATS = [
   // the electrical kinds (dishwasher tablets, oven chips). Not machines (cmpCatOf: CMP_NOT_GROCERY).
   ["groceries", /\b(groceries|grocery|food cupboard|pantry|beverages?|soft drinks?|cold ?drinks?|cooldrinks?|fizzy drinks?|energy drinks?|juices?|cordials?|squash|mineral water|sparkling water|still water|spring water|coffee|instant coffee|coffee beans|coffee pods|coffee capsules|tea ?bags?|rooibos|hot drinks|hot chocolate|cereals?|oats|muesli|granola|cornflakes|weet-?bix|rusks|biscuits?|cookies|crackers|chocolates?|slabs?|sweets|candy|chewing gum|chips|crisps|snacks?|popcorn|sugar|flour|rice|pasta|spaghetti|noodles|maize meal|mealie meal|sauces?|ketchup|mayonnaise|mayo|chutney|peanut butter|jam|spreads?|margarine|butter|cheese|yoghurts?|yogurts?|custard|jelly|soups?|stock cubes|spices?|seasoning|salt|vinegar|cooking oil|olive oil|sunflower oil|canola oil|baked beans|beans|tuna|pilchards|sardines|corned beef|canned food|tinned|frozen|ice cream|bakery|bread|dairy|fresh milk|long life milk|full cream milk|milk powder|creamer|eggs|ginger beer|root beer|tonic water|soda water|lemonade|cola|household|cleaning|cleaners?|laundry|washing powder|washing liquid|detergents?|fabric softener|fabric conditioner|bleach|dishwashing|dishwasher tablets|dish ?wash|toilet paper|toilet rolls?|tissues|paper towels?|kitchen towels?|serviettes|refuse bags|bin bags|cling ?wrap|foil|disinfectant|surface spray|air fresheners?|insect spray|pet food|dog food|cat food|toiletries|personal care|oral care|toothpaste|mouthwash|dental floss|deodorants?|roll-?on|antiperspirant|body wash|shower gel|bath soap|soap bars?|soap|hand wash|hand soap|sanitary pads|tampons|panty liners|shaving (?:cream|gel|foam)|razor blades|disposable razors|cotton wool|cotton buds|petroleum jelly|aqueous cream|lip balm|wipes|baby wipes|coca-?cola|coke|fanta|sprite|pepsi|stoney|sparletta|appletiser|grapetiser|red bull|monster energy|powerade|energade|nescafe|ricoffy|frisco|jacobs|douwe egberts|lipton|five roses|joko|freshpak|twinings|pg tips|yorkshire tea|milo|nesquik|kelloggs?|jungle oats|bokomo|futurelife|pronutro|cadbury|lindt|ferrero|kit ?kat|oreo|beacon|lays|doritos|pringles|nik naks|willards|heinz|knorr|all gold|lucky star|tastic|spekko|iwisa|white star|albany|sasko|blue ribbon|clover|parmalat|danone|lancewood|rama|flora|stork|crosse (?:and|&) blackwell|mrs balls|royco|aromat|robertsons|maggi|huggies|pampers|kotex|stayfree|lil-?lets|colgate|aquafresh|sensodyne|close-?up|listerine|protex|lifebuoy|palmolive|vaseline|rexona|mitchum|sunlight|omo|ariel|persil|sta-?soft|jik|domestos|harpic|handy andy|mr muscle|dettol|glade|airwick|baygon|walkers|mcvities|kenco|warburtons|hovis|bisto)\b/],
   ["liquor", /\b(whisk(?:e)?y|gin|vodka|wine|brandy|rum|beer|cider|champagne|tequila|liqueur|bourbon|cognac|sherry|port|merlot|shiraz|pinotage|chardonnay|sauvignon|cabernet)\b/],
-  ["computer", /\b(laptop|notebook|chromebook|macbook|ssd|nvme|hdd|ddr\d|ram|graphics card|gpu|rtx|gtx|radeon|ryzen|intel core|motherboard|monitor|keyboard|mouse|router|mesh|printer|ink|toner|flash drive|memory card|micro ?sd|webcam|desktop pc|gaming pc|power supply|psu|cpu cooler|nas|ups)\b/],
+  // AB-49: baby before computer and electronics ("baby monitor" is not a computer monitor, "baby camera" not a camera)
+  ["baby", /\b(pram|stroller|pushchair|car seat|nappy|nappies|diaper|baby|infant formula|feeding bottle|pacifier|dummy|cot|baby monitor)\b/],
+  // AB-49: camping and outdoor, braai, sport. Before computer, electronics and appliances ("camping stove",
+  // "head torch", "camping fan"), before home and furniture ("camping chair", "camping table", "cooler box").
+  // a play tent is a toy (before camping)
+  ["toys", /\b(?:toy|play|kids|childrens?) (?:tents?|teepees?|tipis?)\b|\b(?:teepees?|tipis?|wigwams?)\b/],
+  ["camping", /\b(tents?|gazebos?|camping|camper|campsite|hiking|backpacking|trekking|sleeping bags?|sleeping mats?|sleeping pads?|self[- ]inflating|air mattress|headlamps?|head ?torch(?:es)?|lanterns?|tarps?|tarpaulins?|cooler ?box(?:es)?|cool ?box(?:es)?|ice ?box(?:es)?|cooler bags?|gas cartridges?|gas canisters?|camp (?:chair|table|stove|bed|kitchen)|stretcher bed|hydration (?:pack|bladder)|water bladder|first aid kit)\b/],
+  ["braai", /\b(braais?|braai\w*|bbq|barbecue|barbeque|charcoal|briquettes?|firelighters?|fire ?lighters?|fire ?starters?|kettle grill|weber|skottel|braai ?(?:tongs|grid|stand|wood))\b/],
+  ["sport", /\b(sports?|gym|dumbbells?|kettlebells?|barbells?|weight plates?|yoga|pilates|skipping rope|jump rope|treadmill|exercise|rugby|cricket|soccer|netball|tennis|padel|squash rackets?|golf|boxing|hockey|swimming|goggles|wetsuit|surf ?boards?|bodyboards?)\b/],
+  ["computer", /\b(computers?|laptop|notebook|chromebook|macbook|ssd|nvme|hdd|ddr\d|ram|graphics card|gpu|rtx|gtx|radeon|ryzen|intel core|motherboard|monitor|keyboard|mouse|router|mesh|printer|ink|toner|flash drive|memory card|micro ?sd|webcam|desktop pc|gaming pc|power supply|psu|cpu cooler|nas|ups)\b/],
   ["electronics", /\b(phone|iphone|smartphone|galaxy|pixel|tablet|ipad|airpods|ear ?buds|earphones|headphones|headset|speaker|soundbar|tv|television|oled|qled|ps5|ps4|xbox|nintendo|switch 2|console|smart ?watch|watch|apple watch|fitness tracker|camera|gopro|drone|kindle|power ?bank|charger|bluetooth|projector|e-?reader|tracker|airtag|homepod|echo|chromecast|fire tv)\b/],
   ["appliances", /\b(air ?fryer|fryer|kettle|toaster|microwave|fridge|refrigerator|freezer|washing machine|washer|tumble dryer|dishwasher|vacuum|blender|mixer|food processor|coffee machine|espresso|nespresso|iron|steamer|heater|fan|air ?con(?:ditioner)?|stove|oven|hob|juicer|slow cooker|pressure cooker|multi ?cooker|rice cooker|hair ?dryer|straightener|shaver|trimmer|electric toothbrush|sonic toothbrush|purifier|dehumidifier|humidifier)\b/],
   ["toys", /\b(lego|toy|toys|doll|barbie|hot wheels|puzzle|board game|nerf|playset|action figure|plush|duplo|playmobil|ride[- ]on|scooter|rc car|remote control car|beyblade|pokemon cards?)\b/],
-  ["baby", /\b(pram|stroller|car seat|nappy|nappies|diaper|baby|infant formula|feeding bottle|pacifier|dummy|cot|camping cot|baby monitor)\b/],
   ["fashion", /\b(shoes?|sneakers?|trainers?|boots?|sandals?|slides?|slippers?|heels|loafers?|t-?shirt|tee|shirt|jeans|dress|jacket|hoodie|sweater|jumper|shorts|socks|cap|beanie|tights|leggings|bra|briefs|boxers|trousers|pants|skirt|blazer|coat|tracksuit|joggers|backpack|handbag|wallet|sunglasses|air force|air max|jordan|dunk|yeezy|ultraboost|samba|gazelle|stan smith|chuck taylor|old skool|gel[- ]\w+)\b/],
   ["beauty", /\b(perfume|eau de|edp|edt|parfum|cologne|fragrance|moisturi[sz]er|serum|cleanser|toner|sunscreen|spf|lipstick|mascara|foundation|concealer|shampoo|conditioner|skincare|cerave|la roche|the ordinary|nivea|body lotion|face wash|hair oil|nail polish)\b/],
-  ["home", /\b(duvet|pillow|towel|bedding|sheet set|cookware|frying pan|pot set|knife|cutlery|glassware|mug|dinner set|curtain|rug|lamp|mattress|bed|sofa|chair|table|storage|organiser|candle|cushion|braai|gas braai|cooler box)\b/],
+  ["home", /\b(duvet|pillow|towel|bedding|sheet set|cookware|frying pan|table ?cloths?|placemats?|pot set|knife|cutlery|glassware|mug|dinner set|curtain|rug|lamp|mattress|bedding|storage|organiser|candle|cushion)\b/],
+  // AB-49: furniture apart from homeware (office chairs and desks are not computer gear). After home:
+  // "desk lamp", "chair cushion" and "table cloth" are homeware
+  ["furniture", /\b(chairs?|desks?|standing desk|sofas?|couch(?:es)?|tables?|bookshel(?:f|ves)|bookcases?|wardrobes?|beds?|bed ?frames?|bed ?bases?|ottomans?|bar ?stools?|stools?|recliners?|tv (?:stand|unit|cabinet)|cabinets?|dressers?|chest of drawers|furniture)\b/],
 ];
 // Not a bike-shop item even with "bike" in the name.
 const CMP_LIQUOR = /\b(whisk(?:e)?y|gin|vodka|wine|brandy|rum|beer|cider|champagne|tequila|liqueur|bourbon|cognac|sherry|merlot|shiraz|pinotage|chardonnay|sauvignon|cabernet|lager)\b/;
@@ -334,7 +351,7 @@ function cmpCategory(id) {
 // How to name the shops we searched for a kind of product.
 // What to call the specialist shops for a kind of product ("5 bike shops"); others: "shops that sell …".
 const CMP_CAT_SHOP = { cycling: "bike shop", books: "book shop", toys: "toy shop", beauty: "beauty shop", computer: "computer shop" };
-const CMP_CAT_NOUN = { groceries: "groceries and toiletries", cycling: "bikes and cycling gear", computer: "computer gear", electronics: "electronics", appliances: "appliances", toys: "toys", baby: "baby products", fashion: "fashion and sportswear", beauty: "beauty products", home: "homeware", books: "books", liquor: "drinks" };
+const CMP_CAT_NOUN = { groceries: "groceries and toiletries", cycling: "bikes and cycling gear", computer: "computer gear", electronics: "electronics", appliances: "appliances", toys: "toys", baby: "baby products", fashion: "fashion and sportswear", beauty: "beauty products", home: "homeware", books: "books", liquor: "drinks", camping: "camping and outdoor gear", braai: "braai gear", sport: "sports gear", furniture: "furniture" };
 
 // Which shops to search for this product (same currency, not the shop it came from).
 // Only shops that sell this kind of product; when we can't tell the kind, only general shops (sells "*").
@@ -564,12 +581,13 @@ const CMP_SEARCH = {
     }).filter((x) => x.id && x.title);
   },
   async loot(shop, q) {
-    const html = await cmpHtml(`${shop.base}/search?cat=b&terms=${encodeURIComponent(q)}`, { timeout: 15000 });
+    // cat=b: all departments (AB-49: the same products as no cat, checked live)
+    const html = await cmpHtml(`${shop.base}/search?cat=b&terms=${encodeURIComponent(q)}`, { timeout: shop.timeout || 15000 });
     const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     if (!m) throw new CmpError("no data", "error");
     const d = JSON.parse(m[1]);
     const ps = (((((d.props || {}).pageProps || {}).initialState || {}).searchResult || {}).products) || [];
-    return ps.slice(0, 12).map((p) => p.productInfo || {}).map((p) => ({ title: p.fullTitle || p.name, brand: p.brand && p.brand.label, price: parsePrice(p.price), was: parsePrice(p.listPrice) || null,
+    return ps.slice(0, 24).map((p) => p.productInfo || {}).map((p) => ({ title: p.fullTitle || p.name, isBook: p.type === "Book", brand: p.brand && p.brand.label, price: parsePrice(p.price), was: parsePrice(p.listPrice) || null,
       url: p.shareLink && p.shareLink.uri ? absUrl(shop.base, p.shareLink.uri) : null, in_stock: p.available !== false, gtins: [p.barcode].filter(Boolean) })).filter((x) => x.title && x.url && x.price);
   },
   async evetech(shop, q) {

@@ -1,0 +1,269 @@
+[
+ {
+  "id": "hold-01",
+  "topic": "camping",
+  "query": "hiking backpack 40l",
+  "expectedType": "a hiking backpack",
+  "match": "\\b(backpack|rucksack|hiking pack|daypack)\\b",
+  "accessoryOrWrong": "\\b(rain cover|cover|strap|bladder|hydration bladder|keychain|toy|kids school|laptop|bottle|pouch|insert)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-02",
+  "topic": "camping",
+  "query": "camping stove",
+  "expectedType": "a portable camping stove",
+  "match": "\\b(stove|cooker|burner)\\b",
+  "accessoryOrWrong": "\\b(gas canister|cartridge|refill|regulator|hose|windshield|pot|pan|kettle|toy|book|lighter|igniter|adapter|bag|case)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-03",
+  "topic": "camping",
+  "query": "water bottle 1l",
+  "expectedType": "a reusable 1 litre water bottle",
+  "match": "\\b(water bottle|bottle|flask|drink bottle)\\b",
+  "accessoryOrWrong": "\\b(cage|holder|brush|lid only|cap only|cleaning|toy|baby|feeding|filter only|sleeve|strap|pump|dispenser|cooler|wine|whisky|spirit|gin|vodka)\\b",
+  "expectShops": [
+   "Outdoor Warehouse",
+   "Sportsmans Warehouse",
+   "Cape Union Mart",
+   "Takealot",
+   "Game",
+   "Makro"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-04",
+  "topic": "braai",
+  "query": "potjie pot",
+  "expectedType": "a cast-iron potjie pot",
+  "match": "\\bpotjie\\b",
+  "accessoryOrWrong": "\\b(stand|lid lifter|book|recipe|cookbook|toy|cover|ring|trivet)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Checkers",
+   "Builders Warehouse",
+   "Outdoor Warehouse"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-05",
+  "topic": "braai",
+  "query": "gas bottle 9kg",
+  "expectedType": "a 9 kg LPG gas cylinder",
+  "match": "\\b(gas (bottle|cylinder)|lpg (bottle|cylinder)|cylinder)\\b",
+  "accessoryOrWrong": "\\b(regulator|hose|trolley|cover|stand|valve|gauge|braai|heater|stove|cooker|burner|torch|refill station|adapter)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Builders Warehouse",
+   "Cashbuild"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-06",
+  "topic": "sport",
+  "query": "yoga mat",
+  "expectedType": "a yoga / exercise mat",
+  "match": "\\b(yoga|exercise|fitness|pilates|gym) mats?\\b|\\bmats?\\b.{0,20}\\byoga\\b",
+  "accessoryOrWrong": "\\b(strap|bag|carrier|towel only|block|blocks|wheel|cleaner|spray|toy|baby|car|door|bath|mouse)\\b",
+  "expectShops": [
+   "Totalsports",
+   "Sportsmans Warehouse",
+   "Takealot",
+   "Decathlon",
+   "Game",
+   "Mr Price Sport"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-07",
+  "topic": "sport",
+  "query": "rugby ball",
+  "expectedType": "a rugby ball",
+  "match": "\\brugby balls?\\b|\\brugby\\b.{0,30}\\bball\\b",
+  "accessoryOrWrong": "\\b(pump|needle|bag|net|tee|kicking tee|keyring|keychain|toy|mini|plush|jersey|boots|book)\\b",
+  "expectShops": [
+   "Totalsports",
+   "Sportsmans Warehouse",
+   "Takealot",
+   "Mr Price Sport"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-08",
+  "topic": "sport",
+  "query": "dumbbells 10kg",
+  "expectedType": "dumbbells around 10 kg",
+  "match": "\\bdumb ?bells?\\b",
+  "accessoryOrWrong": "\\b(rack|stand|bar only|handle|collar|clip|grip|glove|bench|toy|mat)\\b",
+  "expectShops": [
+   "Takealot",
+   "Sportsmans Warehouse",
+   "Totalsports",
+   "Game",
+   "Makro"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-09",
+  "topic": "home office",
+  "query": "desk lamp",
+  "expectedType": "a desk lamp",
+  "match": "\\b(desk|table|reading|study|led|office)\\b.{0,20}\\blamps?\\b|\\blamps?\\b.{0,20}\\b(desk|table|study)\\b",
+  "accessoryOrWrong": "\\b(bulb|globe|shade only|cable|plug|adapter|clamp only|uv|nail|lava|salt|projector|floor)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "@home",
+   "Mr Price Home",
+   "Loot"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-10",
+  "topic": "home office",
+  "query": "usb c hub",
+  "expectedType": "a USB-C hub / multiport adapter",
+  "match": "\\b(usb[- ]?c|type[- ]?c)\\b.{0,30}\\b(hub|dock|docking station|multiport|multi-port|adapter)\\b|\\bhub\\b.{0,30}\\b(usb[- ]?c|type[- ]?c)\\b",
+  "accessoryOrWrong": "\\b(cable only|charger|power bank|case|cover|phone|earphones|headphones|toy|stand only)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "First Shop",
+   "Loot"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-11",
+  "topic": "baby",
+  "query": "baby wipes",
+  "expectedType": "baby wet wipes",
+  "match": "\\bwipes?\\b",
+  "accessoryOrWrong": "\\b(warmer|dispenser|holder|case|lid|bag|toy|doll|box only|clip)\\b",
+  "expectShops": [
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Checkers",
+   "Takealot",
+   "Baby City"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-12",
+  "topic": "baby",
+  "query": "sippy cup",
+  "expectedType": "a toddler sippy / trainer cup",
+  "match": "\\b(sippy|trainer|training|spout|straw|toddler|transition)\\b.{0,20}\\bcups?\\b|\\bcups?\\b.{0,20}\\b(sippy|trainer|spout)\\b",
+  "accessoryOrWrong": "\\b(lid only|valve|spare|replacement|brush|toy|doll|holder)\\b",
+  "expectShops": [
+   "Clicks",
+   "Dis-Chem",
+   "Pick n Pay",
+   "Takealot",
+   "Baby City"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-13",
+  "topic": "electronics",
+  "query": "kettle",
+  "expectedType": "an electric kettle",
+  "match": "\\bkettles?\\b",
+  "accessoryOrWrong": "\\b(descaler|filter|lid|base only|toy|kids|play|whistling|stovetop|camping|braai|gas|tea set|book|lamp|mug)\\b",
+  "expectShops": [
+   "Takealot",
+   "Makro",
+   "Game",
+   "Hirsch's",
+   "Loot",
+   "Checkers"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-14",
+  "topic": "electronics",
+  "query": "external hard drive 1tb",
+  "expectedType": "a 1 TB external hard drive / portable drive",
+  "match": "\\b(external|portable)\\b.{0,30}\\b(hard ?drive|hdd|ssd|drive)\\b|\\b(hard ?drive|hdd|ssd)\\b.{0,30}\\b(external|portable)\\b",
+  "accessoryOrWrong": "\\b(case|enclosure|caddy|pouch|bag|cable|dock only|adapter|docking)\\b",
+  "expectShops": [
+   "Takealot",
+   "Evetech",
+   "Matrix Warehouse",
+   "Computer Mania",
+   "First Shop",
+   "Loot"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-15",
+  "topic": "cycling",
+  "query": "chain lube",
+  "expectedType": "bicycle chain lubricant",
+  "match": "\\b(chain )?(lube|lubricant|oil|wax)\\b",
+  "accessoryOrWrong": "\\b(cleaner only|degreaser only|brush|tool|chain only|cooking|engine|motor|massage|hair|body|lip|wd-?40 smart straw)\\b",
+  "expectShops": [
+   "Cycle Lab",
+   "Olympic Cycles",
+   "Mellow Velo",
+   "Bicycle Power",
+   "Dville Cyclery",
+   "Evo Bikes",
+   "Takealot"
+  ],
+  "heldOut": true
+ },
+ {
+  "id": "hold-16",
+  "topic": "groceries",
+  "query": "peanut butter 400g",
+  "expectedType": "a jar of peanut butter (about 400 g)",
+  "match": "\\bpeanut butter\\b",
+  "accessoryOrWrong": "\\b(cookies?|biscuits?|bar|bars|cups?|chocolate|candy|sweets|protein powder|ice cream|wafer|dog|pet|treat|treats|cereal|rusks?|crackers?|lip balm)\\b",
+  "expectShops": [
+   "Pick n Pay",
+   "Checkers",
+   "Woolworths",
+   "Takealot",
+   "Clicks"
+  ],
+  "heldOut": true
+ }
+]
