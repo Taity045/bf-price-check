@@ -359,6 +359,11 @@ function plShops(q, country, food) {
   const list = srchPlan(q, country).shops.filter((s) => !s.flyer).map((s) => cmpShopById(s.id)).filter(Boolean);
   const pick = (xs) => xs.map((s) => ({ id: s.id, name: s.name }));
   const general = list.filter((s) => s.sells.includes("*"));
+  // BRAAI-GAPS: party throwaways and fire starters: the general shops and Pick n Pay; no specialists (none had them)
+  if (plKit(q)) {
+    const kit = CMP_SHOPS.filter((s) => PL_KIT_SHOPS.includes(s.id) && s.cur === SRCH_CC[country] && !s.off && !s.flyer && CMP_SEARCH[s.kind] && !general.some((g) => g.id === s.id));
+    if (kit.length) return { general: pick([...general, ...kit]), special: [] };
+  }
   // no general shop (the UK list has none): a few more specialists, since they are all the item gets
   return { general: pick(general), special: pick(list.filter((s) => !s.sells.includes("*")).slice(0, general.length ? PL_SPECIALISTS : PL_SPECIALISTS * 2)) };
 }
@@ -429,6 +434,26 @@ const PL_CONTEXT = {
   baby: [[/^(monitor)$/, "baby monitor"], [/^(bottles?)$/, "baby bottles"], [/^(cot|crib)$/, "baby cot"], [/^(car seat)$/, "baby car seat"], [/^(bath)$/, "baby bath"],
     [/^(nappies|diapers)$/, "newborn nappies"], [/^(wipes)$/, "baby wipes"], [/^(formula|milk)$/, "baby formula"], [/^(blanket|blankets)$/, "baby blanket"]],
 };
+// BRAAI-GAPS: party throwaways and fire starters. Live braai for 20 (6e005c5): no cup and no charcoal lighter. The
+// shop names are "Plastic Party Cups", "Disposable Paper Cups", "Fire Lighters", "Firelighters 12 Pack"; the words
+// "disposable cups" and "charcoal lighter" were in few names, and "charcoal lighter" found nothing at any shop. The
+// shop words, the repair words and the kinds come from the evidence run (braai-gaps/EVIDENCE.md, 07 Dec 2026):
+//   cups: "plastic cups" (Takealot, Loot, Pick n Pay), repair "paper cups"; plates: "paper plates" (all three);
+//   napkins: "serviettes" (all three, and Clicks), repair "paper napkins"; fire: "firelighters" (Takealot, Pick n Pay),
+//   repair "braai lighter" (Loot, Pick n Pay). Hirsch's and Clicks had none of the right products: not asked.
+const PL_KIT = [
+  { kind: "cups", re: /^(?:(?:disposable|plastic|paper|party|drinking|picnic|clear) )*(?:cups?|tumblers?)$/, q: "plastic cups", fix: "paper cups",
+    match: ["plastic cups", "paper cups", "party cups", "disposable cups"], avoid: ["measuring", "coffee cups", "egg cups", "muffin", "baking"] },
+  { kind: "plates", re: /^(?:(?:disposable|plastic|paper|party|picnic) )*plates?$/, q: "paper plates", fix: null,
+    match: ["paper plates", "plastic plates", "party plates", "disposable plates"], avoid: ["ceramic", "porcelain", "hot plate"] },
+  { kind: "napkins", re: /^(?:(?:paper|party|disposable|dinner|cocktail) )*(?:napkins?|serviettes?)$/, q: "serviettes", fix: "paper napkins",
+    match: ["serviettes", "napkins", "paper napkins", "paper serviettes"], avoid: ["napkin rings", "napkin holder", "wet wipes", "cloth", "linen"] },
+  { kind: "fire", re: /^(?:charcoal|braai|bbq|wood) (?:lighters?|starters?)$|^fire ?(?:lighters?|starters?)$|^(?:charcoal |braai )?lighters?$/, q: "firelighters", fix: "braai lighter",
+    match: ["firelighters", "fire starters", "braai lighter"], avoid: ["cigar", "cigarette", "refill", "candle", "matches"] },
+];
+// the shops that sold them (Takealot and Loot sell everything): Pick n Pay, as a first shop, so a repair asks it too
+const PL_KIT_SHOPS = ["pnp"];
+const plKit = (s) => { const t = plNorm(s); return t ? PL_KIT.find((k) => k.re.test(t)) || null : null; };
 const PL_INDOOR_GRILL = ["electric", "indoor", "health grill", "contact grill", "griddle", "sandwich", "panini", "press", "air fryer", "toaster"];
 const PL_NOT_CAMP = ["ceramic", "porcelain", "china", "stoneware", "tea cup", "teacup", "side plate", "saucer", "espresso", "100ml", "90ml", "80ml"];
 const PL_TENT = /\b(tents?|dome)$/;
@@ -437,7 +462,14 @@ function plContext(items, facts, goal, country, q) {
   const party = goal === "braai" || /\b(party|picnic|braai|bbq)\b/.test(low);
   for (const it of items) {
     const sq = plNorm(it.search_query), name = plNorm(it.item);
-    for (const [re, to] of PL_CONTEXT[goal] || (party ? PL_CONTEXT.braai : [])) if (re.test(sq) || (sq.split(" ").length < 2 && re.test(name))) { it.search_query = to; break; }
+    // the party words only for a party (a camping plan's "cups" is a camping mug: GAPS-3)
+    const kit = party ? plKit(sq) || plKit(name) : null;
+    if (kit) {
+      it.search_query = kit.q; it.kit = kit.kind;
+      if (kit.fix) it.fix_query = kit.fix;
+      it.match_any = [...new Set([...kit.match, ...(it.match_any || []).filter((m) => plKit(m) && plKit(m).kind === kit.kind)])].slice(0, 6);
+      it.avoid = [...new Set([...(it.avoid || []).filter((w) => !kit.match.some((m) => plNorm(m) === plNorm(w))), ...kit.avoid])];
+    } else for (const [re, to] of PL_CONTEXT[goal] || (party ? PL_CONTEXT.braai : [])) if (re.test(sq) || (sq.split(" ").length < 2 && re.test(name))) { it.search_query = to; break; }
     if (it.search_query && plNorm(it.search_query) !== sq) {
       // the new words name the same kind of thing: a correct name contains them too
       const head = plNorm(it.search_query).split(" ").filter((w) => !/^\d/.test(w) && !/^(sets?|kits?|packs?)$/.test(w)).pop();
