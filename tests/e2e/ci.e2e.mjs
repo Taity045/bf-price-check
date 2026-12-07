@@ -406,6 +406,10 @@ for (const [name, o] of [["desktop", desktop], ["1440", { viewport: { width: 144
   await p.focus("#pk-gaming a"); await p.keyboard.press("Enter");
   await p.waitForSelector("#result:not(.hidden)", { timeout: 10000 });
   ok(`home picks ${name}: Enter on a product fills the link box and checks that product`, (await p.inputValue("#u")) === PICKS.find((g) => g.id === "gaming").items[0].url && asked.at(-1) === PICKS.find((g) => g.id === "gaming").items[0].url, asked.join(" "));
+  // PR2 F1: the popular list is hidden on a price-check result, so go back to the home page for the next product
+  ok(`home picks ${name}: the popular list is hidden on the result (F1)`, !(await p.isVisible("#chips")));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  { const gc = p.locator('#cats .cat[data-g="gaming"]'); if (o.hasTouch) await gc.tap(); else await gc.click(); }
   // a tap on another product checks it too, and the busy mark goes away when the answer is in
   const second = p.locator("#pk-gaming a").nth(1);
   if (o.hasTouch) await second.tap(); else await second.click();
@@ -1554,6 +1558,86 @@ await step("measure beacons", async () => {
     ok(`measure: ${name}: only fixed names go to /api/m`, sent.every((n) => /^[a-z_]{2,40}$/.test(n)), JSON.stringify(sent));
     await p.context().close();
   }
+});
+// shared fakes for the PR2 plan steps (a small braai plan with one shop)
+const PLAN_FAKE = { q: "braai for 20", country: "ZA", currency: "ZAR", source: "ai", facts: { who: "20 people", people: 20, owned: [] }, requirements: [], unplaced: [], items: [
+  { item: "kettle braai", why: "x", search_query: "kettle braai", match_any: ["braai"], avoid: [], required_attributes: [], nice_to_have: [], priority: 1, price_min: 500, price_max: 2000, qty: 1, shops: { general: [{ id: "takealot", name: "Takealot" }], special: [] } },
+  { item: "paper plates", why: "x", search_query: "paper plates", match_any: ["plates"], avoid: [], required_attributes: [], nice_to_have: [], priority: 2, price_min: 20, price_max: 200, qty: 1, per: "pack", people: 20, shops: { general: [{ id: "takealot", name: "Takealot" }], special: [] } },
+] };
+const PLAN_ROWS = { "kettle braai": [{ title: "Kettle Braai 57cm", price: 900 }], "paper plates": [{ title: "Paper Plates 10-Pack", price: 60 }] };
+const planShop = (r) => { const q = new URL(r.request().url()).searchParams.get("q"); return r.fulfill({ json: { shop: "takealot", name: "Takealot", status: "ok", items: (PLAN_ROWS[q] || []).map((x, i) => ({ ...x, url: `https://www.takealot.com/x/PLID${q.length}${i}`, in_stock: true })) } }); };
+
+// PR2 F1 + F3: a price-check result hides the popular list and the pills (like search, Ask AI and plan do); a Quick
+// search chip does not leave the "Find a product" pill pressed.
+for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step(`PR2 F1/F3 hero on a result and quick search (${name})`, async () => {
+  const p = await open(opts);
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  ok(`F1 ${name}: home shows the popular list and the pills`, await p.isVisible("#trending") && await p.isVisible("#modes"));
+  await p.goto(BASE + "/?u=" + encodeURIComponent(PRODUCT));
+  await p.waitForSelector("#result:not(.hidden)", { timeout: 15000 });
+  ok(`F1 ${name}: a price-check result hides the popular list and the pills`, !(await p.isVisible("#trending")) && !(await p.isVisible("#modes")));
+  const top = await p.evaluate(() => Math.round(document.querySelector("#result").getBoundingClientRect().top + scrollY));
+  ok(`F1 ${name}: the result starts near the top (${top}px)`, top < 520, String(top));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  for (const q of ["iPhone 16", "gaming laptop", "running watch", "air fryer", "TV"]) {
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    await p.click(`#trending .tp[data-q="${q}"]`);
+    await p.waitForSelector("#search:not(.hidden)", { timeout: 10000 });
+    ok(`F3 ${name}: quick search "${q}" leaves no pill pressed`, (await p.locator('#modes [aria-pressed="true"]').count()) === 0, await p.locator("#modes .mode").evaluateAll((l) => l.map((x) => x.dataset.m + ":" + x.getAttribute("aria-pressed")).join(" ")));
+    ok(`F3 ${name}: quick search "${q}" runs the normal search (button says Search or Searching)`, /^Search/.test((await p.textContent("#go")).trim()) && (await p.inputValue("#u")) === q, (await p.textContent("#go")).trim());
+  }
+  ok(`F1/F3 ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+
+// PR2 F10: "Check price history" in Ask AI and in the plan sends the pick_history beacon
+await step("PR2 F10 history button beacon (Ask AI and plan)", async () => {
+  const p = await open(desktop);
+  const beacons = [];
+  p.on("request", (r) => { if (/\/api\/m$/.test(new URL(r.url()).pathname)) beacons.push(r.postData()); });
+  await p.route(/\/api\/assist\?/, (r) => r.fulfill({ json: AS_ANSWER }));
+  await p.goto(BASE + "/?q=" + encodeURIComponent(AS_LQ) + "&m=ai&c=ZA");
+  await p.waitForSelector("#asPicks li button[data-u]", { timeout: 15000 });
+  await p.click("#asPicks li button[data-u]");
+  await p.waitForTimeout(300);
+  ok("F10: Check price history in Ask AI sends pick_history", beacons.includes("pick_history"), JSON.stringify(beacons));
+  beacons.length = 0;
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: PLAN_FAKE }));
+  await p.route(/\/api\/plan\/verdicts/, (r) => r.fulfill({ json: { verdicts: {} } }));
+  await p.route(/\/api\/plan\/shop\?/, (r) => planShop(r));
+  await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden"), null, { timeout: 15000 });
+  await p.click("#plList button[data-u]");
+  await p.waitForTimeout(300);
+  ok("F10: Check price history in the plan sends pick_history", beacons.includes("pick_history"), JSON.stringify(beacons));
+  ok("F10: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+
+// PR2 F5: Back from a price check to a plan shows the same plan again with no new /api/plan, shop or verdicts call
+await step("PR2 F5 Back to a plan makes no new plan calls", async () => {
+  const p = await open(desktop);
+  const calls = [];
+  p.on("request", (r) => { const u = new URL(r.url()); if (/^\/api\/plan/.test(u.pathname)) calls.push(u.pathname); });
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: PLAN_FAKE }));
+  await p.route(/\/api\/plan\/verdicts/, (r) => r.fulfill({ json: { verdicts: {} } }));
+  await p.route(/\/api\/plan\/shop\?/, (r) => planShop(r));
+  await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden"), null, { timeout: 15000 });
+  const before = (await p.textContent("#plList")).replace(/\s+/g, " "), totalBefore = (await p.textContent("#plTotal")).replace(/\s+/g, " ");
+  const n = calls.length;
+  ok("F5: the first plan made plan calls", n >= 3, calls.join(" "));
+  await p.click("#plList button[data-u]");
+  await p.waitForSelector("#result:not(.hidden)", { timeout: 15000 });
+  ok("F5: the price check shows its result", /CI Test Kettle/.test(await p.textContent("#ptitle")));
+  await p.goBack();
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !document.querySelector("#plan").classList.contains("hidden"), null, { timeout: 15000 });
+  await p.waitForTimeout(800);
+  ok("F5: Back shows the plan again", (await p.textContent("#plList")).replace(/\s+/g, " ") === before && (await p.textContent("#plTotal")).replace(/\s+/g, " ") === totalBefore);
+  ok("F5: Back made no new /api/plan, shop or verdicts call", calls.length === n, calls.slice(n).join(" "));
+  ok("F5: the plan page is not busy and the button is ready", !(await p.isDisabled("#go")) && !(await p.isVisible("#plStatus .spin")));
+  ok("F5: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
 });
 
 await browser.close();

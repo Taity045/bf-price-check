@@ -318,6 +318,16 @@ describe("/api/assist", () => {
     assert.match(d.note, /no match in your budget/);
     assert.match(d.picks[0].reason, /more than your budget\.$/);
   });
+  test("PR2 F4: the empty answer says 'or a higher budget' only when the query gave a budget", async (t) => {
+    quiet(t);
+    const { env } = setup(t, []);
+    const withBudget = await (await get(env, "laptop under R5000")).json();
+    assert.equal(withBudget.picks.length, 0);
+    assert.equal(withBudget.note, "We found no products in stock that match. Use other words, or a higher budget.");
+    const noBudget = await (await get(env, "gaming laptop 16GB RAM")).json();
+    assert.equal(noBudget.picks.length, 0);
+    assert.equal(noBudget.note, "We found no products in stock that match. Use other words.");
+  });
   test("a budget in pounds searches UK shops; GET and POST; bad requests", async (t) => {
     quiet(t);
     const { env } = setup(t, []);

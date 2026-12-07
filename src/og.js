@@ -202,11 +202,11 @@ function ogSearchMeta(url, html) {
   const sp = url.searchParams;
   const q = ogClean(String(sp.get("q") || "")).replace(/[<>"]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (q.length < 2) return html;
-  const c = /^(gb|uk)$/i.test(sp.get("c") || "") ? "GB" : "ZA", ai = sp.get("m") === "ai";
+  const c = /^(gb|uk)$/i.test(sp.get("c") || "") ? "GB" : "ZA", ai = sp.get("m") === "ai", pl = sp.get("m") === "plan";
   const where = c === "GB" ? "the UK" : "South Africa";
-  const pageUrl = url.origin + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c + (ai ? "&m=ai" : "");
-  const title = ai ? `Ask AI: \u201c${q}\u201d · Deal or Dud?` : `Prices for \u201c${q}\u201d · Deal or Dud?`;
-  const desc = ai ? `Top picks from real products at shops in ${where}, with today's prices. Tap to see them.` : `Today's prices for \u201c${q}\u201d at shops in ${where}. Tap to see them and compare.`;
+  const pageUrl = url.origin + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c + (ai ? "&m=ai" : pl ? "&m=plan" : "");
+  const title = pl ? `Shopping list: \u201c${q}\u201d · Deal or Dud?` : ai ? `Ask AI: \u201c${q}\u201d · Deal or Dud?` : `Prices for \u201c${q}\u201d · Deal or Dud?`;
+  const desc = pl ? `A shopping list for \u201c${q}\u201d, with today's prices at shops in ${where}. Tap to see it.` : ai ? `Top picks from real products at shops in ${where}, with today's prices. Tap to see them.` : `Today's prices for \u201c${q}\u201d at shops in ${where}. Tap to see them and compare.`;
   return html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => ogMeta({ title, desc, pageUrl, img: url.origin + "/og-home.jpg", type: "image/jpeg" }));
 }
 // Server-side meta tags for shared links (/?u=...), so chat apps show the verdict and price.

@@ -680,27 +680,6 @@ function renderStats() {
   $("badges").innerHTML = BADGES.map((b) => `<div class="badge${b.ok(st) ? " on" : ""}"><b>${b.ok(st) ? "★ " : ""}${esc(b.name)}</b><span class="small">${esc(b.how)}</span></div>`).join("");
 }
 
-$("alertBtn").addEventListener("click", () => {
-  if (!state) return;
-  const p = curPrice();
-  $("aTarget").value = p ? String(Math.floor(p.price * 0.9)) : ""; $("aMsg").textContent = ""; $("aMsg").className = "fmsg";
-  $("aSend").disabled = false; $("aSend").textContent = "Start alert";
-  $("alertDlg").showModal(); $("aEmail").focus(); tsPrepare("aTs");
-});
-$("alertForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const msg = $("aMsg"), btn = $("aSend"), bad = (t) => { msg.textContent = t; msg.className = "fmsg bad"; };
-  const target = parseNum($("aTarget").value), email = $("aEmail").value.trim();
-  if (!target) { bad("Type the price you want to pay."); return; }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { bad("Check the email address."); return; }
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Sending…';
-  try {
-    const r = await fetch("/api/alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: state.canonical, email, target, website: $("aWeb").value, ts: await tsToken("aTs") }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) { bad(d.error || "We could not start the alert."); btn.disabled = false; btn.textContent = "Start alert"; return; }
-    msg.textContent = "Check your email and click the link to start the alert."; msg.className = "fmsg ok"; btn.textContent = "Sent";
-  } catch { bad("We could not reach the checker. Try again."); btn.disabled = false; btn.textContent = "Start alert"; }
-});
 // ---------- product search by name: /api/search (the shops), then /api/search/shop (one shop at a time) ----------
 // A slow shop never blocks the others: each shop's products show as soon as they come in, cheapest first.
 let searchId = 0;
@@ -996,8 +975,12 @@ async function plan(q, c) {
   $("plTitle").textContent = "“" + q + "”";
   $("plWhat").textContent = ""; $("plList").innerHTML = ""; $("plTotal").classList.add("hidden"); $("plNote").classList.add("hidden");
   $("plStatus").innerHTML = '<span class="spin"></span>Working out what you need…';
+  // PR2 F5: a finished plan is kept in this tab (sessionStorage, 8 minutes, like search and Ask AI). Back from a price
+  // check shows it again with no /api/plan call and no shop search.
+  const pk = rcKey("pl", c, q), kept = rcGet(pk);
   let d;
-  try {
+  if (kept && kept.d && Array.isArray(kept.items)) d = kept.d;
+  else try {
     const r = await fetch(`/api/plan?q=${encodeURIComponent(q)}&c=${c}`, { signal });
     d = await r.json().catch(() => ({ error: "The planner sent an answer we cannot read. Try again." }));
     if (my !== searchId) return;
@@ -1008,7 +991,8 @@ async function plan(q, c) {
   $("plWhat").textContent = [facts.length ? facts.join(" · ") + "." : "", (f.owned || []).length ? "You have: " + f.owned.join(", ") + " (left out)." : "", (d.requirements || []).length ? "Must have: " + d.requirements.join(", ") + "." : "",
     d.source === "ai" ? "List made by AI from your words." : "List from our usual items for this (AI not available right now).",
     d.goal_fit && d.goal_fit.added.length ? "Added from our usual list for this: " + d.goal_fit.added.join(", ") + "." : "", d.goal_fit && d.goal_fit.dropped.length ? "Removed (not for this goal): " + d.goal_fit.dropped.join(", ") + "." : ""].filter(Boolean).join(" ");
-  const items = (d.items || []).map((it, i) => ({ it, i, shops: [], results: {}, rows: [], planned: false, res: null, verdict: undefined }));
+  const items = kept && kept.d === d ? kept.items.map((x) => ({ ...x, rows: [], repairing: false, waitSpecial: false })) : (d.items || []).map((it, i) => ({ it, i, shops: [], results: {}, rows: [], planned: false, res: null, verdict: undefined }));
+  const secs = () => (kept && kept.d === d ? kept.secs : (Date.now() - t0) / 1000);
   const band = (it) => (it.price_min || it.price_max ? `${money(it.price_min || 0, cur)}–${money(it.price_max, cur)}` : "");
   const shopLine = (x) => {
     const by = (st) => x.shops.filter((s) => x.results[s.id] && st.includes(x.results[s.id].status)).map((s) => s.name);
@@ -1023,7 +1007,7 @@ async function plan(q, c) {
     + (x.res && x.res.packUnclear ? `<p class="small">The name does not show how many are in the pack. Make sure that you have enough for ${esc(x.it.people)} people.</p>` : "")
     + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></div>`;
   // an item is done when every shop asked has answered and no specialist shop is still to be asked
-  let checking = true;
+  let checking = !(kept && kept.d === d);
   const isDone = (x) => x.planned && !x.repairing && x.shops.every((s) => x.results[s.id]) && (!x.waitSpecial || !!(x.res && x.res.pick)) && (!checking || !!(x.res && x.res.pick));
   const render = () => {
     if (my !== searchId) return;
@@ -1048,7 +1032,7 @@ async function plan(q, c) {
     if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
     // OPTIONAL-2: optional items (seating for a party) are not in the total (plTotal, src/plan_pick.js)
     const tt = plTotal(got, 0), total = tt.total, must = got.filter((x) => x.it.priority === 1 && !x.it.optional).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
-    $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${((Date.now() - t0) / 1000).toFixed(1)} s).`;
+    $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${secs().toFixed(1)} s).`;
     $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") + (f.budget && total > f.budget ? ` · ${money(total - f.budget, cur)} over your budget` : "") + (tt.optional ? ` · Total with optional items: ${money(tt.withOptional, cur)}` : "") : "";
     $("plTotal").classList.toggle("hidden", !got.length);
     const missing = items.filter((x) => !(x.res && x.res.pick)).map((x) => x.it.item);
@@ -1056,6 +1040,7 @@ async function plan(q, c) {
     $("plNote").classList.toggle("hidden", !missing.length);
   };
   render();
+  if (kept && kept.d === d) { finish(); return; }
   // Step 2: plRun (src/plan_pick.js): each item's first shops, then at most 2 specialist shops for items with no
   // pick, then the self-check and one repair search (rules first, at most 1 AI call for the plan). A shop that says
   // "blocked" is asked again once after a wait (429, 503) or not again (403). /api/plan/shop answers like
@@ -1078,6 +1063,9 @@ async function plan(q, c) {
   if (my !== searchId) return;
   for (const x of items) { const p = x.res && (x.res.pick || x.res.closest); x.verdict = p ? vs[p.url] || null : undefined; }
   render();
+  // keep the finished plan: only what render() needs (the shop answers keep their status only)
+  const slim = (x) => ({ it: x.it, i: x.i, shops: x.shops.map((s) => ({ id: s.id, name: s.name })), results: Object.fromEntries(Object.entries(x.results).map(([k, v]) => [k, { status: v && v.status }])), planned: true, res: x.res, verdict: x.verdict, fixedFrom: x.fixedFrom, fixQ: x.fixQ });
+  if (items.every(isDone)) rcPut(pk, { d, secs: (Date.now() - t0) / 1000, items: items.map(slim) });
   finish();
 }
 // "Check price history": runs the normal check on that product (Back returns to the search)

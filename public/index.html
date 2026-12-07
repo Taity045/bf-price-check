@@ -127,6 +127,7 @@ html.q .asks{display:none}
 #asMore summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
 .asact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .hero:has(~#assist:not(.hidden)) .tries,.hero:has(~#assist:not(.hidden)) .steps,.hero:has(~#plan:not(.hidden)) .tries,.hero:has(~#plan:not(.hidden)) .steps{display:none}
+.hero:has(~#result:not(.hidden)) .tries,.hero:has(~#result:not(.hidden)) .modes{display:none}
 .err{margin-top:18px;padding:12px 14px;border-radius:var(--r);background:rgba(204,36,24,.08);background:color-mix(in srgb,var(--bad) 10%,var(--bg));color:var(--bad);font-size:15px}
 
 #result{margin-top:28px}
@@ -190,7 +191,7 @@ th{font-size:12px;font-weight:500;color:var(--mut)}
 footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut);text-align:center}
 .flinks{display:flex;flex-wrap:wrap;justify-content:center;column-gap:4px}
 .flinks a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--ink)}
-#counter{margin:4px 0 8px}#counter b{color:var(--bad)}
+
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}.prog i{transition:none}}
@@ -270,7 +271,6 @@ dialog.dlg-fb[open]{display:block;position:fixed;z-index:20;left:12px;right:12px
 .page h1{font-size:clamp(24px,6vw,34px);text-align:left}
 .page h2{font-size:18px;margin:24px 0 6px}
 .page p,.page li{font-size:15px}
-.wall li{flex-direction:column;align-items:flex-start;gap:2px}
 .tbl{width:100%;overflow-x:auto}
 @media (min-width:480px){
   #f{flex-direction:row}#u{flex:1;width:auto}#f .go{width:auto;min-width:11em}.picks{grid-template-columns:1fr 1fr}
@@ -356,7 +356,7 @@ dialog{border:2px solid var(--ink);border-radius:6px;box-shadow:6px 6px 0 rgba(0
 .tabs{border-bottom:2px solid var(--ink)}.tabs button[aria-selected=true]{border-bottom:4px solid var(--acc);color:var(--ink)}
 .cnt{background:var(--acc);color:var(--acc-ink);border-radius:2px}
 footer{border-top:2px dashed var(--ink)}
-#counter b{font-family:var(--mono);background:var(--bad);color:#fff;padding:1px 6px}
+
 .toast{border-radius:var(--r);border:2px solid var(--acc)}
 .prog i{background:var(--acc)}
 .err{border-radius:var(--r);border-left:4px solid var(--bad)}
@@ -644,7 +644,6 @@ html.sv #savedView{display:block!important}
 
     <div class="actions">
       <button type="button" id="save" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span id="saveLab">Save</span></button>
-      <button type="button" id="alertBtn" class="hidden">Alert me</button>
       <button type="button" id="again">Check again</button>
     </div>
 
@@ -659,17 +658,6 @@ html.sv #savedView{display:block!important}
         <p class="note">We search each shop's own website and show only exact matches. Prices are from the shop when we checked (see the time on each row). Delivery is not included.</p>
       </details>
     </section>
-  </section>
-
-  <section id="wallView" class="page hidden" aria-labelledby="wallTitle">
-    <h1 id="wallTitle">Fake discount wall</h1>
-    <p class="sub" style="margin:0">The biggest fake discounts we found in our checks. Here, a fake discount is a "was" price that is higher than every price we saw in the last 90 days, while today's price is about the usual price.</p>
-    <p class="note" id="wallCount"></p>
-    <h2>Worst fake discounts</h2>
-    <ul class="olist wall" id="wallList"><li>Loading…</li></ul>
-    <h2>Shop scores</h2>
-    <p class="note" style="margin-top:0" id="scoreNote"></p>
-    <div class="tbl" id="scoreTable"></div>
   </section>
 
   <section id="savedView" class="page hidden" aria-labelledby="savedTitle">
@@ -693,11 +681,9 @@ html.sv #savedView{display:block!important}
   </section>
 
   <footer>
-    <p id="counter" class="hidden"><a href="/wall"><b id="counterN"></b> fake discounts caught so far</a></p>
     <nav class="flinks" aria-label="More">
       <button type="button" class="linkbtn" id="shopsBtn">Shops we check</button>
       <button type="button" class="linkbtn" id="srcBtn">Where prices come from</button>
-      <a href="/wall" id="wallLink" class="hidden">Fake discount wall</a>
       <button type="button" class="linkbtn" id="askBtn">Ask us to add a shop</button>
       <a href="/privacy">Privacy</a>
     </nav>
@@ -756,18 +742,6 @@ html.sv #savedView{display:block!important}
 
 
 
-<dialog id="alertDlg" aria-labelledby="alertTitle">
-  <form class="dlg" id="alertForm" novalidate>
-    <div class="dlghead"><h2 id="alertTitle">Price alert</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
-    <p class="note" style="margin-top:0">We check the price every day. We send one email when the price is at your price or lower.</p>
-    <label class="field">Your price<input id="aTarget" inputmode="decimal" autocomplete="off" required></label>
-    <label class="field">Your email<input id="aEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></label>
-    <div class="hp" aria-hidden="true"><label>Website<input id="aWeb" tabindex="-1" autocomplete="off"></label></div>
-    <div id="aTs"></div>
-    <div class="fmsg" id="aMsg" role="status"></div>
-    <div class="formrow"><button type="button" class="sec" data-close>Cancel</button><button type="submit" class="go" id="aSend">Start alert</button></div>
-  </form>
-</dialog>
 <div class="toast" id="toast" role="status"></div>
 <!--FYCATS-->
 <script data-i>
@@ -1083,8 +1057,8 @@ const loadFail = (msg) => () => { const go = $("go"); go.disabled = false; go.re
 const search = (q, kind) => { if (kind === "plan" || (!kind && wantPlan(q))) { P.addRecent(q, "plan", cc); busy("Making your list…"); return loadApp().then((a) => a.plan(q, cc), loadFail("Couldn't reach the planner. Check your connection and try again.")); } const ai = kind ? kind === "ai" : wantAsk(q); P.addRecent(q, ai ? "ai" : "find", cc); busy(ai ? "Finding picks…" : "Searching…"); return loadApp().then((a) => (ai ? a.assist(q, cc) : a.search(q, cc)), loadFail("Couldn't reach the search. Check your connection and try again.")); };
 document.querySelectorAll("#asks .ask").forEach((b) => b.addEventListener("click", () => { $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "ai"); }));
 document.querySelectorAll("#modes .mode").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.m === mode ? "" : b.dataset.m, true)));
-// Quick searches: the normal product search (never the AI)
-document.querySelectorAll("#trending .tp").forEach((b) => b.addEventListener("click", () => { setMode("find"); $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "find"); }));
+// Quick searches: the normal product search (never the AI); no pill is turned on
+document.querySelectorAll("#trending .tp").forEach((b) => b.addEventListener("click", () => { setMode(""); $("u").value = b.dataset.q; boxMode(); search(b.dataset.q, "find"); }));
 $("aiGo").addEventListener("click", () => setMode("ai", true));
 
 $("f").addEventListener("submit", (e) => {
@@ -1305,7 +1279,7 @@ async function recheckFavs(minAge, show) {
 
 // ---------- bot check (Cloudflare Turnstile, only when it is set up) ----------
 const cfg = { alerts: false, turnstile: null };
-const cfgReady = fetch("/api/config").then((r) => r.json()).then((c) => { Object.assign(cfg, c); if (cfg.country === "GB" && !ccSet) setCc("GB"); $("alertBtn").classList.toggle("hidden", !cfg.alerts); $("wallLink").classList.toggle("hidden", !cfg.wall); }).catch(() => {});
+const cfgReady = fetch("/api/config").then((r) => r.json()).then((c) => { Object.assign(cfg, c); if (cfg.country === "GB" && !ccSet) setCc("GB"); }).catch(() => {});
 let tsLoad = null; const tsTok = {}, tsWid = {};
 function tsScript() {
   if (tsLoad) return tsLoad;
@@ -1326,26 +1300,12 @@ async function tsToken(box) {
   return tsTok[box] || null;
 }
 
-// ---------- fake discount counter ----------
-cfgReady.then(() => cfg.wall ? fetch("/api/stats").then((r) => r.json()) : null).then((d) => { if (d && d.fake_total > 0) { $("counterN").textContent = d.fake_total.toLocaleString("en-GB"); $("counter").classList.remove("hidden"); } }).catch(() => {});
-
-// ---------- pages: /wall and /privacy ----------
-async function showWall() {
-  try {
-    const d = await (await fetch("/api/wall")).json();
-    $("wallCount").textContent = d.fake_total ? `${d.fake_total} fake discount${d.fake_total === 1 ? "" : "s"} caught so far.` : "";
-    $("wallList").innerHTML = d.fakes.length ? d.fakes.map((f) => `<li><span><a href="/?u=${encodeURIComponent(f.url)}">${esc(f.title || f.url)}</a></span><span class="small"><b>${esc(f.shop)}</b> · says it was <s>${esc(money(f.was, f.currency))}</s> · highest in 90 days ${esc(money(f.high90, f.currency))} · now ${esc(money(f.price, f.currency))}</span><span class="chip bad">"Was" price ${Math.round(f.gap * 100)}% too high</span></li>`).join("")
-      : `<li><span class="small">No fake discounts yet. Each check helps. <a href="/">Check a product</a>.</span></li>`;
-    $("scoreNote").textContent = `We show a score when we have judged at least ${d.min_judged} products from a shop, and have saved prices on ${d.rank_min_days || 7} different days for ${d.rank_min_products || 3} or more of its products.`;
-    $("scoreTable").innerHTML = d.shops.length ? `<table><tr><th>Shop</th><th>Checks</th><th>Fake discounts</th></tr>${d.shops.map((x) => `<tr><td>${esc(x.shop)}</td><td class="num">${x.checks}</td><td>${x.pct == null ? '<span class="small">Not enough checks yet</span>' : `<b class="num">${x.pct}%</b> <span class="small">of ${x.judged}</span>`}</td></tr>`).join("")}</table>` : `<p class="small">No shops yet.</p>`;
-  } catch { $("wallList").innerHTML = `<li><span class="small">We could not load the wall. Try again soon.</span></li>`; }
-}
+// ---------- page: /privacy ----------
 const path = location.pathname.replace(/\/+$/, "") || "/";
-if (path === "/wall" || path === "/privacy") {
+if (path === "/privacy") {
   document.querySelector(".hero").classList.add("hidden");
-  $(path === "/wall" ? "wallView" : "privacyView").classList.remove("hidden");
-  document.title = (path === "/wall" ? "Fake discount wall" : "Privacy") + " · Deal or Dud?";
-  if (path === "/wall") showWall();
+  $("privacyView").classList.remove("hidden");
+  document.title = "Privacy · Deal or Dud?";
 }
 renderSavedCount();
 const sp = new URLSearchParams(location.search), qs = sp.get("u") || sp.get("url"), qn = sp.get("q");
