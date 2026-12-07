@@ -66,6 +66,11 @@ const CMP_SHOPS = [
   { id: "sparflyer", name: "SPAR & TOPS flyer", cur: "ZAR", hosts: [], kind: "flyer", base: "https://www.spar.co.za", flyer: true, grocer: true, noFragrance: true, sells: ["groceries", "beauty", "liquor"] },
   { id: "shopriteflyer", name: "Shoprite flyer", cur: "ZAR", hosts: [], kind: "flyer", base: "https://www.shoprite.co.za", flyer: true, grocer: true, noFragrance: true, sells: ["groceries", "beauty", "baby", "liquor"] },
   { id: "lakeland", name: "Lakeland", cur: "GBP", hosts: ["lakeland.co.uk"], kind: "shopify", base: "https://www.lakeland.co.uk", off: "robots", sells: ["appliances", "home"] },
+  // Outdoor shops whose robots.txt asks tools not to use their search (Disallow /*?): not searched. We keep a list of their
+  // product links from the published sitemap (src/outdoor.js, daily job) and read the price from the product page,
+  // which robots.txt allows, for the best few matches only.
+  { id: "ow", name: "Outdoor Warehouse", cur: "ZAR", hosts: ["outdoorwarehouse.co.za"], kind: "index", base: "https://www.outdoorwarehouse.co.za", index: true, catWords: ["camping", "outdoor", "hiking"], sells: ["camping", "braai", "sport"] },
+  { id: "swh", name: "Sportsmans Warehouse", cur: "ZAR", hosts: ["sportsmanswarehouse.co.za"], kind: "index", base: "https://www.sportsmanswarehouse.co.za", index: true, catWords: ["camping", "outdoor", "hiking"], sells: ["camping", "sport"] },
   // UK
   { id: "allbeauty", name: "allbeauty", cur: "GBP", hosts: ["allbeauty.com"], kind: "shopify", base: "https://allbeauty.com", sells: ["beauty"] },
   { id: "escentual", name: "Escentual", cur: "GBP", hosts: ["escentual.com"], kind: "shopify", base: "https://escentual.com", sells: ["beauty"] },
@@ -92,11 +97,10 @@ const CMP_NOT_SEARCHED = {
     // general: they sell every kind of product, so a search names them whatever the kind (src/search.js srchPlan)
     { name: "Makro", hosts: ["makro.co.za"], why: "blocks", general: true },              // bot check (PerimeterX); robots.txt disallows search
     { name: "Game", hosts: ["game.co.za"], why: "blocks", general: true },
-    // AB-49: outdoor and sport shops. robots.txt asks tools not to use their search (Outdoor Warehouse and
-    // Sportsmans Warehouse: Disallow /*?; Cape Union Mart: /*search; Decathlon: /search/ and *?q=).
-    { name: "Outdoor Warehouse", hosts: ["outdoorwarehouse.co.za"], why: "robots", cats: ["camping", "braai", "sport"] },
-    { name: "Sportsmans Warehouse", hosts: ["sportsmanswarehouse.co.za"], why: "robots", cats: ["camping", "sport", "cycling"] },
-    { name: "Cape Union Mart", hosts: ["capeunionmart.co.za"], why: "robots", cats: ["camping"] },
+    // AB-49: outdoor and sport shops. Decathlon: robots.txt disallows /search/ and *?q=. Cape Union Mart: an AWS WAF bot
+    // check answers even robots.txt (HTTP 202, x-amzn-waf-action: challenge), so we cannot read it at all.
+    // (Outdoor Warehouse and Sportsmans Warehouse are in CMP_SHOPS as index shops: their search is disallowed, their sitemap is not.)
+    { name: "Cape Union Mart", hosts: ["capeunionmart.co.za"], why: "blocks", cats: ["camping"] },
     { name: "Decathlon", hosts: ["decathlon.co.za"], why: "robots", cats: ["camping", "sport", "cycling"] },
     { name: "Amazon South Africa", hosts: ["amazon.co.za"], why: "blocks", cats: ["computer", "electronics", "appliances", "toys", "books", "home"] },   // bot check (captcha page) on product pages                // bot check (PerimeterX); robots.txt disallows search
   ],
@@ -290,7 +294,7 @@ const CMP_CATS = [
   // "head torch", "camping fan"), before home and furniture ("camping chair", "camping table", "cooler box").
   // a play tent is a toy (before camping)
   ["toys", /\b(?:toy|play|kids|childrens?) (?:tents?|teepees?|tipis?)\b|\b(?:teepees?|tipis?|wigwams?)\b/],
-  ["camping", /\b(tents?|gazebos?|camping|camper|campsite|hiking|backpacking|trekking|sleeping bags?|sleeping mats?|sleeping pads?|self[- ]inflating|air mattress|headlamps?|head ?torch(?:es)?|lanterns?|tarps?|tarpaulins?|cooler ?box(?:es)?|cool ?box(?:es)?|ice ?box(?:es)?|cooler bags?|gas cartridges?|gas canisters?|camp (?:chair|table|stove|bed|kitchen)|stretcher bed|hydration (?:pack|bladder)|water bladder|first aid kit)\b/],
+  ["camping", /\b(tents?|gazebos?|camping|camper|campsite|hiking|backpacking|trekking|sleeping bags?|sleeping mats?|sleeping pads?|self[- ]inflating|air mattress|head ?lamps?|head ?torch(?:es)?|lanterns?|tarps?|tarpaulins?|cooler ?box(?:es)?|cool ?box(?:es)?|ice ?box(?:es)?|cooler bags?|gas cartridges?|gas canisters?|camp (?:chair|table|stove|bed|kitchen)|stretcher bed|hydration (?:pack|bladder)|water bladder|first aid kit)\b/],
   ["braai", /\b(braais?|braai\w*|bbq|barbecue|barbeque|charcoal|briquettes?|firelighters?|fire ?lighters?|fire ?starters?|kettle grill|weber|skottel|braai ?(?:tongs|grid|stand|wood))\b/],
   ["sport", /\b(sports?|gym|dumbbells?|kettlebells?|barbells?|weight plates?|yoga|pilates|skipping rope|jump rope|treadmill|exercise|rugby|cricket|soccer|netball|tennis|padel|squash rackets?|golf|boxing|hockey|swimming|goggles|wetsuit|surf ?boards?|bodyboards?)\b/],
   ["computer", /\b(computers?|laptop|notebook|chromebook|macbook|ssd|nvme|hdd|ddr\d|ram|graphics card|gpu|rtx|gtx|radeon|ryzen|intel core|motherboard|monitor|keyboard|mouse|router|mesh|printer|ink|toner|flash drive|memory card|micro ?sd|webcam|desktop pc|gaming pc|power supply|psu|cpu cooler|nas|ups)\b/],
@@ -569,6 +573,7 @@ function cmpWooItem(shop, p) {
     codeText: p.slug ? String(p.slug).replace(/-/g, " ") : "" };
 }
 const CMP_SEARCH = {
+  async index(shop, q) { return outSearch(shop, q); },   // src/outdoor.js: the shop index + the price from the product page
   async takealot(shop, q) {
     const d = await cmpJson(`https://api.takealot.com/rest/v-1-11-0/searches/products?qsearch=${encodeURIComponent(q)}`);
     const res = (((d.sections || {}).products || {}).results) || [];
@@ -791,7 +796,7 @@ const CMP_ROBOTS_TOKEN = "DealOrDud-PriceCompare";
 function cmpRobotsTargets(shop) {
   const ex = { takealot: ["https://api.takealot.com", "/rest/v-1-11-0/searches/products?qsearch=x"], loot: [shop.base, "/search?cat=b&terms=x"], evetech: [shop.base, "/search?query=x"],
     shopify: [shop.base, "/search/suggest.json?q=x&resources%5Btype%5D=product"], magento: [shop.base, "/graphql?query=x"], woo: [shop.base, "/wp-json/wc/store/v1/products?search=x"], vtex: [shop.base, "/api/catalog_system/pub/products/search?ft=x"],
-    pnp: [shop.base, "/pnphybris/v2/pnp-spa/products/search?query=x"], clicks: [shop.base, "/search/results?q=x"], morrisons: [shop.base, "/search?q=x"] }[shop.kind];
+    pnp: [shop.base, "/pnphybris/v2/pnp-spa/products/search?query=x"], clicks: [shop.base, "/search/results?q=x"], index: [shop.base, "/product/x/"], morrisons: [shop.base, "/search?q=x"] }[shop.kind];
   const out = ex ? [ex] : [];
   if (shop.kind === "ldlist" && shop.search) { const u = new URL(shop.search.replace("{q}", "x")); out.push([u.origin, u.pathname + u.search]); }
   if (shop.kind === "shopify") out.push([shop.base, "/products/x.js"]);

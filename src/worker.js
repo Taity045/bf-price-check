@@ -1241,6 +1241,7 @@ async function pageHtml(req, env, ctx) {
 
 export default {
   async fetch(req, env, ctx) {
+    cmpIdxBind(env);   // src/outdoor.js: the shop index search reads D1
     const url = new URL(req.url);
     try {
       // Private stats dashboard: its own host, behind Cloudflare Access (see src/stats.js).
@@ -1254,6 +1255,7 @@ export default {
       if (url.pathname === "/api/alert") return await apiAlert(req, env, ctx);
       if (url.pathname === "/api/e2e/cleanup") return await apiE2ECleanup(req, env);
       if (url.pathname === "/api/admin/archive-load") return await apiArchiveLoad(req, env);
+      if (url.pathname === "/api/admin/outdoor-index") return await apiOutdoorIndex(req, env);
       if (url.pathname === "/api/admin/price-fix") return await apiPriceFix(req, env);
       if (url.pathname === "/api/e2e/mail-test") return await apiMailTest(req, env);
       // AI Shopping Assistant (src/assist.js): GET ?q=&c= or POST {q, c}

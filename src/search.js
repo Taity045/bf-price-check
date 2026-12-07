@@ -288,7 +288,7 @@ function srchPlan(q, country) {
     if (!want(s) && !s.brands) continue;
     if (s.off === "robots") { notSearched.push({ name: s.name, why: "robots" }); continue; }
     if (s.off || !CMP_SEARCH[s.kind]) continue;
-    shops.push({ id: s.id, name: s.name, general: s.sells.includes("*") });
+    shops.push({ id: s.id, name: s.name, general: s.sells.includes("*"), index: !!s.index });
   }
   // general shops first (they answer for most searches), then specialists; slow shops last
   const slow = (id) => (cmpShopById(id) || {}).slow ? 1 : 0;
@@ -301,7 +301,7 @@ function srchPlan(q, country) {
     if (x.general || (cat ? cats.includes(cat) : broad && cats.some((c) => SRCH_BROAD.includes(c)))) notSearched.push({ name: x.name, why: x.why });
   }
   const dev = srchDevice(fq);
-  return { category: cat, noun: cat ? CMP_CAT_NOUN[cat] || null : null, currency: cur, device: dev ? dev.label : null, accessory_example: dev ? q + " " + dev.ex : null, shops: shops.slice(0, SRCH_MAX_SHOPS).map(({ id, name, flyer }) => (flyer ? { id, name, flyer: true } : { id, name })), notSearched };
+  return { category: cat, noun: cat ? CMP_CAT_NOUN[cat] || null : null, currency: cur, device: dev ? dev.label : null, accessory_example: dev ? q + " " + dev.ex : null, shops: shops.slice(0, SRCH_MAX_SHOPS).map(({ id, name, flyer, index }) => (flyer ? { id, name, flyer: true } : index ? { id, name, index: true } : { id, name })), notSearched };
 }
 
 // Does this product name have every search word? Short words must be whole words; a word with digits
@@ -579,7 +579,8 @@ function srchFilter(q, shop, list, info) {
   // AB-49: core words must be in the name; soft words (colour, size, feature) make a close match when missing.
   // At a shop that sells one kind of product, the word for that kind need not be in the name.
   let { core, soft } = srchSplit(q);
-  const catWords = shop && shop.sells && shop.sells.length === 1 ? SRCH_CAT_WORDS[shop.sells[0]] || [] : [];
+  // (an outdoor shop with a shop index names its own kind words: "camping chair" is a "folding chair" there)
+  const catWords = shop && shop.catWords ? shop.catWords : shop && shop.sells && shop.sells.length === 1 ? SRCH_CAT_WORDS[shop.sells[0]] || [] : [];
   if (catWords.length && core.some((w) => !catWords.includes(w))) core = core.filter((w) => !catWords.includes(w));
   // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
   const loose = info && info.loose ? new Set(info.loose) : null;
