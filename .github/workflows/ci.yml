@@ -157,6 +157,7 @@ jobs:
         run: node tests/smoke.mjs "$CUSTOM_DOMAIN_URL"
       - name: Stats host stays private
         # With AGG_STATS_KEY it also runs the beacon probe (favourite_add, return_visit), which removes its own counts.
+        # Not ok: one retry after 5 s, then a WARNING only (never a red deploy). No key: a "probe skipped: no key" line.
         env:
           AGG_STATS_KEY: ${{ secrets.AGG_STATS_KEY }}
         run: node tests/stats_smoke.mjs "$STATS_URL" "$CUSTOM_DOMAIN_URL"

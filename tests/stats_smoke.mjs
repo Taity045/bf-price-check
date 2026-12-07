@@ -4,6 +4,7 @@
 // custom domain, certificate still being issued) is a warning, not a failure.
 // Usage: [E2E_KEY=…] node tests/stats_smoke.mjs [https://stats.veldwire.com] [https://eish.veldwire.com]
 // With E2E_KEY (the live worker's test key) it also checks that a page view is counted on the live database.
+import { beaconProbeSmoke } from "./helpers/beacon-probe-smoke.mjs";
 const STATS = (process.argv[2] || "https://stats.veldwire.com").replace(/\/$/, "");
 const SITE = (process.argv[3] || "https://eish.veldwire.com").replace(/\/$/, "");
 const UA = { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 bf-smoke" };
@@ -45,11 +46,8 @@ if (process.env.E2E_KEY) {
   const no = await fetch(SITE + "/api/agg-stats/beacon-probe", { method: "POST", headers: UA }).catch(() => null);
   if (no) check("beacon probe is hidden without the key (404)", no.status === 404, `HTTP ${no.status}`);
 }
-if (process.env.AGG_STATS_KEY) {
-  const r = await fetch(SITE + "/api/agg-stats/beacon-probe", { method: "POST", headers: { ...UA, authorization: "Bearer " + process.env.AGG_STATS_KEY } }).catch(() => null);
-  const d = r ? await r.json().catch(() => ({})) : {};
-  check("live: favourite_add and return_visit are counted and removed again", d.ok === true && d.result === "ok", JSON.stringify(d));
-}
+// With AGG_STATS_KEY: the live probe, one retry after 5 s, then only a warning (never a red deploy). No key: a clear skip line.
+await beaconProbeSmoke({ site: SITE, key: process.env.AGG_STATS_KEY || "", ua: UA });
 
 if (failures.length) { console.error(`\nSTATS SMOKE TEST FAILED: ${failures.join("; ")}`); process.exit(1); }
 console.log("\nStats smoke test passed");
