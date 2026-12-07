@@ -4653,7 +4653,7 @@ function srchGenericOk(core, title, brand) {
   return tw.includes(core.join(" ")) || tw.includes(core.map((w) => w.replace(/s$/, "")).join(" "));
 }
 // The order of the products: main products, then close matches (nearest first), then by price.
-const SRCH_OUTDOORISH = /\b(?:camp\w*|hik\w*|outdoors?|folding|fold ?up|picnic|beach|portable|travel|trek\w*)\b/;
+const SRCH_OUTDOORISH = /\b(?:camp\w*|hik\w*|outdoors?|folding|fold ?up|picnic)\b/;
 const srchOrder = (a, b) => (a.rank || 0) - (b.rank || 0) || (a.near || 0) - (b.near || 0) || a.price - b.price;
 
 // AB-46: books, films and music (a paperback, a cookbook, a DVD…) come after the products themselves for every
@@ -4717,7 +4717,7 @@ function srchFilter(q, shop, list, info) {
   // (an outdoor shop with a shop index names its own kind words: "camping chair" is a "folding chair" there)
   const catWords = shop && shop.catWords ? shop.catWords : shop && shop.sells && shop.sells.length === 1 ? SRCH_CAT_WORDS[shop.sells[0]] || [] : [];
   // At such a shop a product that does not say "camping" (or a camping word) is a close match, after the ones that do
-  // ("Patio Chair" is not a "camping chair"); a folding, picnic or beach chair is one.
+  // ("Patio Chair" is not a "camping chair"); a folding or picnic chair is one, a beach or patio chair is not.
   let dropCat = [];
   if (catWords.length && core.some((w) => !catWords.includes(w))) { if (shop && shop.catWords) dropCat = core.filter((w) => catWords.includes(w)); core = core.filter((w) => !catWords.includes(w)); }
   // AB-49: a second search with fewer core words (info.loose: the main word only, "k-way tent" -> "tent") gives close matches
