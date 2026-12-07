@@ -198,11 +198,13 @@ function plPick(item, rows) {
   ok.sort((a, b) => plFit(item, a.title) - plFit(item, b.title) || a.price - b.price);
   let lo = Number(item.price_min) > 0 ? Number(item.price_min) : 0, hi = Number(item.price_max) > 0 ? Number(item.price_max) : Infinity, bandFixed = null;
   let band = ok.filter((r) => r.price >= lo && r.price <= hi);
-  // AGENTIC-7: the AI's price band is a guess. With no right product inside it, the band comes from the real prices of
-  // the right products: 3 or more: the middle half (25% to 75%); 1 or 2: the AI band, twice as wide each way.
+  // AGENTIC-7: the AI's price band is a guess. With no right product inside it, the band grows to the real prices of
+  // the right products: 3 or more: the AI band and the middle half (25% to 75%) of the real prices together (a right
+  // product cheaper than the AI's guess is still a pick; a very cheap one under both is not); 1 or 2: the AI band,
+  // twice as wide each way.
   if (!band.length && ok.length) {
     const ps = ok.map((r) => r.price).sort((a, b) => a - b), q = (f) => ps[Math.min(ps.length - 1, Math.max(0, Math.round(f * (ps.length - 1))))];
-    const nb = ps.length >= 3 ? [q(0.25), q(0.75)] : [lo / 2, hi === Infinity ? Infinity : hi * 2];
+    const nb = ps.length >= 3 ? [Math.min(lo, q(0.25)), Math.max(hi === Infinity ? 0 : hi, q(0.75))] : [lo / 2, hi === Infinity ? Infinity : hi * 2];
     const b2 = ok.filter((r) => r.price >= nb[0] && r.price <= nb[1]);
     if (b2.length) { band = b2; lo = nb[0]; hi = nb[1]; bandFixed = [Math.round(nb[0]), Math.round(nb[1])]; }
   }
