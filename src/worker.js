@@ -1243,6 +1243,8 @@ export default {
   async fetch(req, env, ctx) {
     cmpIdxBind(env);   // src/outdoor.js: the shop index search reads D1
     const url = new URL(req.url);
+    // a shop with an empty index is not searched and not listed (src/outdoor.js outLiveCheck): a cached check, 2 rows read
+    if (/^\/api\/(search|plan|assist)(\/|$)/.test(url.pathname)) await outLiveCheck(env);
     try {
       // Private stats dashboard: its own host, behind Cloudflare Access (see src/stats.js).
       if (mIsStatsHost(url, env)) return await statsApp(req, env, url, false);
