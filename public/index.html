@@ -1093,12 +1093,16 @@ $("f").addEventListener("submit", (e) => {
   if (!v) { showError("Paste a product link or type a product name."); $("u").focus(); return; }
   // Verify a deal checks a link; a product name gets a clear message (not a search the person did not ask for)
   if (!isLink(v) && mode === "verify") { showError("Paste a product link from a shop to verify its price. To find a product by its name, choose Find a product."); $("u").focus(); return; }
-  if (!isLink(v)) { search(v); return; }
+  if (!isLink(v)) { const r = routeOf(v, mode); mCount("route_" + r); if (mode && r !== routeOf(v, "")) mCount("route_override"); search(v); return; }
+  mCount("route_link");
   // A shared Amazon text ends with the shop name ("…: Amazon.co.za: Electronics"): a currency hint for the price box.
   window.pasteCur = /\bAmazon\.co\.za\b/i.test(v) ? "ZAR" : /\bAmazon\.co\.uk\b/i.test(v) ? "GBP" : "";
   run(m ? m[0] : "https://" + v);
 });
 
+// Counts only (no words, no IDs): which way the box sent one submit, and if a pill forced another way (see the Privacy page)
+function routeOf(v, m) { const k = mode; mode = m; const r = wantPlan(v) ? "goal" : wantAsk(v) ? "picks" : "search"; mode = k; return r; }
+function mCount(n) { try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", n); } catch {} }
 function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.remove("hidden"); }
 
 // The result view lives in /result.*.js (public/result.js). It loads when someone starts to type or
@@ -1370,11 +1374,12 @@ window.addEventListener("popstate", () => {
 })();
 
 // ---------- button counts: no cookies, no IDs, only the button name (see the Privacy page) ----------
-const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", savedTab: "saved_open", shopsBtn: "shops_open" };
+const CLICKS = { share: "share", shareWa: "share_whatsapp", shareCopy: "share_copy", shareMore: "share_more", save: "save", askBtn: "request_open", shopsAsk: "request_open", unsupAsk: "request_open", savedBtn: "saved_open", savedTab: "saved_open", shopsBtn: "shops_open", sAskAi: "route_override" };
 document.addEventListener("click", (e) => {
   const el = e.target && e.target.closest ? e.target.closest("button, a") : null;
   if (!el || !navigator.sendBeacon || el.classList.contains("fav")) return;
-  const name = CLICKS[el.id] || (el.closest("#otherList") && el.tagName === "A" ? "compare_open" : el.closest("#chips") && el.tagName === "A" ? "example" : el.closest("#sList") ? (el.tagName === "A" ? "search_open" : "search_check") : "");
+  const name = CLICKS[el.id] || (el.closest("#otherList") && el.tagName === "A" ? "compare_open" : el.closest("#chips") && el.tagName === "A" ? "example" : el.closest("#sList") ? (el.tagName === "A" ? "search_open" : "search_check")
+    : el.closest("#asks, #trending") ? "example_chip" : el.classList.contains("dcard") ? "deal_open" : el.matches("#asPicks button[data-u], #asList button[data-u], #plList button[data-u]") ? "pick_history" : "");
   if (name) try { navigator.sendBeacon("/api/m", name); } catch {}
 }, { capture: true, passive: true });
 </script>
