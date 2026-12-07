@@ -177,7 +177,9 @@ function plPackN(title) {
   // "6 per Pack - Pack of 3" = 18
   const per = t.match(/\b(\d{1,4}) (?:per|in a|a) (?:pack|pk|box|bag)\b/), of = t.match(/\b(?:pack|set|box|bag) of (\d{1,4})\b/);
   if (per && of) return Math.min(9999, Number(per[1]) * Number(of[1]));
-  const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || per || of;
+  // GAPS-2: a number before the kind of thing: "10 Paper Plates", "50 Plastic Cups", "24 Forks"
+  const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || per || of
+    || t.match(/(?:^|\s)(\d{1,4}) (?!person\b)(?:[a-z]+ ){0,2}(?:plates?|cups?|tumblers?|glasses|bowls?|napkins?|serviettes?|forks?|knives|spoons?|straws?|mugs?)\b/);
   const n = m ? Number(m[1]) : 0;
   return n >= 2 ? n : 0;
 }
