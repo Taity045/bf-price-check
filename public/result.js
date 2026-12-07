@@ -1034,20 +1034,22 @@ async function plan(q, c) {
       const notes = [x.fixedFrom && x.fixQ ? `We searched again with: “${x.fixQ}”.` : "", x.res && x.res.bandFixed ? `The price band is from the shop prices: ${money(x.res.bandFixed[0], cur)}–${money(x.res.bandFixed[1], cur)}.` : ""].filter(Boolean).join(" ");
       if (x.res && x.res.pick) body = product(x, x.res.pick, notes);
       else if (!done) body = `<div class="pp small"><span class="spin"></span>Searching${x.shops.length ? ` ${x.shops.length} shop${x.shops.length === 1 ? "" : "s"}` : ""}…</div>`;
-      else if (x.res && x.res.closest) body = product(x, x.res.closest, `Nothing inside ${band(it)}. The closest right product:`);
+      // OPTIONAL-1: the band grows to 1.5 times its top at most; past that: no pick, the closest is shown and not counted
+      else if (x.res && x.res.closest) body = product(x, x.res.closest, `No pick in budget${x.res.budgetTop ? ` (up to ${money(x.res.budgetTop, cur)})` : ""}. This is the closest right product. It is not in the total.`);
       else if (it.food) body = `<div class="pp"><p class="small">Buy this at your grocer. The food shops we can search had no ${esc(it.item)} that we are sure of.</p></div>`;
       else body = `<div class="pp"><p class="small">No product that is clearly a ${esc(it.item)}${(it.required_attributes || []).length ? " with " + esc(it.required_attributes.join(", ")) : ""} came back from the shops we can search.</p><div class="sa"><a href="/?q=${esc(encodeURIComponent(it.search_query))}&amp;m=find&amp;c=${c}">Search for it yourself</a></div></div>`;
       const miss = done && !(x.res && x.res.pick);
-      return `<li class="${miss ? "miss" : ""}"><div class="pi"><span class="pn">${esc(PL_PRI[it.priority] || "")}</span><span class="st">${esc(it.item)}${qtyOf(x) > 1 ? ` × ${qtyOf(x)}` : ""}</span></div>`
-        + (it.why ? `<p class="why">${esc(it.why)}</p>` : "") + (specs ? `<p class="small sh2">${esc(specs)}</p>` : "") + body
+      return `<li class="${miss ? "miss" : ""}"><div class="pi"><span class="pn">${esc(it.optional ? "Optional" : PL_PRI[it.priority] || "")}</span><span class="st">${esc(it.item)}${qtyOf(x) > 1 ? ` × ${qtyOf(x)}` : ""}</span></div>`
+        + (it.why ? `<p class="why">${esc(it.why)}</p>` : "") + (it.optional ? `<p class="small">Optional. It is not in the total.</p>` : "") + (specs ? `<p class="small sh2">${esc(specs)}</p>` : "") + body
         + (done ? `<p class="small sshops">${esc(shopLine(x))}</p>` : "") + "</li>";
     }).join("");
     const allDone = items.every(isDone);
     const got = items.filter((x) => x.res && x.res.pick);
     if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
-    const total = got.reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0), must = got.filter((x) => x.it.priority === 1).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
+    // OPTIONAL-2: optional items (seating for a party) are not in the total (plTotal, src/plan_pick.js)
+    const tt = plTotal(got, 0), total = tt.total, must = got.filter((x) => x.it.priority === 1 && !x.it.optional).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
     $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${((Date.now() - t0) / 1000).toFixed(1)} s).`;
-    $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") + (f.budget && total > f.budget ? ` · ${money(total - f.budget, cur)} over your budget` : "") : "";
+    $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") + (f.budget && total > f.budget ? ` · ${money(total - f.budget, cur)} over your budget` : "") + (tt.optional ? ` · Total with optional items: ${money(tt.withOptional, cur)}` : "") : "";
     $("plTotal").classList.toggle("hidden", !got.length);
     const missing = items.filter((x) => !(x.res && x.res.pick)).map((x) => x.it.item);
     $("plNote").textContent = missing.length ? `Search for these yourself: ${missing.join(", ")}. We checked each pick against your goal and searched again once. We only show products we're sure are the right kind.` : "";

@@ -123,7 +123,8 @@ describe("AGENTIC-7: the price band from the real prices", () => {
     // the live 'plastic cutlery' case: the AI said R35-R90, the right products cost more; a cheaper right one is the pick
     const cut = { item: "plastic cutlery", match_any: ["cutlery"], price_min: 35, price_max: 90 };
     const c = W.plPick(cut, [row("Plastic Cutlery Set 48", 129), row("Plastic Cutlery 100 Piece", 199), row("Party Cutlery Set", 375), row("Plastic Cutlery Set Black", 396)]);
-    assert.equal(c.pick.price, 129); assert.deepEqual(c.bandFixed, [35, 375]);
+    // OPTIONAL-1: the band grows to 1.5 times its top at most (R90 -> R135)
+    assert.equal(c.pick.price, 129); assert.deepEqual(c.bandFixed, [35, 135]);
   });
   test("a right product inside the AI's band: the band does not change", () => {
     const r = W.plPick(braai, [row("Kettle Braai 57cm", 2999), row("Mini Kettle Braai", 399)]);
@@ -187,7 +188,7 @@ describe("AGENTIC-8 and 9: plRun, the self-check, one repair, and blocks", () =>
   });
   test("plTotal: the total with the number to buy, and how much over the budget", () => {
     const xs = [{ it: { qty: 1 }, res: { pick: { price: 600 }, qty: 2 } }, { it: { qty: 1 }, res: { pick: null } }];
-    assert.deepEqual(W.plTotal(xs, 1000), { total: 1200, over: 200 });
+    assert.deepEqual(W.plTotal(xs, 1000), { total: 1200, optional: 0, withOptional: 1200, over: 200 });
   });
 });
 
