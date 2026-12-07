@@ -1259,6 +1259,7 @@ export default {
       // AI Shopping Assistant (src/assist.js): GET ?q=&c= or POST {q, c}
       if (url.pathname === "/api/plan") return req.method === "GET" || req.method === "POST" ? await apiPlan(req, env, ctx) : json({ error: "method not allowed" }, 405);
       if (url.pathname === "/api/plan/verdicts") return await apiPlanVerdicts(req, env);
+      if (url.pathname === "/api/plan/fix") return await apiPlanFix(req, env);
       if (url.pathname === "/api/plan/shop") return await apiPlanShop(req, env, ctx);
       if (url.pathname === "/api/search/rerank") return await apiSearchRerank(req, env);   // AB-49 (off unless SEARCH_RERANK = "on")
       if (url.pathname === "/api/assist") return req.method === "GET" || req.method === "POST" ? statsTap(req, env, ctx, "assist", await apiAssist(req, env, ctx)) : json({ error: "method not allowed" }, 405);

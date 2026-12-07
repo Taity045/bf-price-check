@@ -24,7 +24,8 @@ describe("planner: the pick (plPick, the same code on the page)", () => {
     assert.equal(r.pick, null); assert.equal(r.matched, 0);
   });
   test("inside the band first; nothing inside: the closest right product, never one of another kind", () => {
-    const r = W.plPick(tent, [row("Budget Tent 2 Person", 299), row("Expedition Tent 4 Season", 5999)]);
+    // AGENTIC-7: with 1 or 2 right products, the band is twice as wide each way (250 to 3000): these are outside it
+    const r = W.plPick(tent, [row("Budget Tent 2 Person", 199), row("Expedition Tent 4 Season", 5999)]);
     assert.equal(r.pick, null);
     assert.equal(r.closest.title, "Budget Tent 2 Person");
     assert.equal(W.plPick(tent, [row("Tent Pegs", 99)]).closest, null);
@@ -115,7 +116,9 @@ describe("planner: /api/plan", () => {
     const { env, calls, hosts } = setup(t, [answer(aiPlan([ITEM("tent", "2 person tent"), ITEM("sleeping bag", "sleeping bag"), ITEM("head torch", "head torch")]))]);
     const d = await (await plan(env, "solo camping 2-3 nights near Hermanus, not fancy")).json();
     assert.equal(d.source, "ai"); assert.equal(calls.length, 1); assert.equal(d.ai_tries, 1);
-    assert.deepEqual(d.items.map((x) => x.item), ["tent", "sleeping bag", "head torch"]);
+    // AGENTIC-8: the must-haves of the goal that the AI left out are put in from the rules
+    assert.deepEqual(d.items.map((x) => x.item), ["tent", "sleeping bag", "head torch", "sleeping mat", "gas stove"]);
+    assert.deepEqual(d.goal_fit, { dropped: [], added: ["sleeping mat", "gas stove"] });
     assert.equal(d.facts.where, "Hermanus");
     assert.ok(hosts.every((h) => h === "openrouter.ai"), "the plan step asks no shop: " + hosts);
     const again = await (await plan(env, "Solo camping 2-3 nights near Hermanus, not fancy!")).json();
