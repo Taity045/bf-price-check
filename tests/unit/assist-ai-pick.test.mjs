@@ -51,8 +51,9 @@ const intentOf = (category, searchQueries) => JSON.stringify({ category, maxBudg
 
 // Categories the rules never had: the AI decides, with accessories and parts in the same shop answer
 const UNSEEN = [
-  { q: "where can i buy a camping tent", cat: "other", sq: ["camping tent"], want: /\btent\b/i, junk: /\b(pegs?|repair|footprint|light|lantern|mat)\b/i,
-    products: [prod("Tent Pegs Steel 10 Pack", 99), prod("Coleman Darwin 4 Person Dome Tent", 2499), prod("Tent Repair Kit", 79), prod("Campmaster Tent Footprint 3x3m", 349), prod("Natural Instinct Explorer 6 Person Tunnel Tent", 3999), prod("LED Tent Light", 149), prod("First Ascent Amp 2 Hiking Tent", 3299)] },
+  // AB-49: camping is now a rule category (a tent is no longer unseen): a fishing rod is
+  { q: "where can i buy a fishing rod", cat: "other", sq: ["fishing rod"], want: /\brod\b/i, junk: /\b(line|hooks?|holder|bag|lures?)\b/i,
+    products: [prod("Fishing Line 300m", 99), prod("Shakespeare Ugly Stik 2.1m Fishing Rod", 899), prod("Fishing Hooks 50 Pack", 49), prod("Rod Holder Stainless Steel", 349), prod("Penn Pursuit Fishing Rod and Reel Combo", 1999), prod("Fishing Lures Set 12", 149), prod("Okuma Celilo Spinning Rod 2.4m", 1299)] },
   { q: "blender for smoothies", cat: "appliance", sq: ["blender"], want: /\bblender\b/i, junk: /\b(jug|blade|replacement|bottle|lid)\b/i,
     products: [prod("Replacement Blender Jug 1.5L", 299), prod("Nutribullet 600W Personal Blender", 999), prod("Blender Blade Assembly", 199), prod("Russell Hobbs Desire Jug Blender 1.5L", 799), prod("Smoothie Bottle 600ml with Lid", 129), prod("Philips Series 5000 Blender", 1499)] },
   { q: "good coffee machine under R3000", cat: "appliance", sq: ["coffee machine"], want: /\b(coffee machine|espresso machine|coffee maker)\b/i, junk: /\b(capsules?|descaler|pods?|cups?)\b/i,

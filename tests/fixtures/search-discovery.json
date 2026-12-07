@@ -1,0 +1,416 @@
+[
+  {
+    "query": "2 person tent",
+    "type": "two-person tent",
+    "shop": "takealot",
+    "matches": [
+      "Campground Weekender 2-Man Tent"
+    ],
+    "distractors": [
+      "Campground Single Person Tent",
+      "Four Person Dome Tent",
+      "Tent Pegs, Pack of 2"
+    ]
+  },
+  {
+    "query": "dome tent 2 person",
+    "type": "two-person dome tent",
+    "shop": "takealot",
+    "matches": [
+      "Tasman 2P Dome Tent"
+    ],
+    "distractors": [
+      "Tasman 3P Dome Tent",
+      "Single Person Dome Tent",
+      "2 Person Pop Up Shelter"
+    ]
+  },
+  {
+    "query": "cooler box 30l",
+    "type": "30-litre cooler box",
+    "shop": "takealot",
+    "matches": [
+      "Adventure Cooler Box 30-Litre"
+    ],
+    "distractors": [
+      "Cooler Box 25l Light Blue",
+      "Cooler Box 3 Litres",
+      "Cooler Bag 30 Litre"
+    ]
+  },
+  {
+    "query": "sleeping bag",
+    "type": "human sleeping bag",
+    "shop": "loot",
+    "matches": [
+      {
+        "shop": "takealot",
+        "title": "Camping Sleeping Bag Ultralight Winter Warm Outdoor - Red"
+      }
+    ],
+    "distractors": [
+      "Generic blue-S 36X30X20cm Winter Warm Cat Bed - Large Winter Sleeping Bag Suitable for",
+      "Generic green-S 36X30X20cm Winter Warm Cat Bed - Large Winter Sleeping Bag Suitable for",
+      "Generic blue-L 50X40X28cm Winter Warm Cat Bed - Large Winter Sleeping Bag Suitable for",
+      "Generic green-L 50X40X28cm Winter Warm Cat Bed - Large Winter Sleeping Bag Suitable for"
+    ]
+  },
+  {
+    "query": "tarp",
+    "type": "tarpaulin",
+    "shop": "loot",
+    "matches": [
+      {
+        "shop": "takealot",
+        "title": "UPWADE 3mx4m Heavy Duty Poly Tarp, Thick Waterproof Tarp, Multipurpose Tarpaulin"
+      }
+    ],
+    "distractors": [
+      "Generic C-2Pcs Car Tent Suction Cups Outdoor Camping Rope Powerful Suction Cup Buckle Side Tarps Tent Suckers Anchor Securing Hook",
+      "Generic A-2Pcs Car Tent Suction Cups Outdoor Camping Rope Powerful Suction Cup Buckle Side Tarps Tent Suckers Anchor Securing Hook",
+      "Generic B-2Pcs Car Tent Suction Cups Outdoor Camping Rope Powerful Suction Cup Buckle Side Tarps Tent Suckers Anchor Securing Hook",
+      "Generic D-2Pcs Car Tent Suction Cups Outdoor Camping Rope Powerful Suction Cup Buckle Side Tarps Tent Suckers Anchor Securing Hook"
+    ]
+  },
+  {
+    "query": "first aid kit",
+    "type": "physical first-aid kit",
+    "shop": "loot",
+    "matches": [
+      {
+        "shop": "takealot",
+        "title": "Levtrade First Aid Classic Mini Kit - 26 Items"
+      }
+    ],
+    "distractors": [
+      {
+        "title": "First Aid Kit for the Mind - Breaking the Cycle of Habitual Behaviours",
+        "isBook": true
+      },
+      {
+        "title": "Emotional First Aid Kit - 45 cards for self-care (Cards)",
+        "isBook": true
+      },
+      {
+        "title": "Life Ain't For Sissies! - Dr. Sugarman's First-Aid Kit for your Emotions (Paperback)",
+        "isBook": true
+      },
+      {
+        "title": "Get Ready! - A Step-by-Step Planner for Maintaining Your Financial First Aid Kit (Paperback)",
+        "isBook": true
+      }
+    ]
+  },
+  {
+    "query": "grey tent waterproof 2000mm",
+    "type": "grey waterproof tent rated 2000 mm",
+    "shop": "takealot",
+    "matches": [
+      "Gray Dome Tent Waterproof 2000 mm"
+    ],
+    "distractors": [
+      "Grey Dome Tent Waterproof 1200mm",
+      "Blue Tent Waterproof 2000mm",
+      "Grey Tent Groundsheet"
+    ]
+  },
+  {
+    "query": "camping chair",
+    "type": "folding camping chair",
+    "shop": "takealot",
+    "matches": [
+      "Campground Kids Camping Chair- 60kg"
+    ],
+    "distractors": [
+      "Camping Chair Carry Bag",
+      "Folding Fishing Stool",
+      "Dining Chair"
+    ]
+  },
+  {
+    "query": "office chair",
+    "type": "office chair",
+    "shop": "takealot",
+    "matches": [
+      "Zara - Ergonomic High-Back Office Chair - Black"
+    ],
+    "distractors": [
+      "Set of Office Chair Castors",
+      "Desk Footrest",
+      "Office Desk"
+    ]
+  },
+  {
+    "query": "desk lamp",
+    "type": "desk lamp",
+    "shop": "takealot",
+    "matches": [
+      "REDISSON Desk Lamp for Office Home, Eye-Caring Desk Light,1 Pack"
+    ],
+    "distractors": [
+      "Clamp for Desk Lamp",
+      "Desk Organiser",
+      "Floor Lamp"
+    ]
+  },
+  {
+    "query": "wireless mouse",
+    "type": "wireless mouse",
+    "shop": "takealot",
+    "matches": [
+      "Volkano Focus Series Wireless Mouse"
+    ],
+    "distractors": [
+      "Mouse Pad for Wireless Mouse",
+      "Wireless Keyboard",
+      "USB Mouse Cable"
+    ]
+  },
+  {
+    "query": "laptop stand",
+    "type": "laptop stand",
+    "shop": "takealot",
+    "matches": [
+      "Astrum Foldable Laptop Stand, Aluminium, 4kg, Up to 16\" - CP100"
+    ],
+    "distractors": [
+      "Laptop Sleeve",
+      "Replacement Feet for Laptop Stand",
+      "Monitor Stand"
+    ]
+  },
+  {
+    "query": "grey baby stroller",
+    "type": "grey pram",
+    "shop": "takealot",
+    "matches": [
+      "Haoqi Lightweight Breathable Mesh Baby Stroller & Travel Pram - Grey"
+    ],
+    "distractors": [
+      "Black Baby Stroller",
+      "Grey Baby Car Seat",
+      "Mosquito Net for Baby Stroller"
+    ]
+  },
+  {
+    "query": "baby wipes",
+    "type": "pack of baby wipes",
+    "shop": "takealot",
+    "matches": [
+      "Bennetts Baby Wipes 80's"
+    ],
+    "distractors": [
+      "Silicone Baby Wipes Dispenser",
+      "Baby Bottle",
+      "Cleansing Pads"
+    ]
+  },
+  {
+    "query": "baby bottle",
+    "type": "feeding bottle",
+    "shop": "takealot",
+    "matches": [
+      "Philips Avent Natural Response Baby Bottle 4oz/125 ml with Slow Flow2 Teat"
+    ],
+    "distractors": [
+      "Baby Bottle Brush",
+      "Spare Baby Bottle Teat",
+      "Baby Bottle Drying Rack"
+    ]
+  },
+  {
+    "query": "baby monitor",
+    "type": "baby monitor",
+    "shop": "takealot",
+    "matches": [
+      "Wireless 3.2\" Video Baby Monitor with Audio & Night Vision and Vox"
+    ],
+    "distractors": [
+      "Baby Monitor Wall Mount",
+      "Baby Monitor Replacement Charger",
+      "Desktop Monitor"
+    ]
+  },
+  {
+    "query": "braai tongs",
+    "type": "braai tongs",
+    "shop": "takealot",
+    "matches": [
+      "Prestige - Short Braai Tongs"
+    ],
+    "distractors": [
+      "Braai Grid",
+      "Kitchen Fork",
+      "Spare Spring for Braai Tongs"
+    ]
+  },
+  {
+    "query": "braai grid",
+    "type": "braai grid",
+    "shop": "takealot",
+    "matches": [
+      "Fire up - Braai Grid - 70x50cm"
+    ],
+    "distractors": [
+      "Braai Grid Cleaning Brush",
+      "Braai Grid Carry Bag",
+      "Grill Cover"
+    ]
+  },
+  {
+    "query": "firelighters",
+    "type": "firelighters",
+    "shop": "takealot",
+    "matches": [
+      "Bri-Lite - Individually Wrapped Fire Lighters - 3 Piece"
+    ],
+    "distractors": [
+      "Fire Pit",
+      "Charcoal Starter Chimney",
+      "Lighter Fluid"
+    ]
+  },
+  {
+    "query": "charcoal briquettes",
+    "type": "braai fuel",
+    "shop": "takealot",
+    "matches": [
+      "Hardwood Charcoal Briquettes 4kg"
+    ],
+    "distractors": [
+      "Charcoal Braai Stand",
+      "Charcoal Toothpaste",
+      "Briquette Basket"
+    ]
+  },
+  {
+    "query": "peanut butter",
+    "type": "jar of peanut butter",
+    "shop": "takealot",
+    "matches": [
+      "All New Thokoman Squeezy Peanut Butter - 375g"
+    ],
+    "distractors": [
+      "Peanut Butter Cookies",
+      "Salted Peanuts",
+      "Almond Butter"
+    ]
+  },
+  {
+    "query": "rooibos tea",
+    "type": "rooibos tea",
+    "shop": "takealot",
+    "matches": [
+      "Importers Original Rooibos Tea - 80 Tagless Teabags"
+    ],
+    "distractors": [
+      "Rooibos Tea Body Lotion",
+      "Stainless Steel Tea Pot",
+      "Black Tea Bags"
+    ]
+  },
+  {
+    "query": "long life milk",
+    "type": "UHT milk",
+    "shop": "takealot",
+    "matches": [
+      "Dewfresh Full Cream Long Life Milk Carton (6 x 1 Litre) (UHT)"
+    ],
+    "distractors": [
+      "Long Life Milk Frother",
+      "Full Cream Milk Powder",
+      "Fresh Milk"
+    ]
+  },
+  {
+    "query": "coke zero",
+    "type": "sugar-free cola",
+    "shop": "takealot",
+    "matches": [
+      "Coca-Cola Zero - 12 x 1 Litre"
+    ],
+    "distractors": [
+      "Coca-Cola Original 2L",
+      "Coke Zero Metal Sign",
+      "Sugar-Free Tonic Water"
+    ]
+  },
+  {
+    "query": "PS5 slim",
+    "type": "slim console",
+    "shop": "takealot",
+    "matches": [
+      "Sony PlayStation 5 Slim Disc Console"
+    ],
+    "distractors": [
+      "PS5 Slim Stand",
+      "PS5 Slim Replacement Cover",
+      "PS5 Slim Controller Charger"
+    ]
+  },
+  {
+    "query": "wireless headphones",
+    "type": "wireless headphones",
+    "shop": "takealot",
+    "matches": [
+      "Sony Wireless Headphones WH-CH520"
+    ],
+    "distractors": [
+      "Headphones Stand",
+      "Carry Case for Wireless Headphones",
+      "Wireless Earbuds"
+    ]
+  },
+  {
+    "query": "RTX 5060",
+    "type": "graphics card",
+    "shop": "evetech",
+    "matches": [
+      "Palit GeForce RTX 5060 Dual 8GB Graphics Card / 8GB GDDR7 / 3840 Cuda Cores / 128-bit Memory Interface / Boost Clock : 2497 MHz / PCI Express® Gen 5 / NE75060019P1-GB2063D"
+    ],
+    "distractors": [
+      "RTX 5060 GPU Support Bracket",
+      "RTX 4060 Graphics Card",
+      "GPU Power Adapter"
+    ]
+  },
+  {
+    "query": "bike helmet",
+    "type": "cycling helmet",
+    "shop": "evobikes",
+    "matches": [
+      "Kask MOJITO³ – Bike Helmet Black and White"
+    ],
+    "distractors": [
+      "Bike Helmet Strap",
+      "Helmet Pads",
+      "Full Face Motorcycle Helmet"
+    ]
+  },
+  {
+    "query": "MTB gloves",
+    "type": "cycling gloves",
+    "shop": "olympiccycles",
+    "matches": [
+      "Leatt Gloves MTB 4.0 Lite"
+    ],
+    "distractors": [
+      "MTB Jersey",
+      "MTB Helmet",
+      "Winter Ski Gloves"
+    ]
+  },
+  {
+    "query": "smart trainer",
+    "type": "indoor bike trainer",
+    "shop": "bicyclepower",
+    "matches": [
+      "Magene T200 V2 Smart Trainer"
+    ],
+    "distractors": [
+      "Smart Trainer Floor Mat",
+      "Bike Repair Stand",
+      "Heart Rate Sensor"
+    ]
+  }
+]

@@ -163,3 +163,20 @@ describe("AB-43: the page", () => {
     assert.match(idx, /li\.dataset\.cc === "ZA"/);
   });
 });
+
+// The words in SRCH_COMMON (scripts/spelling/common_words.py) are never "fixed". Three of them are real typos and
+// must still be fixed: they are in EXCLUDE of that script (AB-49, approved by CBO).
+test("appel is still fixed to apple", () => {
+  assert.equal(W.srchFixWord("appel"), "apple");
+  assert.equal(W.srchFix("appel watch"), "apple watch");
+});
+test("adopter is still fixed to adapter", () => {
+  assert.equal(W.srchFixWord("adopter"), "adapter");
+  assert.equal(W.srchFix("usb adopter"), "usb adapter");
+});
+test("hight is still fixed to height (not to light)", () => {
+  assert.equal(W.srchFixWord("hight"), "height");
+  assert.equal(W.srchFix("hight adjustable desk"), "height adjustable desk");
+  assert.equal(W.srchFixWord("height"), "height");
+  assert.equal(W.srchFixWord("light"), "light");
+});
