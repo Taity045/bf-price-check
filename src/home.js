@@ -1,4 +1,4 @@
-// ---------- Home page: "Today's genuine deals" (GET /api/home) ----------
+// ---------- Home page deals (GET /api/home) and the strip of price-drop cards in the page ----------
 // Joined with the other files at build time (build.py). Only real data, never a guess:
 //   1. Price drops from our own checks (D1 table verdicts): the verdict is "Real deal" (lowest price in our history)
 //      or "Decent deal" (clearly under the usual price), the shop price was checked in the last 3 days with no error,
@@ -120,7 +120,8 @@ const homeMemReset = () => { HOME_MEM = null; };
 
 // ---------- the deal cards, written into the home page (no layout shift, no extra request) ----------
 // Home page onebox (PR 3): the page has a price-drop strip of 4 cards (price drops from our own checks, South Africa).
-// Flyer deals are not in the strip (they stay in /api/home and in the planner and search answers).
+// Flyer deals are not in the strip (they stay in /api/home and in the planner and search answers). A card is always a
+// price drop, so it has no flyer parts.
 const HOME_FIRST = 4;
 const HOME_LOC = { ZAR: "en-ZA", GBP: "en-GB" };
 function homeMoney(v, cur) {   // same as money() on the page
@@ -130,13 +131,9 @@ function homeMoney(v, cur) {   // same as money() on the page
 const homeAgo = (checked, t) => { const d = Math.floor((t - checked) / 864e5); return d <= 0 ? "Checked today" : d === 1 ? "Checked 1 day ago" : `Checked ${d} days ago`; };
 function homeCard(x, t) {
   const e = escHtml, m = (v) => e(homeMoney(v, x.currency));
-  const fly = x.kind === "flyer";
-  const meta = fly
-    ? `Normal price ${m(x.regular)}${x.qty > 1 ? ` for ${x.qty}` : ""} · <b>Save ${m(x.saving)}</b><br>${e(x.valid)} · ${e(x.region)}${x.badges && x.badges.length ? " · " + e(x.badges.join(", ")) : ""}${x.limit ? " · " + e(x.limit) : ""}`
-    : `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}`;
-  const price = fly && x.qty > 1 ? `${m(x.price)} <small>for ${x.qty}</small>` : m(x.price);
-  return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}${fly ? " · flyer" : ""}</span>`
-    + `<span class="dtag${fly ? " fly" : ""}">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b><span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a>`;
+  const meta = `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}`;
+  return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}</span>`
+    + `<span class="dtag">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b><span class="dprice num">${m(x.price)}</span><span class="dmeta">${meta}</span></a>`;
 }
 // AB-48: a heart (Save) on a price-drop card: the page keeps the product in this browser only (localStorage).
 // Flyer deals have no product page to check again, so they have no heart. The page sets the pressed state.
@@ -145,13 +142,6 @@ function homeHeart(x) {
   if (x.kind !== "drop" || !x.url) return "";
   const e = escHtml;
   return `<button type="button" class="fav fi" aria-pressed="false" aria-label="Save" data-fu="${e(x.url)}" data-fn="${e(x.title)}" data-fs="${e(x.shop)}" data-fp="${x.price}" data-fc="${e(x.currency)}" data-fcc="${e(x.cc)}">${HOME_HEART}</button>`;
-}
-// AB-48: the kind of product (the compare rules, cmpCatOf) and the price, for the "For you" strip on the page.
-const homeCat = (x) => { try { return cmpCatOf(x.title) || ""; } catch { return ""; } };
-// The rules the page uses to find the kind of product in a recent search or a saved name (the same as cmpCatOf).
-function homeCatRules() {
-  const j = JSON.stringify({ cats: CMP_CATS.map(([c, re]) => [c, re.source]), notGrocery: CMP_NOT_GROCERY.source, liquor: CMP_LIQUOR.source, notCycling: CMP_NOT_CYCLING.source });
-  return `<script type="application/json" id="fyCats">${j.replace(/</g, "\\u003c")}</script>`;
 }
 // The list for the page: one <li> per deal (data-cc, data-until). AB-46: the home page is South Africa first, so
 // only South African deals are in the page, and the empty note is in the page ONLY when there is no deal.
