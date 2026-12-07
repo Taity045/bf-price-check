@@ -1003,7 +1003,8 @@ async function plan(q, c) {
   const cur = d.currency, f = d.facts || {};
   const facts = [f.who, f.duration, f.where && "near " + f.where, f.season, f.budget ? "budget " + money(f.budget, cur) : f.budget_level === "low" ? "keep it basic" : f.budget_level === "high" ? "good quality" : ""].filter(Boolean);
   $("plWhat").textContent = [facts.length ? facts.join(" · ") + "." : "", (f.owned || []).length ? "You have: " + f.owned.join(", ") + " (left out)." : "", (d.requirements || []).length ? "Must have: " + d.requirements.join(", ") + "." : "",
-    d.source === "ai" ? "List made by AI from your words." : "List from our usual items for this (AI not available right now)."].filter(Boolean).join(" ");
+    d.source === "ai" ? "List made by AI from your words." : "List from our usual items for this (AI not available right now).",
+    d.goal_fit && d.goal_fit.added.length ? "Added from our usual list for this: " + d.goal_fit.added.join(", ") + "." : "", d.goal_fit && d.goal_fit.dropped.length ? "Removed (not for this goal): " + d.goal_fit.dropped.join(", ") + "." : ""].filter(Boolean).join(" ");
   const items = (d.items || []).map((it, i) => ({ it, i, shops: [], results: {}, rows: [], planned: false, res: null, verdict: undefined }));
   const band = (it) => (it.price_min || it.price_max ? `${money(it.price_min || 0, cur)}–${money(it.price_max, cur)}` : "");
   const shopLine = (x) => {
