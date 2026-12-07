@@ -252,6 +252,7 @@ describe("AB-49: hand-check fixes", () => {
     assert.ok(W.srchPartOf("chair", ["gel", "seat", "cushion", "office", "chair", "black"], ["office", "chair"]));
     assert.ok(!W.srchPartOf("bag", ["sleeping", "bag", "with", "pillow"], ["sleeping", "bag"]));
     assert.ok(!W.srchPartOf("chair", ["arm", "chair"], ["chair"]), "an arm chair is a chair");
+    assert.ok(W.srchPartOf("tent", ["decathlon", "10m", "tent", "guy", "ropes", "2", "pack"], ["tent"]), "tent guy ropes");
   });
   test("a second, looser search keeps both words of toilet paper and baby formula; k-way tent may drop k-way", () => {
     const items = [{ title: "Kraft Paper Roll", price: 30 }];
