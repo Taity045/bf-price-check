@@ -125,14 +125,14 @@ describe("the shops in a search", () => {
       assert.ok(p.shops.some((s) => s.id === "takealot"), q);
     }
   });
-  test("camping chair at an outdoor shop: a chair that does not say camping, folding or picnic is a close match, after the ones that do", () => {
+  test("camping chair at an outdoor shop: a chair that does not say camping, folding or picnic (a beach or patio chair) is a close match, after the ones that do", () => {
     const shop = W.cmpShopById("ow");
     const mk = (title, i) => ({ title, price: 100 + i, in_stock: true, url: shop.base + "/product/p" + i + "/" });
-    const out = W.srchFilter("camping chair", shop, ["Tentco DC3 Chair", "Natural Instincts Patio Chair", "Lifetime Folding Chair", "Desert Rock Padded Picnic Chair", "Camping Chair Blue"].map(mk), {});
+    const out = W.srchFilter("camping chair", shop, ["Tentco DC3 Chair", "Natural Instincts Patio Chair", "Lifetime Folding Chair", "Desert Rock Padded Picnic Chair", "Camping Chair Blue", "Natural Instincts Compact Beach Chair"].map(mk), {});
     const near = (t) => out.find((x) => x.title === t).near;
     for (const t of ["Lifetime Folding Chair", "Desert Rock Padded Picnic Chair", "Camping Chair Blue"]) assert.ok(!near(t), t);
-    for (const t of ["Tentco DC3 Chair", "Natural Instincts Patio Chair"]) assert.ok(near(t) > 0, t);
-    assert.deepEqual(out.map((x) => !!x.near), [false, false, false, true, true], "close matches last");
+    for (const t of ["Tentco DC3 Chair", "Natural Instincts Patio Chair", "Natural Instincts Compact Beach Chair"]) assert.ok(near(t) > 0, t);
+    assert.deepEqual(out.map((x) => !!x.near), [false, false, false, true, true, true], "close matches last");
     // other queries and other shops are not changed
     assert.ok(!W.srchFilter("headlamp", shop, [mk("Zartek headlamp", 1)], {})[0].near);
   });
