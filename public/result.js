@@ -821,7 +821,10 @@ async function search(q, c, opt = {}) {
     const by = (st) => done.filter((s) => (Array.isArray(st) ? st : [st]).includes(results[s.id].status)).map((s) => s.name);
     const parts = [];
     const searched = by(["ok", "none"]);
-    if (searched.length) parts.push(`Searched: ${searched.join(", ")}.`);
+    // a shop index (Outdoor Warehouse, Sportsmans Warehouse): we do not use their search; the products come from the shop's product list
+    const inList = new Set(shops.filter((s) => s.index).map((s) => s.name)), direct = searched.filter((n) => !inList.has(n)), listed = searched.filter((n) => inList.has(n));
+    if (direct.length) parts.push(`Searched: ${direct.join(", ")}.`);
+    if (listed.length) parts.push(`${srchAnd(listed)} ${listed.length === 1 ? "does" : "do"} not allow tools to use ${listed.length === 1 ? "its" : "their"} search. These products come from the shop product list. We read each price on the shop page now.`);
     const fail = by(["error", "busy", "blocked"]);
     if (fail.length) parts.push(`Couldn't search now: ${fail.join(", ")} (try again later).`);
     const slow = by("slow");

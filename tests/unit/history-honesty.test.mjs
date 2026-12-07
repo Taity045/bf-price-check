@@ -124,7 +124,9 @@ describe("price history per shop", () => {
     const searchAt = name => r.shops.find(s => s.name === name).name_search_shop;
     assert.equal(searchAt("Takealot"), "Takealot");
     assert.equal(searchAt("Sportscene"), "Bash (TFG)");
-    for (const name of ["Outdoor Warehouse", "Sportsmans Warehouse", "Cycle Lab", "OK Furniture"]) assert.equal(searchAt(name), null);
+    // Outdoor Warehouse and Sportsmans Warehouse: no search of theirs, but their shop index is searched (src/outdoor.js)
+    for (const name of ["Outdoor Warehouse", "Sportsmans Warehouse"]) assert.equal(searchAt(name), name);
+    for (const name of ["Cycle Lab", "OK Furniture"]) assert.equal(searchAt(name), null);
     assert.equal(dun.history, "good"); assert.equal(dun.products_with_history, 30);
     assert.equal(dun.note, "Price history: good");
     assert.equal(dun.where, "United Kingdom");
