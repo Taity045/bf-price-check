@@ -102,6 +102,8 @@ describe("BRAAI-GAPS-4: a fixed braai for 20 (mocked AI plan and shop answers): 
     "takealot|wooden skewers": [row("Regent Kitchen Bamboo Marshmallow Skewers - 50 Pieces 40cm - 2 Pack", 64)],
     "takealot|firelighters": [row("Bri-Lite - Individually Wrapped Fire Lighters - 3 Piece", 110)],
     "pnp|firelighters": [row("PnP Firelighters 12 Pack", 29.99, "pnp"), row("Fox Individually Wrapped Firelighters 4 Pack", 32.99, "pnp")],
+    // OPTIONAL-3 adds disposable cutlery to a braai (mocked name and price)
+    "takealot|disposable cutlery": [row("Mock Disposable Cutlery Set 50 Pieces", 45)],
   };
   test("every item has a pick at its own shops, with the pack maths", async (t) => {
     quiet(t);
@@ -121,7 +123,9 @@ describe("BRAAI-GAPS-4: a fixed braai for 20 (mocked AI plan and shop answers): 
     const by = Object.fromEntries(xs.map((x) => [x.it.item, x]));
     for (const name of plan.items.map((i) => i.item)) assert.ok(by[name] && by[name].res && by[name].res.pick, name + ": a pick");
     if (process.env.BRAAI_DUMP) console.error(JSON.stringify(xs.map((x) => ({ item: x.it.item, shop: x.res.pick.shopId, title: x.res.pick.title, price: x.res.pick.price, qty: x.res.qty }))));
-    assert.equal(xs.length, 8); assert.equal(xs.filter((x) => x.res && x.res.pick).length, 8, "8/8");
+    // the AI's 8 items, and disposable cutlery added (OPTIONAL-3; the plan has napkins, so no serviettes are added)
+    assert.equal(xs.length, 9); assert.equal(xs.filter((x) => x.res && x.res.pick).length, 9, "9/9");
+    assert.deepEqual(d.goal_fit.added, ["disposable cutlery"]);
     assert.deepEqual(log.fails, []);
     const p = (n) => [by[n].res.pick.title, by[n].res.qty];
     assert.deepEqual(p("disposable cups"), ["Home Story Clear Plastic Cups 10 Pack 500ml", 2]);

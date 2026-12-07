@@ -448,18 +448,38 @@ const PL_KIT = [
     match: ["paper plates", "plastic plates", "party plates", "disposable plates"], avoid: ["ceramic", "porcelain", "hot plate"] },
   { kind: "napkins", re: /^(?:(?:paper|party|disposable|dinner|cocktail) )*(?:napkins?|serviettes?)$/, q: "serviettes", fix: "paper napkins",
     match: ["serviettes", "napkins", "paper napkins", "paper serviettes"], avoid: ["napkin rings", "napkin holder", "wet wipes", "cloth", "linen"] },
+  // OPTIONAL-3: disposable cutlery, the same shops as cups and plates; a pack band of about R20-80
+  { kind: "cutlery", re: /^(?:(?:disposable|plastic|party|picnic|eating) )*(?:cutlery(?: sets?| packs?)?|utensils?|forks?|forks knives spoons|knives (?:and )?(?:forks|spoons)|forks (?:and )?knives)$/, q: "disposable cutlery", fix: "plastic forks",
+    match: ["disposable cutlery", "plastic cutlery", "plastic forks", "party cutlery", "cutlery set"], avoid: ["stainless", "steel", "organiser", "organizer", "tray", "drawer", "holder", "wooden handle", "camping", "kids"], band: [20, 80] },
   { kind: "fire", re: /^(?:charcoal|braai|bbq|wood) (?:lighters?|starters?)$|^fire ?(?:lighters?|starters?)$|^(?:charcoal |braai )?lighters?$/, q: "firelighters", fix: "braai lighter",
     match: ["firelighters", "fire starters", "braai lighter"], avoid: ["cigar", "cigarette", "refill", "candle", "matches"] },
 ];
 // the shops that sold them (Takealot and Loot sell everything): Pick n Pay, as a first shop, so a repair asks it too
 const PL_KIT_SHOPS = ["pnp"];
+// OPTIONAL: party goals (braai, party, picnic, birthday)
+const plParty = (goal, low) => goal === "braai" || /\b(party|parties|picnic|birthday|braai|bbq)\b/.test(low);
+const PL_SEATING = /\b(chairs?|seats?|seating|tables?|gazebos?|benches|bench|stools?)$/;
+const PL_SEATING_ASK = /\b(chairs?|seats?|seating|tables?|gazebos?|benches|bench|stools?|somewhere to sit)\b/;
+// OPTIONAL-3: party essentials the AI often leaves out; added (after the AI's items, so none is pushed out) when the
+// plan has no item of that kind. The shop words and shops come from PL_KIT (plContext, plShops).
+const PL_ESSENTIALS = [
+  { kind: "napkins", item: { item: "serviettes", why: "For hands and plates", search_query: "serviettes", match_any: ["serviettes"], avoid: [], required_attributes: [], nice_to_have: [], price_min: 15, price_max: 60, priority: 2, qty: 1 } },
+  { kind: "cutlery", item: { item: "disposable cutlery", why: "Forks and knives for the food", search_query: "disposable cutlery", match_any: ["disposable cutlery"], avoid: [], required_attributes: [], nice_to_have: [], price_min: 20, price_max: 80, priority: 2, qty: 1 } },
+];
+function plEssentials(items, goal, q) {
+  if (!plParty(goal, plNorm(q))) return [];
+  const have = (kind) => items.some((it) => [it.item, it.search_query].some((n) => { const k = plKit(n); return k && k.kind === kind; }));
+  const add = PL_ESSENTIALS.filter((e) => !have(e.kind)).map((e) => ({ ...e.item, match_any: e.item.match_any.slice(), avoid: [] }));
+  items.push(...add);
+  return add.map((x) => x.item);
+}
 const plKit = (s) => { const t = plNorm(s); return t ? PL_KIT.find((k) => k.re.test(t)) || null : null; };
 const PL_INDOOR_GRILL = ["electric", "indoor", "health grill", "contact grill", "griddle", "sandwich", "panini", "press", "air fryer", "toaster"];
 const PL_NOT_CAMP = ["ceramic", "porcelain", "china", "stoneware", "tea cup", "teacup", "side plate", "saucer", "espresso", "100ml", "90ml", "80ml"];
 const PL_TENT = /\b(tents?|dome)$/;
 function plContext(items, facts, goal, country, q) {
   const n = Number(facts && facts.people), low = plNorm(q);
-  const party = goal === "braai" || /\b(party|picnic|braai|bbq)\b/.test(low);
+  const party = plParty(goal, low);
   for (const it of items) {
     const sq = plNorm(it.search_query), name = plNorm(it.item);
     // the party words only for a party (a camping plan's "cups" is a camping mug: GAPS-3)
@@ -469,7 +489,11 @@ function plContext(items, facts, goal, country, q) {
       if (kit.fix) it.fix_query = kit.fix;
       it.match_any = [...new Set([...kit.match, ...(it.match_any || []).filter((m) => plKit(m) && plKit(m).kind === kit.kind)])].slice(0, 6);
       it.avoid = [...new Set([...(it.avoid || []).filter((w) => !kit.match.some((m) => plNorm(m) === plNorm(w))), ...kit.avoid])];
+      if (kit.band) { it.price_min = kit.band[0]; it.price_max = kit.band[1]; }
+      if (kit.kind === "cutlery" && Number.isInteger(n) && n >= 2) { it.per = "pack"; it.people = n; it.qty = 1; }
     } else for (const [re, to] of PL_CONTEXT[goal] || (party ? PL_CONTEXT.braai : [])) if (re.test(sq) || (sq.split(" ").length < 2 && re.test(name))) { it.search_query = to; break; }
+    // OPTIONAL-2: seating for a party is optional (shown, not in the total), unless the user asks for it
+    if (party && PL_SEATING.test(name) && !PL_SEATING_ASK.test(low)) it.optional = true;
     if (it.search_query && plNorm(it.search_query) !== sq) {
       // the new words name the same kind of thing: a correct name contains them too
       const head = plNorm(it.search_query).split(" ").filter((w) => !/^\d/.test(w) && !/^(sets?|kits?|packs?)$/.test(w)).pop();
@@ -540,11 +564,12 @@ async function plMake(env, q, country) {
   for (const it of items) { const own = plNorm([it.item, ...(it.match_any || [])].join(" ")); it.avoid = [...new Set([...(it.avoid || []), ...extraAvoid.filter((w) => !own.includes(w))])]; }
   items.sort((a, b) => a.priority - b.priority);
   items = items.slice(0, PL_ITEMS);
+  const essentials = plEssentials(items, rules.goal, q);
   plScale(items, facts.people);
   plContext(items, facts, rules.goal, country, q);
   const loose = plAttach(items, hard, q);   // a hard requirement is never dropped
   const out = { facts, requirements: hard.map((h) => h.text), unplaced: loose, items: items.map(({ _takes, ...it }) => ({ ...it, shops: plShops(it.search_query, country, it.food) })), source: ai.plan ? "ai" : "rules", goal: rules.goal,
-    model: ai.plan ? ai.model : "rules", why: ai.why, ai_tries: ai.tries, ...(fit && (fit.dropped.length || fit.added.length) ? { goal_fit: { dropped: fit.dropped, added: fit.added } } : {}) };
+    model: ai.plan ? ai.model : "rules", why: ai.why, ai_tries: ai.tries, ...(fit && (fit.dropped.length || fit.added.length) || essentials.length ? { goal_fit: { dropped: fit ? fit.dropped : [], added: [...(fit ? fit.added : []), ...essentials] } } : {}) };
   return out;
 }
 const plCurrency = (country) => (country === "GB" ? "GBP" : "ZAR");
