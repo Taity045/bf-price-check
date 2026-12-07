@@ -1425,6 +1425,57 @@ await step("stats", async () => {
   }
 });
 
+// LATER-2: the shopping planner shows how many to buy for a number of people, and the total is the real price times
+// that number (plan and shop answers faked; plQty reads the pack size in the product name).
+await step("planner quantities", async () => {
+  const p = await open(desktop);
+  const item = (o) => ({ why: "x", match_any: [o.item], avoid: [], required_attributes: [], nice_to_have: [], priority: 2, shops: { general: [{ id: "takealot", name: "Takealot" }], special: [] }, ...o });
+  const plan = { q: "braai for 20", country: "ZA", currency: "ZAR", source: "ai", facts: { who: "20 people", people: 20, owned: [] }, requirements: [], unplaced: [], items: [
+    item({ item: "paper plates", search_query: "paper plates", match_any: ["plates"], price_min: 20, price_max: 200, qty: 1, per: "pack", people: 20 }),
+    item({ item: "plastic cups", search_query: "plastic cups", match_any: ["cups"], price_min: 20, price_max: 200, qty: 1, per: "pack", people: 20 }),
+    item({ item: "camping chair", search_query: "camping chair", match_any: ["chair"], price_min: 100, price_max: 400, qty: 20, per: "each", people: 20 }),
+    item({ item: "kettle braai", search_query: "kettle braai", match_any: ["braai"], price_min: 500, price_max: 2000, qty: 1, priority: 1 }),
+  ] };
+  const rows = { "paper plates": [{ title: "Paper Plates 10-Pack", price: 60 }], "plastic cups": [{ title: "Plastic Cups Party Disposable", price: 50 }], "camping chair": [{ title: "Folding Camping Chair", price: 150 }], "kettle braai": [{ title: "Kettle Braai 57cm", price: 900 }] };
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: plan }));
+  await p.route(/\/api\/plan\/verdicts/, (r) => r.fulfill({ json: { verdicts: {} } }));
+  await p.route(/\/api\/plan\/shop\?/, (r) => { const q = new URL(r.request().url()).searchParams.get("q"); r.fulfill({ json: { shop: "takealot", name: "Takealot", status: "ok", items: (rows[q] || []).map((x, i) => ({ ...x, url: `https://www.takealot.com/x/PLID${q.length}${i}`, in_stock: true })) } }); });
+  await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden"), null, { timeout: 15000 });
+  const txt = (await p.textContent("#plList")).replace(/\u00a0/g, " "), total = (await p.textContent("#plTotal")).replace(/[\s\u00a0,]/g, "");
+  ok("planner: 20 people and a 10-pack of plates = 2 packs", /paper plates × 2/.test(txt) && /2 × = R\s?120/.test(txt), txt.slice(0, 400));
+  ok("planner: one chair for each of the 20 people", /camping chair × 20/.test(txt) && /20 × = R\s?3 ?000/.test(txt), txt.slice(0, 600));
+  ok("planner: no pack size in the name: says to check it", /does not show how many are in the pack. Make sure that you have enough for 20 people/.test(txt), txt.slice(0, 600));
+  ok("planner: the total is each price times its number", /R4[ ,]?070/.test(total) || /4070/.test(total), total);
+  ok("planner quantities: no errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.screenshot({ path: `${SHOTS}/planner-quantities.png`, fullPage: true });
+  await p.context().close();
+});
+
+// LATER-5: the model filter left nothing (the shop sells only the S24 FE): a no-exact-match note and the FE as a
+// labelled close match; with an exact S24 at another shop, the FE is not shown (shop answers faked)
+await step("other model close match", async () => {
+  const p = await open(desktop);
+  const fe = { title: "Samsung Galaxy S24 FE 128GB", price: 9999, url: "https://www.takealot.com/x/PLID9", in_stock: true, currency: "ZAR", near: 5, other: "Samsung Galaxy S24 FE: other model" };
+  let exact = false;
+  await p.route(/\/api\/search\/shop\?/, (r) => { const id = new URL(r.request().url()).searchParams.get("shop"); r.fulfill({ json: { shop: id, status: id === "takealot" ? "ok" : exact ? "ok" : "none", items: id === "takealot" ? [fe] : exact ? [{ title: "Samsung Galaxy S24 256GB", price: 14999, url: "https://www.loot.co.za/product/s24", in_stock: true, currency: "ZAR" }] : [] } }); });
+  await p.route(/\/api\/assist\?/, (r) => r.fulfill({ status: 429, json: { error: "Wait a minute and try again.", limited: "minute" } }));
+  await p.route(/\/api\/search\/rerank/, (r) => r.fulfill({ json: { by: "rules", order: [] } }));
+  await p.goto(BASE + "/?q=samsung+galaxy+s24&m=find&c=ZA");
+  await p.waitForFunction(() => /exact match|product/.test(document.querySelector("#sStatus").textContent) && !document.querySelector("#sStatus .spin"), null, { timeout: 15000 });
+  const list = await p.textContent("#sList"), st = await p.textContent("#sStatus");
+  ok("other model: the FE shows with its close-match label", /close match: Samsung Galaxy S24 FE: other model/.test(list), list.slice(0, 300));
+  ok("other model: a no-exact-match note", /No product is an exact match for your search/.test(st), st);
+  exact = true;
+  await p.evaluate(() => { try { sessionStorage.clear(); localStorage.clear(); } catch {} });
+  await p.goto(BASE + "/?q=samsung+galaxy+s24&m=find&c=ZA&x=2");
+  await p.waitForFunction(() => /product/.test(document.querySelector("#sStatus").textContent) && !document.querySelector("#sStatus .spin"), null, { timeout: 15000 });
+  const list2 = await p.textContent("#sList");
+  ok("other model: hidden when another shop has the exact model", /Galaxy S24 256GB/.test(list2) && !/S24 FE/.test(list2), list2.slice(0, 300));
+  ok("other model close match: no errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`);

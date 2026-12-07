@@ -1,0 +1,617 @@
+{
+ "_source": "Recorded live answers (no new shop requests): the planner runs of 2026-12-06 (local a94d2cf, /workspace/bf-planner-notes/live/live-run.json; eish.veldwire.com 319540a, live-prod/live-prod-camping.json) and the search-quality run att-02 and bab-07 (2026-12-07, after2-queries). Shop answers are the products our filter kept then.",
+ "camping": {
+  "goal": "solo camping 2-3 nights near Hermanus",
+  "ran": "2026-12-06T23:17:48.273Z",
+  "head": "a94d2cf",
+  "items": [
+   {
+    "item": "tent",
+    "search_query": "2 person tent",
+    "match_any": [
+     "tent",
+     "camping tent"
+    ],
+    "avoid": [
+     "hammock",
+     "bivvy",
+     "tarp"
+    ],
+    "price_min": 800,
+    "price_max": 1500,
+    "qty": 1,
+    "priority": 1,
+    "shops": {
+     "takealot": "ok",
+     "loot": "none"
+    },
+    "result": "pick",
+    "product": {
+     "title": "OZtrail Tasman 2P 2 Person Dome Tent",
+     "price": 849,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/oztrail-tasman-2p-2-person-dome-tent/PLID32720559"
+    },
+    "candidates": 7
+   },
+   {
+    "item": "sleeping bag",
+    "search_query": "sleeping bag 10°C",
+    "match_any": [
+     "sleeping bag",
+     "sleeping bag 10°C"
+    ],
+    "avoid": [
+     "liner",
+     "pet",
+     "blanket"
+    ],
+    "price_min": 400,
+    "price_max": 800,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "none",
+     "loot": "ok"
+    },
+    "result": "no match",
+    "product": null,
+    "candidates": 2
+   },
+   {
+    "item": "headlamp",
+    "search_query": "headlamp rechargeable",
+    "match_any": [
+     "headlamp",
+     "rechargeable headlamp"
+    ],
+    "avoid": [
+     "flashlight",
+     "lantern"
+    ],
+    "price_min": 200,
+    "price_max": 500,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "loot": "ok",
+     "takealot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "BezosMax 2Pcs Rechargeable LED Headlamp, Motion Sensor & 5 Lighting Modes",
+     "price": 229,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/bezosmax-2pcs-rechargeable-led-headlamp-motion-sensor-5-lighting/PLID97467165"
+    },
+    "candidates": 10
+   },
+   {
+    "item": "cooking pot",
+    "search_query": "camping pot 1L",
+    "match_any": [
+     "camping pot",
+     "cooking pot",
+     "1L pot"
+    ],
+    "avoid": [
+     "kettle",
+     "pan"
+    ],
+    "price_min": 150,
+    "price_max": 300,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "none",
+     "loot": "none"
+    },
+    "result": "no match",
+    "product": null,
+    "candidates": 0
+   },
+   {
+    "item": "water bottle",
+    "search_query": "1L water bottle",
+    "match_any": [
+     "water bottle",
+     "1L bottle"
+    ],
+    "avoid": [
+     "glass bottle",
+     "jug"
+    ],
+    "price_min": 100,
+    "price_max": 250,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "ok",
+     "loot": "slow->ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "3 Piece Water Bottles | 2L, 1L, 0.5L | Black and Gold | Motivational",
+     "price": 151,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/3-piece-water-bottles-2l-1l-0-5l-black-and-gold-motivational/PLID93292379"
+    },
+    "candidates": 5
+   },
+   {
+    "item": "first aid kit",
+    "search_query": "first aid kit",
+    "match_any": [
+     "first aid kit",
+     "medical kit"
+    ],
+    "avoid": [
+     "bandage",
+     "antiseptic wipes"
+    ],
+    "price_min": 150,
+    "price_max": 300,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "ok",
+     "loot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "First Aid Kit",
+     "price": 159,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/first-aid-kit/PLID91022454"
+    },
+    "candidates": 16
+   },
+   {
+    "item": "sleeping pad",
+    "search_query": "camping sleeping pad",
+    "match_any": [
+     "sleeping pad",
+     "camping mat",
+     "insulating pad"
+    ],
+    "avoid": [
+     "foam mat",
+     "air mattress"
+    ],
+    "price_min": 300,
+    "price_max": 600,
+    "qty": 1,
+    "priority": 3,
+    "shops": {
+     "takealot": "ok",
+     "loot": "slow->ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "Camping Mat Camping Sleeping Pad Inflatable Sleeping Pads Portable W/Pillow",
+     "price": 444,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/camping-mat-camping-sleeping-pad-inflatable-sleeping-pads-portab/PLID97003604"
+    },
+    "candidates": 10
+   }
+  ]
+ },
+ "campingProd": {
+  "goal": "solo camping 2-3 nights near Hermanus",
+  "ran": "2026-12-06T23:26:52.769Z",
+  "main": "319540a",
+  "items": [
+   {
+    "item": "Tent",
+    "search_query": "2 man tent",
+    "match_any": [
+     "tent",
+     "2 man",
+     "camping"
+    ],
+    "price_min": 800,
+    "price_max": 1500,
+    "qty": 1,
+    "priority": 1,
+    "shops": {
+     "takealot": "ok",
+     "loot": "none"
+    },
+    "result": "pick",
+    "product": {
+     "title": "OZtrail Tasman 2P 2 Person Dome Tent",
+     "price": 849,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/oztrail-tasman-2p-2-person-dome-tent/PLID32720559"
+    }
+   },
+   {
+    "item": "Sleeping Bag",
+    "search_query": "sleeping bag 0°C",
+    "match_any": [
+     "sleeping bag",
+     "0°C",
+     "warm"
+    ],
+    "price_min": 400,
+    "price_max": 800,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "none",
+     "loot": "slow->slow"
+    },
+    "result": "no match",
+    "product": null
+   },
+   {
+    "item": "Water Bottle",
+    "search_query": "water bottle 1L",
+    "match_any": [
+     "water bottle",
+     "1L",
+     "hydration"
+    ],
+    "price_min": 50,
+    "price_max": 100,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "ok",
+     "loot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "GetUp 1L Water Bottle - Various Colours",
+     "price": 69,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/getup-1l-water-bottle-various-colours/PLID94871848"
+    }
+   },
+   {
+    "item": "Headlamp",
+    "search_query": "headlamp LED",
+    "match_any": [
+     "headlamp",
+     "LED",
+     "light"
+    ],
+    "price_min": 100,
+    "price_max": 200,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "ok",
+     "loot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "Major Tech Rechargeable LED Headlamp (MPL0406)",
+     "price": 175,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/major-tech-rechargeable-led-headlamp-mpl0406/PLID97284060"
+    }
+   },
+   {
+    "item": "Backpack",
+    "search_query": "backpack 30L",
+    "match_any": [
+     "backpack",
+     "30L",
+     "camping"
+    ],
+    "price_min": 300,
+    "price_max": 600,
+    "qty": 1,
+    "priority": 3,
+    "shops": {
+     "takealot": "ok",
+     "loot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "Quest Senior Scholar 30L Backpack",
+     "price": 599,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/quest-senior-scholar-30l-backpack/PLID95724134"
+    }
+   }
+  ]
+ },
+ "braai": {
+  "goal": "braai for 20",
+  "ran": "2026-12-06T23:17:48.273Z",
+  "head": "a94d2cf",
+  "facts": {
+   "who": "20 people",
+   "people": 20,
+   "duration": null,
+   "where": null,
+   "season": null,
+   "budget": null,
+   "budget_level": "mid",
+   "owned": [],
+   "child": false
+  },
+  "items": [
+   {
+    "item": "charcoal grill",
+    "search_query": "charcoal grill",
+    "match_any": [
+     "charcoal grill",
+     "braai grill"
+    ],
+    "avoid": [
+     "gas",
+     "smoker"
+    ],
+    "price_min": 800,
+    "price_max": 2000,
+    "qty": 1,
+    "priority": 1,
+    "shops": {
+     "takealot": "ok",
+     "loot": "ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "Portable Charcoal Braai Grill with Thermometer Tabletop Barbecue Grill",
+     "price": 869,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/portable-charcoal-braai-grill-with-thermometer-tabletop-barbecue/PLID102147581"
+    },
+    "candidates": 15
+   },
+   {
+    "item": "wood for braai",
+    "search_query": "braai wood",
+    "match_any": [
+     "braai wood",
+     "firewood"
+    ],
+    "avoid": [
+     "charcoal",
+     "gas"
+    ],
+    "price_min": 300,
+    "price_max": 800,
+    "qty": 1,
+    "priority": 2,
+    "shops": {
+     "takealot": "ok",
+     "loot": "none",
+     "edgars": "none",
+     "bash": "none"
+    },
+    "result": "no match",
+    "product": null,
+    "candidates": 3
+   },
+   {
+    "item": "disposable plates",
+    "search_query": "disposable plates",
+    "match_any": [
+     "disposable plates",
+     "plastic plates"
+    ],
+    "avoid": [
+     "ceramic",
+     "glass"
+    ],
+    "price_min": 200,
+    "price_max": 500,
+    "qty": 1,
+    "priority": 3,
+    "shops": {
+     "takealot": "ok",
+     "loot": "slow->ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "50 PCS Plastic Plates Dinnerware Set Fancy Plastic Plates Party Disposable",
+     "price": 449,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/50-pcs-plastic-plates-dinnerware-set-fancy-plastic-plates-party-/PLID95852239"
+    },
+    "candidates": 5
+   },
+   {
+    "item": "plastic cups",
+    "search_query": "plastic cups",
+    "match_any": [
+     "plastic cups",
+     "disposable cups"
+    ],
+    "avoid": [
+     "glass",
+     "metal"
+    ],
+    "price_min": 150,
+    "price_max": 400,
+    "qty": 1,
+    "priority": 3,
+    "shops": {
+     "takealot": "ok",
+     "loot": "slow->ok"
+    },
+    "result": "pick",
+    "product": {
+     "title": "The Fun Store Crystal-clear 100 piece plastic cups for every celebration",
+     "price": 169,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/crystal-clear-100-piece-plastic-cups-for-every-celebration/PLID100550532"
+    },
+    "candidates": 9
+   },
+   {
+    "item": "serving tongs",
+    "search_query": "braai tongs",
+    "match_any": [
+     "braai tongs",
+     "grill tongs"
+    ],
+    "avoid": [
+     "fork",
+     "spoon"
+    ],
+    "price_min": 250,
+    "price_max": 600,
+    "qty": 1,
+    "priority": 3,
+    "shops": {
+     "takealot": "ok",
+     "loot": "slow->none"
+    },
+    "result": "pick",
+    "product": {
+     "title": "Stainless Steel & Wood Braai Tong - 400mm",
+     "price": 312,
+     "shop": "Takealot",
+     "url": "https://www.takealot.com/stainless-steel-wood-braai-tong-400mm/PLID47268485"
+    },
+    "candidates": 6
+   }
+  ]
+ },
+ "tent": {
+  "query": "waterproof 2 person tent 3000mm",
+  "status": {
+   "takealot": "ok",
+   "loot": "none",
+   "bash": "ok"
+  },
+  "answers": {
+   "takealot": [
+    {
+     "title": "2-Person Outdoor Waterproof Tent 200cm - 2 Pack",
+     "price": 686,
+     "url": "https://www.takealot.com/2-person-outdoor-waterproof-tent-200cm-2-pack/PLID101456759",
+     "in_stock": true
+    },
+    {
+     "title": "Portable Waterproof Camping Pop Up Tent for 2/4 Person Instant Tent",
+     "price": 608,
+     "url": "https://www.takealot.com/portable-waterproof-camping-pop-up-tent-for-2-4-person-instant-t/PLID100888546",
+     "in_stock": true
+    },
+    {
+     "title": "2-Person Waterproof Dome Camping Tent - Orange",
+     "price": 1320,
+     "url": "https://www.takealot.com/2-person-waterproof-dome-camping-tent-orange/PLID103822208",
+     "in_stock": true
+    },
+    {
+     "title": "Ezexi - 2-3 Person Waterproof Wind Resistant Pop Up Camping Tent",
+     "price": 1399,
+     "url": "https://www.takealot.com/ezexi-2-3-person-waterproof-wind-resistant-pop-up-camping-tent/PLID104781259",
+     "in_stock": true
+    },
+    {
+     "title": "2-Person Waterproof Dome Camping Tent - Green",
+     "price": 1640,
+     "url": "https://www.takealot.com/2-person-waterproof-dome-camping-tent-green/PLID103797809",
+     "in_stock": true
+    },
+    {
+     "title": "6-Person Outdoor Camping Waterproof Tent, 250cm - 2 Pack",
+     "price": 1086,
+     "url": "https://www.takealot.com/6-person-outdoor-camping-waterproof-tent-250cm-2-pack/PLID101456753",
+     "in_stock": true
+    },
+    {
+     "title": "2 Pack-Outdoor 8-Person Waterproof Camping Tent",
+     "price": 1256,
+     "url": "https://www.takealot.com/2-pack-outdoor-8-person-waterproof-camping-tent/PLID101456791",
+     "in_stock": true
+    },
+    {
+     "title": "8 Person Family Camping Tent 2 Rooms Waterproof Quick Setup Outdoor Shelter",
+     "price": 2484,
+     "url": "https://www.takealot.com/8-person-family-camping-tent-2-rooms-waterproof-quick-setup-outd/PLID104287072",
+     "in_stock": true
+    }
+   ],
+   "loot": [],
+   "bash": [
+    {
+     "title": "Decathlon 2-Person Tent",
+     "price": 999,
+     "url": "https://bash.com/decathlon-2-person-tent-385004aaaj5/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon Fresh & Black 2 Person Tent",
+     "price": 1799,
+     "url": "https://bash.com/decathlon-fresh-black-2-person-tent-385004aadx9/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon 2 Seconds Instant Assembly 2 Person Tent",
+     "price": 2299,
+     "url": "https://bash.com/decathlon-2-seconds-instant-assembly-2-person-tent-385004aaas6/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon Dome Tent 2 Person",
+     "price": 3299,
+     "url": "https://bash.com/decathlon-dome-tent-2-person-385004aaav2/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon 3-Person Tent",
+     "price": 1599,
+     "url": "https://bash.com/decathlon-3-person-tent-385004aaal7/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon Fresh & Black 3 Person Tent",
+     "price": 2499,
+     "url": "https://bash.com/decathlon-fresh-black-3-person-tent-385004aaan0/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon 10m Tent Guy Ropes 2 Pack",
+     "price": 169,
+     "url": "https://bash.com/decathlon-10m-tent-guy-ropes-2-pack-385004aaba9/p",
+     "in_stock": true
+    },
+    {
+     "title": "Decathlon MH100 4-Person Tent",
+     "price": 2499,
+     "url": "https://bash.com/decathlon-mh100-4-person-tent-385004aaat5/p",
+     "in_stock": true
+    }
+   ]
+  }
+ },
+ "formula": {
+  "query": "baby formula",
+  "status": {
+   "takealot": "none",
+   "loot": "ok",
+   "pnp": "ok",
+   "clicks": "none"
+  },
+  "answers": {
+   "takealot": [],
+   "loot": [
+    {
+     "title": "Guilt-free Bottle Feeding - Why Your Formula-Fed Baby Can be Happy, Healthy and Smart. (Paperback)",
+     "price": 442,
+     "url": "https://www.loot.co.za/product/madeleine-morris-guilt-free-bottle-feeding/mfgn-2738-g310",
+     "in_stock": true
+    }
+   ],
+   "pnp": [
+    {
+     "title": "Alula Promil Gold 2 Baby 6-12 Follow-On Formula 1.8kg",
+     "price": 547.99,
+     "url": "https://www.pnp.co.za/All-Products/Baby/Baby-Formula/Baby-Formula-Stage-2/alula-promil-gold-2-baby-6-12-follow-on-formula-1-8kg/p/000000000000643223_EA",
+     "in_stock": true
+    }
+   ],
+   "clicks": []
+  }
+ }
+}

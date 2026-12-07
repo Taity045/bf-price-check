@@ -104,7 +104,24 @@ function plMatch(item, row) {
   for (const a of item.required_attributes || []) if (!plAttrOk(a, row.title)) return { ok: false, why: "missing: " + a };
   return { ok: true, why: "" };
 }
-// The pick for one item: { pick, closest, matched, inBand, checked }. pick = the cheapest right product inside the
+// LATER-2: how many to buy. A plan item for a number of people (item.people, item.per: "each" = one for each person,
+// "pack" = plates, cups and similar, sold in packs) uses the pack size in the product name ("50 PCS Plastic Plates",
+// "Pack of 24", "Set of 6 Mugs"): 20 people and a 50-pack = 1; 20 people and a set of 6 = 4. No pack size in the name:
+// the plan's own qty. At most PL_QTY_MAX. The total on the page is the real price times this number.
+const PL_QTY_MAX = 30;
+function plPackN(title) {
+  const t = plNorm(title);
+  const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || t.match(/\b(?:pack|set|box|bag) of (\d{1,4})\b/);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 2 ? n : 0;
+}
+function plQty(item, row) {
+  const q = Math.min(PL_QTY_MAX, Math.max(1, Math.round(Number(item && item.qty) || 1)));
+  if (!row || !item || !item.per || !(item.people > 1)) return q;
+  const n = plPackN(row.title);
+  return n ? Math.min(PL_QTY_MAX, Math.ceil(item.people / n)) : q;
+}
+// The pick for one item: { pick, closest, matched, inBand, checked, qty }. pick = the cheapest right product inside the
 // price band. closest = when none is inside the band, the right product nearest to it (shown as outside the band).
 function plPick(item, rows) {
   const seen = new Set(), ok = [];
@@ -118,5 +135,7 @@ function plPick(item, rows) {
   const band = ok.filter((r) => r.price >= lo && r.price <= hi);
   const dist = (r) => (r.price < lo ? lo - r.price : r.price > hi ? r.price - hi : 0);
   const closest = band.length ? null : ok.slice().sort((a, b) => dist(a) - dist(b) || a.price - b.price)[0] || null;
-  return { pick: band[0] || null, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3) };
+  const pick = band[0] || null, shown = pick || closest;
+  return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown),
+    packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)) };
 }
