@@ -6642,7 +6642,7 @@ async function plRun(xs, io) {
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p7";                      // p7: GAPS one person x1, camping cups/plates/cutlery words; p6:                      // p5: AGENTIC shop words from the goal, people fit, food shops, self-check;                       // p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
+const PL_VER = "p7";                      // p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
