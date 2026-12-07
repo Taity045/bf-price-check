@@ -92,6 +92,12 @@ describe("LATER-2: quantities for a number of people (braai for 20)", () => {
     assert.deepEqual(chairs.map((x) => x.qty), [20, 20, 2, 1]);
     assert.equal(W.plScale([{ item: "camping chair", qty: 1 }], 80)[0].qty, W.PL_QTY_MAX, "at most PL_QTY_MAX");
     assert.equal(W.plScale([{ item: "kettle braai", qty: 1 }], 40)[0].qty, 2, "more than 30 people: 2 grills");
+    // the live plan of 2026-12-07 (this branch): the AI said avoid "charcoal" and "gas" for the grill, and the closest
+    // product was "Bennett Read Grill Boss 2.0 Non-Stick Griller & Sandwich Press"
+    const [g] = W.plScale([{ item: "grill", qty: 1, match_any: ["grill", "braai", "bbq"], avoid: ["charcoal", "gas"], price_min: 2000, price_max: 5000 }], 20);
+    assert.deepEqual(g.avoid.filter((w) => /charcoal|gas/.test(w)), []);
+    assert.equal(W.plMatch(g, { title: "Bennett Read Grill Boss 2.0 Non-Stick Griller & Sandwich Press", price: 1299, url: "https://www.takealot.com/x/PLID1" }).why, "avoid: sandwich");
+    assert.equal(W.plMatch(g, { title: "Weber Original Kettle Charcoal Braai 57cm", price: 3999, url: "https://www.takealot.com/x/PLID2" }).ok, true);
   });
   test("one person or no number: the plan's quantities are not changed", () => {
     for (const n of [null, 1]) assert.deepEqual(W.plScale([{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }], n), [{ item: "camping chair", qty: 1 }, { item: "paper plates", qty: 1 }]);
