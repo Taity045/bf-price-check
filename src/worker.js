@@ -1296,6 +1296,8 @@ export default {
       if (url.pathname === "/alert/stop") return await alertLink(req, env, "stop");
       if (url.pathname === "/api/archive") return await apiArchive(req, env);
       if (url.pathname === "/api/snap") return await apiSnap(req, env);
+      // PR2 F8: /privacy/ (with the last slash) goes to /privacy. The page script already treats both the same.
+      if (url.pathname === "/privacy/" && (req.method === "GET" || req.method === "HEAD")) return new Response(null, { status: 301, headers: { location: url.origin + "/privacy", "cache-control": "public, max-age=3600" } });
       if (["/", "/index.html", "/wall", "/privacy"].includes(url.pathname) && req.method === "GET" && ctx) ctx.waitUntil(statsPageView(req, env).catch(() => {}));
       if (["/", "/index.html", "/wall", "/privacy"].includes(url.pathname)) return new Response(await pageHtml(req, env, ctx), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
       // Search engines ask for a sitemap. The site has two pages.
