@@ -982,6 +982,8 @@ for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`h
   ok(`home strip ${name}: the heading and the note`, (await p.textContent("#dealsH")) === "Price drops we checked today" && /We show only prices we checked at the shop\. Tap a card to see its price history\./.test(await p.textContent("#dealsNote")));
   ok(`home strip ${name}: the real answer: the cards are the price drops of /api/home (4 at most), or the honest note`, shown.join("|") === drops.map((x) => x.title).join("|") && (drops.length > 0 || await p.isVisible('#dealList [data-empty="ZA"]')), JSON.stringify(shown));
   ok(`home strip ${name}: no flyer card, no View all, no hidden card, no UK card`, (await p.$$("#dealList .dcard[data-kind=flyer], #dealsAll, #dealList [hidden], #dealList [data-cc=GB]")).length === 0);
+  // PR 6: the flyer parts of the card and the kind rules (fyCats) are gone from the page
+  ok(`home strip ${name}: no flyer card parts and no kind rules in the page (PR 6)`, (await p.$$("#dealList .dtag.fly, #fyCats")).length === 0 && !/ · flyer</.test(await p.innerHTML("#dealList")));
   await p.context().close();
   // 2. 4 cards: all shown, big enough to tap, a tap opens the price history
   p = await open(o);
