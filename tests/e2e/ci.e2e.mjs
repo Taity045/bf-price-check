@@ -1522,6 +1522,40 @@ await step("other model close match", async () => {
   await p.context().close();
 });
 
+// Home audit PR 1 (measure): each home box route sends its count once (/api/m, a fixed name, no words). The search,
+// Ask AI and planner answers are stopped in the browser here, so this step asks nothing of the worker but the page.
+await step("measure beacons", async () => {
+  const cases = [
+    ["a link", async (p) => { await p.fill("#u", PRODUCT); await p.click("#go"); }, ["route_link"]],
+    ["a product name", async (p) => { await p.fill("#u", "PS5 Slim"); await p.click("#go"); }, ["route_search"]],
+    ["a need with a budget", async (p) => { await p.fill("#u", "gaming laptop under R15000"); await p.click("#go"); }, ["route_picks"]],
+    ["a goal", async (p) => { await p.fill("#u", "braai for 20"); await p.click("#go"); }, ["route_goal"]],
+    ["the Ask AI pill on a product name", async (p) => { await p.click('#modes .mode[data-m="ai"]'); await p.fill("#u", "PS5 Slim"); await p.click("#go"); }, ["route_picks", "route_override"]],
+    ["the Find pill on a product name (same route)", async (p) => { await p.click('#modes .mode[data-m="find"]'); await p.fill("#u", "PS5 Slim"); await p.click("#go"); }, ["route_search"]],
+    ["Ask AI instead", async (p) => { await p.evaluate(() => document.getElementById("sAskAi").click()); }, ["route_override"]],
+    ["an Ask AI example", async (p) => { await p.click("#asks .ask"); }, ["example_chip"]],
+    ["a Quick search", async (p) => { await p.click("#trending .tp"); }, ["example_chip"]],
+    ["a deal card", async (p) => { await p.evaluate(() => { const l = document.getElementById("dealList"); l.insertAdjacentHTML("beforeend", '<li><a class="dcard" id="e2eDeal" href="#e2e">x</a></li>'); document.getElementById("e2eDeal").click(); }); }, ["deal_open"]],
+    ["Check price history on a plan pick", async (p) => { await p.evaluate(() => { document.getElementById("plList").insertAdjacentHTML("beforeend", '<li><button type="button" id="e2ePick" data-u="https://www.takealot.com/test-kettle/PLID00000001">Check price history</button></li>'); document.getElementById("e2ePick").click(); }); }, ["pick_history"]],
+  ];
+  for (const [name, act, want] of cases) {
+    const p = await open(desktop);
+    await p.route(/\/api\/(plan|assist|search)(\/|\?|$)/, (r) => r.fulfill({ status: 503, json: { error: "stopped in the test" } }));
+    const sent = [];
+    p.on("request", (r) => { if (r.url() === BASE + "/api/m" && r.method() === "POST") sent.push(r.postData()); });
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    await p.evaluate(() => new Promise((ok) => (window.__dod ? ok() : (document.getElementById("u").focus(), setTimeout(ok, 50)))));
+    await p.waitForFunction(() => !!document.getElementById("plList"), null, { timeout: 10000 }).catch(() => {});
+    const base = sent.length;
+    await act(p);
+    await p.waitForTimeout(700);
+    const mine = sent.slice(base).filter((n) => /^(route_|example_chip|deal_open|pick_history|plan_)/.test(n));
+    ok(`measure: ${name} sends ${want.join(" + ")} once`, JSON.stringify(mine.sort()) === JSON.stringify([...want].sort()), JSON.stringify(mine));
+    ok(`measure: ${name}: only fixed names go to /api/m`, sent.every((n) => /^[a-z_]{2,40}$/.test(n)), JSON.stringify(sent));
+    await p.context().close();
+  }
+});
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`);
