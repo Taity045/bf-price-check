@@ -1411,6 +1411,19 @@ await step("stats", async () => {
     const again = await data();
     ok("stats probe counts a visit and removes it again", pr.page_view_counted && pr.visitor_counted && pr.removed_again && again.totals.pv === after.totals.pv, JSON.stringify(pr));
   }
+  {
+    const no = await fetch(BASE + "/api/agg-stats/beacon-probe", { method: "POST", headers: { "user-agent": desktopUA } });
+    ok("beacon probe is hidden without the aggregate stats key (404)", no.status === 404, no.status);
+  }
+  if (process.env.AGG_STATS_KEY) {
+    const bf = await data();
+    const r = await fetch(BASE + "/api/agg-stats/beacon-probe", { method: "POST", headers: { "user-agent": desktopUA, authorization: "Bearer " + process.env.AGG_STATS_KEY } });
+    const bp = await r.json().catch(() => ({}));
+    const af = await data();
+    ok("beacon probe counts favourite_add and return_visit and removes them again", r.status === 200 && bp.ok === true && bp.result === "ok", JSON.stringify(bp));
+    const ev = (d, k) => (d.events && d.events[k]) || 0;
+    ok("beacon probe leaves no net count", ev(af, "favourite_add") === ev(bf, "favourite_add") && ev(af, "return_visit") === ev(bf, "return_visit"), JSON.stringify([bf.events, af.events]));
+  }
   for (const [name, o, scheme] of [["desktop", desktop, "light"], ["phone", mobile, "light"], ["desktop dark", desktop, "dark"]]) {
     const q = await open({ ...o, colorScheme: scheme }, { fake: false });
     const res = await q.goto(BASE + "/__stats/?days=30", { waitUntil: "load" });

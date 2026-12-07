@@ -39,5 +39,17 @@ if (process.env.E2E_KEY) {
   check("live: the test visit is removed again", d.removed_again === true);
 }
 
+// The beacon probe: 404 without the aggregate stats key, and with it one made-up favourite_add and return_visit go
+// through the real beacon code and are removed again (no false counts).
+{
+  const no = await fetch(SITE + "/api/agg-stats/beacon-probe", { method: "POST", headers: UA }).catch(() => null);
+  if (no) check("beacon probe is hidden without the key (404)", no.status === 404, `HTTP ${no.status}`);
+}
+if (process.env.AGG_STATS_KEY) {
+  const r = await fetch(SITE + "/api/agg-stats/beacon-probe", { method: "POST", headers: { ...UA, authorization: "Bearer " + process.env.AGG_STATS_KEY } }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  check("live: favourite_add and return_visit are counted and removed again", d.ok === true && d.result === "ok", JSON.stringify(d));
+}
+
 if (failures.length) { console.error(`\nSTATS SMOKE TEST FAILED: ${failures.join("; ")}`); process.exit(1); }
 console.log("\nStats smoke test passed");
