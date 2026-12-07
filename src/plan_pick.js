@@ -246,17 +246,21 @@ function plTotal(xs, budget) {
 // 2 specialist shops for items with no pick, then the self-check and ONE repair search for each item that failed (a
 // simpler search by the rules; only items with no simpler search go to io.fix, one AI call for the whole plan).
 // A shop that answers "blocked" is respected: a 429 or 503 (come back later) is asked once more after PL_BLOCK_WAIT,
-// a 403 or a second block stops all asks to that shop for this plan. Never a way around a block.
+// a 403 or a second block stops all asks to that shop for this plan. Never a way around a block. Asks to one shop
+// leave at least PL_SHOP_GAP between them.
 // xs: [{ it, shops: [], results: {}, rows: [], res }]. io: { ask(x, shop, q), wait(ms), stop(), update(), fix(list) }.
-const PL_BLOCK_WAIT = 15000, PL_BUSY_WAIT = 31000, PL_SLOW_WAIT = 7500, PL_CONC_ALL = 6;
+const PL_SHOP_GAP = 1200, PL_BLOCK_WAIT = 15000, PL_BUSY_WAIT = 31000, PL_SLOW_WAIT = 7500, PL_CONC_ALL = 6;
 async function plRun(xs, io) {
-  const blocked = {}, log = { asks: 0, blocked: [], fails: [], repairs: [], ai_fix: 0 };
+  const blocked = {}, gap = {}, log = { asks: 0, blocked: [], fails: [], repairs: [], ai_fix: 0 };
   const runAll = async (tasks) => {
     const worker = async () => {
       while (tasks.length) {
         if (io.stop()) return;
         const t = tasks.shift(), { x, shop, q } = t;
         if (blocked[shop.id]) { x.results[shop.id] = { status: "blocked", items: [] }; io.update(); continue; }
+        // polite pacing: one ask to the same shop each PL_SHOP_GAP from this page (the live braai run sent 6 at once)
+        const at = Math.max(Date.now(), gap[shop.id] || 0); gap[shop.id] = at + PL_SHOP_GAP;
+        if (at > Date.now()) { await io.wait(at - Date.now()); if (io.stop()) return; }
         let r = await io.ask(x, shop, q); log.asks++;
         if (io.stop()) return;
         // "busy": our own per-shop limit for plans (food shops: 2 a minute); wait for the next minute once
