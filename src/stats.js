@@ -14,7 +14,13 @@ const M_CLICKS = ["share", "share_whatsapp", "share_copy", "share_more", "save",
 // AB-48: counts the page sends with the same beacon, stored as daily events (aggregate only, never item data):
 // favourite_add = one tap that saves a product (the product is not sent); return_visit = at most one a day per
 // browser, when the browser's own first-visit date (localStorage, never sent) is before today.
-const M_EVENTS = ["favourite_add", "return_visit"];
+// Home audit PR 1 (measure): counts only, never words, IDs or query text. route_* = which way the home box sent one
+// submit; route_override = a pill that forced another route than the box would choose, or "Ask AI instead";
+// example_chip = a tap on an example (Ask AI examples, Quick searches); deal_open = a deal card tap; pick_history =
+// "Check price history" in Ask AI or plan results. plan_share and plan_save are allowed now; the page sends them
+// when the planner gets Share and Save. plan_run is counted by the server (statsTap "plan"), not sent by the page.
+const M_MEASURE = ["plan_run", "route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save"];
+const M_EVENTS = ["favourite_add", "return_visit", ...M_MEASURE.filter((n) => n !== "plan_run")];
 const M_OUTCOMES = ["ok", "noprice", "blocked", "error", "invalid", "rate_limited"];
 const M_BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|slack|skype|headless|lighthouse|pagespeed|pingdom|uptime|monitor|curl|wget|python|node|axios|undici|go-http|java\/|okhttp|scrapy|httpx|libwww|smoke|playwright|puppeteer|phantom/i;
 
@@ -150,6 +156,8 @@ function statsTap(req, env, ctx, kind, res) {
         if (d.status === "match") await mInc(env, day, "event", "compare_found").run();
       } else if (kind === "search" && status === 200) {
         await mInc(env, day, "event", "product_search").run();   // one count per search (not per shop)
+      } else if (kind === "plan" && status === 200) {
+        await mInc(env, day, "event", "plan_run").run();   // one count per plan answer (made or cached), not per shop
       } else if (kind === "assist" && status === 200) {
         await mInc(env, day, "event", "ask_ai").run();   // AB-5: one count per Ask AI answer (aggregate only)
       } else if (kind === "request" && status === 200) {
@@ -168,10 +176,17 @@ function statsTap(req, env, ctx, kind, res) {
 // isolate answers at most AGG_RL_MIN requests a minute.
 const AGG_TTL = 5 * 60e3, AGG_RL_MIN = 30;
 const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""],
-  favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"] };   // AB-48
+  favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"],   // AB-48
+  ...Object.fromEntries(M_MEASURE.map((k) => [k, ["event", k]])),   // home audit PR 1: one field per new event
+  ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", ["click", k]])) };   // the 12 stored button counts
 // The day each event count started (the deploy day, South African time). A field with no rows yet says
 // "Tracking on since <day>. None so far.", so a zero reads as a real zero, not as "not working".
-const AGG_START = { ask_ai: "2026-11-30", favourite_add: "2026-12-01", return_visit: "2026-12-01" };   // AB-5, AB-48
+// The new events (M_MEASURE) start on AGG_MEASURE_START, the day this change was merged and deployed. Button counts
+// started with the private stats (2026-11-25); search_check and search_open came on 2026-11-26.
+const AGG_MEASURE_START = "2026-12-07";
+const AGG_START = { ask_ai: "2026-11-30", favourite_add: "2026-12-01", return_visit: "2026-12-01",   // AB-5, AB-48
+  ...Object.fromEntries(M_MEASURE.map((k) => [k, AGG_MEASURE_START])),
+  ...Object.fromEntries(M_CLICKS.map((k) => ["click:" + k, /^search_/.test(k) ? "2026-11-26" : "2026-11-25"])) };
 const aggNote = (k, d) => (d ? "Counted since " + d + "." : "Tracking on since " + AGG_START[k] + ". None so far.");
 // Bearer AGG_STATS_KEY (32 characters or more on the worker), compared in constant time.
 function aggKeyOk(req, env) {
@@ -189,11 +204,12 @@ async function apiAggStats(req, env) {
   if (aggRl.min !== min) aggRl = { min, n: 0 };
   if (++aggRl.n > AGG_RL_MIN) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60", "cache-control": "no-store" });
   const to = mDay(), from = mDay(now() - (days - 1) * 864e5);
-  const ck = "agg-stats-v2:" + days + ":" + to;
+  const ck = "agg-stats-v3:" + days + ":" + to;
   let out = await cacheGet(env, ck).catch(() => null);
   if (!out) {
     await mTables(env);
-    const r = await env.DB.prepare("SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN ('product_search', 'ask_ai', 'favourite_add', 'return_visit')))").bind(from, to).all();
+    const evs = Object.values(AGG_FIELDS).filter(([m]) => m === "event").map(([, k]) => k), q = (l) => l.map(() => "?").join(", ");
+    const r = await env.DB.prepare(`SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})))`).bind(from, to, ...evs, ...M_CLICKS).all();
     const by = new Map();
     for (const x of r.results || []) by.set(x.day + "|" + x.metric + "|" + x.key, Number(x.n) || 0);
     const daily = [], totals = Object.fromEntries(Object.keys(AGG_FIELDS).map((f) => [f, 0]));
@@ -202,12 +218,17 @@ async function apiAggStats(req, env) {
       for (const [f, [m, k]] of Object.entries(AGG_FIELDS)) { row[f] = Math.max(0, by.get(date + "|" + m + "|" + k) || 0); totals[f] += row[f]; }
       daily.push(row);
     }
-    const since = async (k) => ((await env.DB.prepare("SELECT MIN(day) AS d FROM m_counts WHERE metric = 'event' AND key = ?").bind(k).first().catch(() => null)) || {}).d;
-    const [askSince, favSince, retSince] = [await since("ask_ai"), await since("favourite_add"), await since("return_visit")];
+    // the first day with a count, for each event and button (one query)
+    const firsts = new Map();
+    try { for (const x of (await env.DB.prepare(`SELECT metric, key, MIN(day) AS d FROM m_counts WHERE (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})) GROUP BY metric, key`).bind(...evs, ...M_CLICKS).all()).results || []) firsts.set(x.metric === "click" ? "click:" + x.key : x.key, x.d); } catch {}
+    const since = (k) => firsts.get(k);
+    const [askSince, favSince, retSince] = [since("ask_ai"), since("favourite_add"), since("return_visit")];
     out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
       notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: aggNote("ask_ai", askSince),
         favourite_adds: aggNote("favourite_add", favSince) + " One count each time someone saves a product. No product data is sent.",
-        return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser)." },
+        return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser).",
+        ...Object.fromEntries(M_MEASURE.map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : /^plan_(share|save)$/.test(k) ? " The page does not send this yet. It starts when the planner gets this button." : " A count only. No words, no IDs.")])),
+        ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", aggNote("click:" + k, since("click:" + k)) + " Button taps, a count only."])) },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
   }
@@ -400,7 +421,8 @@ function statsHtml(d, base = "", phone = false) {
   const outcomeTotal = d.outcomes.reduce((a, o) => a + o.n, 0);
   const OUT = { ok: ["Price read", "o1"], noprice: ["No price found", "o2"], blocked: ["Shop blocked us", "o3"], error: ["Error", "o4"], invalid: ["Bad link", "o5"], rate_limited: ["Rate limited", "o6"] };
   const CLICK = { share: "Share (opened)", share_whatsapp: "Share → WhatsApp", share_copy: "Share → Copy link", share_more: "Share → More apps", save: "Save", compare_open: "Other shop opened (compare)", request_open: "Request a shop (opened)", saved_open: "Saved list opened", shops_open: "Shops list opened", example: "Example link", search_check: "Search → Check price history", search_open: "Search → Open at shop" };
-  const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)", ask_ai: "Ask AI answers", favourite_add: "Products saved (heart)", return_visit: "Return visits (browser seen on an earlier day)" };
+  const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)", ask_ai: "Ask AI answers", favourite_add: "Products saved (heart)", return_visit: "Return visits (browser seen on an earlier day)",
+    plan_run: "Plans made", route_link: "Box → price check (link)", route_goal: "Box → planner (goal)", route_picks: "Box → Ask AI picks", route_search: "Box → search", route_override: "Route changed by the person", example_chip: "Example tapped", deal_open: "Deal card opened", pick_history: "Pick → Check price history", plan_share: "Plan shared", plan_save: "Plan saved" };
   const kpi = (label, v, prev, extra = "") => `<div class="kpi"><div class="kl">${label}</div><div class="kv num">${v}</div><div class="ks">${extra}${prev}</div></div>`;
   const updated = new Date(d.generated + M_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
   const range = [7, 30, 90].map((n) => `<a href="${base}/?days=${n}"${n === d.days ? ' aria-current="page"' : ""}>${n} days</a>`).join("");
