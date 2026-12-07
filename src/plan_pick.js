@@ -172,12 +172,18 @@ function plMatch(item, row) {
 // "Pack of 24", "Set of 6 Mugs"): 20 people and a 50-pack = 1; 20 people and a set of 6 = 4. No pack size in the name:
 // the plan's own qty. At most PL_QTY_MAX. The total on the page is the real price times this number.
 const PL_QTY_MAX = 30;
+// GAPS-2: a count is a pack size only for the product itself: not for a part of another thing ("4 Plate Burner
+// Stove", "6 Piece Cutlery Organiser") and not after "for" or "with" ("Cup Holder for 2 Cups").
+const PL_NOT_PACK = /\b(holders?|organi[sz]ers?|trays?|burners?|stoves?|hobs?|racks?|stands?|dispensers?|caddy|caddies|drawers?|inserts?|warmers?|cookers?|storage|cabinets?|shelf|shelves)\b/;
 function plPackN(title) {
-  const t = plNorm(title);
+  const t = plNorm(String(title || "").split(/\s(?:for|with|fits|w\/)\s/i)[0]);
+  if (PL_NOT_PACK.test(t)) return 0;
   // "6 per Pack - Pack of 3" = 18
   const per = t.match(/\b(\d{1,4}) (?:per|in a|a) (?:pack|pk|box|bag)\b/), of = t.match(/\b(?:pack|set|box|bag) of (\d{1,4})\b/);
   if (per && of) return Math.min(9999, Number(per[1]) * Number(of[1]));
-  const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || per || of;
+  // GAPS-2: a number before the kind of thing: "10 Paper Plates", "50 Plastic Cups", "24 Forks"
+  const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || per || of
+    || t.match(/(?:^|\s)(\d{1,4}) (?!person\b)(?:[a-z]+ ){0,2}(?:plates?|cups?|tumblers?|glasses|bowls?|napkins?|serviettes?|forks?|knives|spoons?|straws?|mugs?)\b/);
   const n = m ? Number(m[1]) : 0;
   return n >= 2 ? n : 0;
 }
