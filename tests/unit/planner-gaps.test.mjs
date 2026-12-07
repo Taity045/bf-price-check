@@ -57,6 +57,13 @@ describe("GAPS-2: the pack count in the name sets how many to buy", () => {
     assert.equal(W.plQty(plates, row("Pack of 25 Paper Plates", 40)), 1);
     assert.equal(W.plPick(plates, [row("10 Paper Paper Plates", 40)]).packUnclear, false);
   });
+  for (const t of ["4 Plate Burner Stove", "Cup Holder for 2 Cups", "6 Piece Cutlery Organiser"]) {
+    test(`'${t}' is not a pack: no pack division, the quantity stays from the people count`, () => {
+      assert.equal(W.plPackN(t), 0);
+      const it = { ...plates, qty: 3 };
+      assert.equal(W.plQty(it, row(t, 100)), 3, "the plan's own number, not 20 / " + t.match(/\d+/)[0]);
+    });
+  }
   test("no pack count in the name: the note stays; a size or a person count is not a pack", () => {
     assert.equal(W.plPick(plates, [row("Blue and White Paper Plate", 39)]).packUnclear, true);
     assert.equal(W.plPackN("23cm Dinner Plates White"), 0);
