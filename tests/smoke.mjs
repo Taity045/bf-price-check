@@ -7,6 +7,7 @@ const EXAMPLES = [
   "https://www.evetech.co.za/amd-ryzen-5-5500-intel-arc-b580-budget-gaming-pc-16gb-512gb-nvme/best-pc-deal/22997",
   "https://www.mediamarkt.de/de/product/_samsung-galaxy-a57-256-gb-awesome-gray-dual-sim-3039261.html",
 ];
+import { HOME_BUDGET, homeWeight } from "./helpers/home-weight.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const failures = [];
 const check = (name, pass, info = "") => { console.log(`${pass ? "PASS" : "FAIL"} ${name}${info ? " — " + info : ""}`); if (!pass) failures.push(name); };
@@ -22,6 +23,23 @@ check("home page answers 200", home.status === 200, `HTTP ${home.status}`);
 check("home page is the app", html.includes("Deal or Dud") && /<script src="\/app\.[0-9a-f]{10}\.js"/.test(html));
 const js = html.match(/\/app\.[0-9a-f]{10}\.js/);
 if (js) { const r = await get(js[0]); check("app script loads", r.ok && /javascript/.test(r.headers.get("content-type") || ""), `HTTP ${r.status}`); }
+
+// 1a. PR2: the first-view weight of the home page, measured like the CI e2e test. A WARNING only for now: the live page is
+// already over the limit (the CI page has no deal cards, the live page has 10), so a failure here would block every
+// deploy. To make it fail later (when the home page is smaller): set HOME_WEIGHT_FAIL=1. HOME_BUDGET (bytes) changes the limit.
+try {
+  const budget = Number(process.env.HOME_BUDGET || HOME_BUDGET);
+  const sizeOf = async (path) => { try { const r = await get(path, { headers: { "accept-encoding": "identity" } }); return r.ok ? (await r.arrayBuffer()).byteLength : null; } catch { return null; } };
+  const htmlBytes = (await sizeOf("/")) ;
+  const w = await homeWeight(htmlBytes, html, sizeOf);
+  console.log("  home page first view: " + w.parts.map((x) => `${x.path} ${x.bytes}`).join(", ") + ` = ${w.total} bytes (${(w.total / 1024).toFixed(1)} KB), limit ${(budget / 1024).toFixed(0)} KB`);
+  if (w.missing.length) console.log(`::warning title=Home page weight::Could not measure: ${w.missing.join(", ")}.`);
+  else if (w.total > budget) {
+    const msg = `The home page first view is ${(w.total / 1024).toFixed(1)} KB. The CI limit is ${(budget / 1024).toFixed(0)} KB (CI has no deal cards, so it does not see this).`;
+    console.log(`::warning title=Home page weight::${msg}`);
+    if (process.env.HOME_WEIGHT_FAIL === "1") check("home page weight is within the limit", false, msg);
+  } else console.log("  home page weight is within the limit");
+} catch (e) { console.log(`::warning title=Home page weight::The weight check could not run: ${e}`); }
 
 // 1b. AI Shopping Assistant endpoint is there (an empty request: a plain 400, no shop search, no AI call)
 try { const r = await get("/api/assist?q=&c=ZA"); const d = await r.json().catch(() => ({})); check("assistant endpoint answers", r.status === 400 && /what you need/.test(d.error || ""), `HTTP ${r.status}`); } catch (e) { check("assistant endpoint answers", false, String(e)); }
