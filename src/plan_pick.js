@@ -33,6 +33,8 @@ function plPhraseAt(toks, phrase) {
   for (let i = 0; i < toks.length; i++) {
     if (ws.every((w, k) => toks[i + k] && plHasWord([toks[i + k]], w))) return i;
     if (ws.length > 1 && plHasWord([toks[i]], ws.join(""))) return i;
+    // BRAAI-GAPS: and one joined phrase word written as two words ("firelighters" = "Fire Lighters")
+    if (ws.length === 1 && ws[0].length >= 8 && toks[i + 1] && toks[i].length >= 3 && plHasWord([toks[i] + toks[i + 1]], ws[0])) return i;
   }
   return -1;
 }
@@ -109,10 +111,11 @@ function plHead(item, title, phrases) {
       const ws = plToks(p);
       for (let i = 0; i < seg.length; i++) {
         if (plPhraseAt(seg.slice(i), p) !== 0) continue;
-        const end = i + (ws.length > 1 && plHasWord([seg[i]], ws.join("")) ? 1 : ws.length);
+        const end = i + (ws.length > 1 && plHasWord([seg[i]], ws.join("")) ? 1 : ws.length === 1 && !plHasWord([seg[i]], ws[0]) ? 2 : ws.length);
         const before = seg[i - 1] || "", next = seg[end] || "";
         if (ws.length === 1 && PL_COLOURISH.test(ws[0]) && (PL_COLOURWORD.test(next) || PL_COLOURWORD.test(before) || before === "in")) { why = "colour: " + ws[0]; bad = true; continue; }
-        if (before && PL_THING_BEFORE.test(before) && !own.has(before)) { why = "another product: " + before + " " + ws.join(" "); bad = true; continue; }
+        // BRAAI-GAPS: "No Name" is a Pick n Pay brand ("No Name Serviettes"), not a name tag
+        if (before && PL_THING_BEFORE.test(before) && !own.has(before) && !(before === "name" && seg[i - 2] === "no")) { why = "another product: " + before + " " + ws.join(" "); bad = true; continue; }
         const thing = seg.slice(end, end + 3).find((w) => PL_THING_AFTER.test(w) && !own.has(w) && !fam.has(w));
         if (thing) { why = "not the main thing: " + thing; bad = true; continue; }
         good = true;
@@ -305,7 +308,8 @@ async function plRun(xs, io) {
   const failed = xs.filter((x) => { const c = plCheck(x.it, x.res); x.check = c; return !c.ok; });
   for (const x of failed) log.fails.push(x.it.item + ": " + x.check.why);
   if (failed.length) {
-    for (const x of failed) x.fixQ = plSimpler(x.it.search_query);
+    // BRAAI-GAPS: an item can carry its own repair words (it.fix_query: shop words that found the kind of thing)
+    for (const x of failed) x.fixQ = (x.it.fix_query && plNorm(x.it.fix_query) !== plNorm(x.it.search_query) ? x.it.fix_query : null) || plSimpler(x.it.search_query);
     const askAi = failed.filter((x) => !x.fixQ);
     if (askAi.length && io.fix) {
       log.ai_fix = 1;
