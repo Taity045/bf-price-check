@@ -169,13 +169,19 @@ function statsTap(req, env, ctx, kind, res) {
 const AGG_TTL = 5 * 60e3, AGG_RL_MIN = 30;
 const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""],
   favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"] };   // AB-48
+// The day each event count started (the deploy day, South African time). A field with no rows yet says
+// "Tracking on since <day>. None so far.", so a zero reads as a real zero, not as "not working".
+const AGG_START = { ask_ai: "2026-11-30", favourite_add: "2026-12-01", return_visit: "2026-12-01" };   // AB-5, AB-48
+const aggNote = (k, d) => (d ? "Counted since " + d + "." : "Tracking on since " + AGG_START[k] + ". None so far.");
+// Bearer AGG_STATS_KEY (32 characters or more on the worker), compared in constant time.
+function aggKeyOk(req, env) {
+  const key = String(env.AGG_STATS_KEY || ""), auth = req.headers.get("authorization") || "";
+  return key.length >= 32 && auth.startsWith("Bearer ") && timingSafeEq(auth.slice(7).trim(), key);
+}
 let aggRl = { min: 0, n: 0 };
 async function apiAggStats(req, env) {
   const no = () => json({ error: "not found" }, 404);
-  const key = String(env.AGG_STATS_KEY || "");
-  if (key.length < 32 || (req.method !== "GET" && req.method !== "HEAD")) return no();
-  const auth = req.headers.get("authorization") || "";
-  if (!auth.startsWith("Bearer ") || !timingSafeEq(auth.slice(7).trim(), key)) return no();
+  if ((req.method !== "GET" && req.method !== "HEAD") || !aggKeyOk(req, env)) return no();
   const raw = new URL(req.url).searchParams.get("days");
   const days = raw == null || raw === "" ? 7 : /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
   if (!(days >= 1 && days <= 90)) return json({ error: "days must be a whole number from 1 to 90" }, 400, { "cache-control": "no-store" });
@@ -198,11 +204,10 @@ async function apiAggStats(req, env) {
     }
     const since = async (k) => ((await env.DB.prepare("SELECT MIN(day) AS d FROM m_counts WHERE metric = 'event' AND key = ?").bind(k).first().catch(() => null)) || {}).d;
     const [askSince, favSince, retSince] = [await since("ask_ai"), await since("favourite_add"), await since("return_visit")];
-    const cnt = (d) => (d ? "Counted since " + d + "." : "Not counted yet.");
     out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
-      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: cnt(askSince),
-        favourite_adds: cnt(favSince) + " One count each time someone saves a product. No product data is sent.",
-        return_visits: cnt(retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser)." },
+      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: aggNote("ask_ai", askSince),
+        favourite_adds: aggNote("favourite_add", favSince) + " One count each time someone saves a product. No product data is sent.",
+        return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser)." },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
   }
@@ -219,6 +224,33 @@ async function statsBeacon(req, env, ctx) {
   if (!M_CLICKS.includes(name) && !M_EVENTS.includes(name)) return done;
   ctx.waitUntil(mTables(env).then(() => mInc(env, mDay(), M_EVENTS.includes(name) ? "event" : "click", name).run()).catch(() => {}));
   return done;
+}
+
+// POST /api/agg-stats/beacon-probe (Bearer AGG_STATS_KEY only; 404 without it, and nothing changes): sends one
+// made-up "favourite_add" and one "return_visit" through the real beacon code (statsBeacon) on the live database,
+// checks that each daily count went up by 1, then takes the probe's own +1 back out (and the row, when the probe
+// made it). Answers only ok or fail per event, never the counts themselves.
+const BEACON_PROBE = ["favourite_add", "return_visit"];
+async function statsBeaconProbe(req, env) {
+  if (req.method !== "POST" || !aggKeyOk(req, env)) return json({ error: "not found" }, 404);
+  await mTables(env);
+  const day = mDay(), origin = new URL(req.url).origin;
+  const get = async (k) => { const r = await env.DB.prepare("SELECT n FROM m_counts WHERE day = ? AND metric = 'event' AND key = ?").bind(day, k).first(); return r ? Number(r.n) : null; };
+  const events = {};
+  for (const k of BEACON_PROBE) {
+    const before = await get(k), waits = [];
+    const fake = new Request(origin + "/api/m", { method: "POST", body: k, headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", origin, "sec-fetch-site": "same-origin", "content-type": "text/plain;charset=UTF-8" } });
+    const res = await statsBeacon(fake, env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    const after = await get(k), counted = res.status === 204 && (after || 0) - (before || 0) === 1;
+    if ((after || 0) > (before || 0)) await env.DB.batch([   // take back only the probe's own +1; drop the row if it is now empty
+      mInc(env, day, "event", k, -1),
+      env.DB.prepare("DELETE FROM m_counts WHERE day = ? AND metric = 'event' AND key = ? AND n <= 0").bind(day, k)]);
+    const back = await get(k);
+    events[k] = { counted, removed_again: back === before };
+  }
+  const ok = BEACON_PROBE.every((k) => events[k].counted && events[k].removed_again);
+  return json({ ok, result: ok ? "ok" : "fail", events }, ok ? 200 : 500);
 }
 
 // ---------- Cloudflare Access check ----------
