@@ -143,6 +143,10 @@ function plFit(item, title) {
 // Food (AGENTIC-4): meat, pap, drinks and similar come from a food shop (item.food_shops), never a kitchen tool.
 const PL_FOOD = /\b(meat|meats|steaks?|chops?|chicken|boerewors|wors|sausages?|ribs|burgers? patties|patties|lamb|beef|pork|pap|maize meal|mielie ?meal|mealie ?meal|bread rolls|bread|buns|drinks?|cool ?drinks?|cold ?drinks?|soft ?drinks?|soda|juices?|water|beers?|ciders?|wine|snacks?|chips|crisps|biltong|droewors|salads?|coleslaw|potatoes|vegetables|veggies|fruit|sweets|chocolates?|nuts|ice|spices?|sauces?|chakalaka|relish|marinades?|cereal|milk|coffee|tea|sugar|rice|pasta|eggs|cheese|butter|formula|baby food|puree)$/;
 const plIsFood = (s) => PL_FOOD.test(plNorm(s).replace(/ (?:pack|packs|box)$/, ""));
+// CUTLERY: party throwaways (it.throwaway, set by src/planner.js for cups, plates, serviettes and cutlery on a party
+// goal). The most each person may cost (line total / people) before the pick is "Pricey per person".
+const PL_PP_CAP = { cutlery: 8, plates: 5, cups: 5, napkins: 2 };
+const PL_NOT_PARTY_CUTLERY = /\b(reusable|travel|stainless)\b|\bbamboo(?: [a-z]+){0,2} sets?\b/;
 // Is this product the item? { ok, why }.
 function plMatch(item, row) {
   if (!row || !row.title || !(row.price > 0)) return { ok: false, why: "no price" };
@@ -166,6 +170,12 @@ function plMatch(item, row) {
   if (motor && !new RegExp("\\b" + motor[1].replace(/s$/, "") + "s?\\b").test(itemText)) return { ok: false, why: "vehicle: " + motor[1] };
   const stray = plNorm(row.title).match(PL_STRAY);
   if (stray && !new RegExp("\\b" + stray[1].replace(/s$/, "") + "s?\\b").test(itemText)) return { ok: false, why: "stray: " + stray[1] };
+  // CUTLERY-3: disposable party cutlery is not a personal set: no reusable, travel, stainless or bamboo sets (live
+  // 045fa8e: "Regent Disposable Bamboo Cutlery Set 2 Pack" R119 x10 for a braai for 20)
+  if (item.throwaway === "cutlery" && /\b(disposable|plastic|party)\b/.test(itemText)) {
+    const nt = plNorm(row.title).match(PL_NOT_PARTY_CUTLERY);
+    if (nt) return { ok: false, why: "not party cutlery: " + nt[0] };
+  }
   for (const w of item.avoid || []) if (w && plPhraseAt(toks, w) >= 0 && !new RegExp("\\b" + plNorm(w) + "\\b").test(itemText)) return { ok: false, why: "avoid: " + w };
   for (const a of item.required_attributes || []) if (!plAttrOk(a, row.title)) return { ok: false, why: "missing: " + a };
   return { ok: true, why: "" };
@@ -227,12 +237,22 @@ function plPick(item, rows) {
     const b2 = ok.filter((r) => r.price >= nb[0] && r.price <= nb[1]);
     if (b2.length) { band = b2; lo = nb[0]; hi = nb[1]; bandFixed = [Math.round(nb[0]), Math.round(nb[1])]; }
   }
+  // CUTLERY-1 and 2: party throwaways for a number of people rank by the cost for each person (price x packs to buy /
+  // people), not by the price of one pack. Inside the cap first (a name with a piece count, "50 Forks", first), then
+  // over the cap. A pick over the cap is "Pricey per person". The band never grows past the 1.5x cap for this (CUTLERY-4).
+  const cap = item.throwaway && Number(item.people) > 1 ? PL_PP_CAP[item.throwaway] : 0;
+  const pp = (r) => (r.price * plQty(item, r)) / Number(item.people);
+  if (cap && band.length > 1) {
+    const key = (r) => { const c = pp(r), fits = c <= cap; return [fits ? 0 : 1, fits && !plPackN(r.title) ? 1 : 0, c]; };
+    band = band.map((r) => ({ r, k: key(r) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.r.price - b.r.price).map((o) => o.r);
+  }
   const dist = (r) => (r.price < lo ? lo - r.price : r.price > hi ? r.price - hi : 0);
   const closest = band.length ? null : ok.slice().sort((a, b) => dist(a) - dist(b) || a.price - b.price)[0] || null;
   const pick = band[0] || null, shown = pick || closest;
   return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown), bandFixed: pick ? bandFixed : null,
     noPickInBudget: !pick && !!closest, budgetTop: Number(item.price_max) > 0 ? Math.round(Number(item.price_max) * PL_BAND_CAP) : null,
-    packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)) };
+    packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)),
+    perPerson: cap && pick ? Math.round(pp(pick) * 100) / 100 : null, perPersonCap: cap || null, priceyPerPerson: !!(cap && pick && pp(pick) > cap) };
 }
 
 // ---------- AGENTIC-6 and 8: a simpler search, the self-check and one repair ----------
