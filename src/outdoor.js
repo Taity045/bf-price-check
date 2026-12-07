@@ -14,6 +14,29 @@ const OUT_DAILY_CAP = 25000;            // rows written per day by the admin cal
 const OUT_IDS = ["ow", "swh"];
 
 let outEnv = null, outTablesReady = false;
+
+// A shop whose index is empty is "dormant": not searched, not listed, no "none" row (the index is loaded by a job that may
+// not run). One cheap check for both shops (1 row read each, no table scan), kept 5 minutes in memory; a missing table
+// counts as empty (nothing is created here). Once the index has rows the shop is back, with no code change.
+// Before the first check every shop counts as live (unit tests of the plan alone); the Worker checks before each search.
+const OUT_LIVE_TTL = 300e3;
+let outLive = null, outLivePending = null;
+const outIsLive = (id) => !outLive || outLive[id] !== false;
+const outLiveReset = () => { outLive = null; outLivePending = null; };
+async function outLiveCheck(env) {
+  if (outLive && Date.now() - outLive.at < OUT_LIVE_TTL) return;
+  if (!outLivePending) {
+    outLivePending = (async () => {
+      const next = { at: Date.now() };
+      try {
+        const rs = await env.DB.batch(OUT_IDS.map((id) => env.DB.prepare("SELECT 1 AS n FROM outdoor_index WHERE shop = ? LIMIT 1").bind(id)));
+        OUT_IDS.forEach((id, i) => { next[id] = ((rs[i] && rs[i].results) || []).length > 0; });
+      } catch { OUT_IDS.forEach((id) => { next[id] = false; }); }
+      outLive = next;
+    })().finally(() => { outLivePending = null; });
+  }
+  await outLivePending;
+}
 // The shop adapters get (shop, q) and no env: the Worker hands over its bindings once per request.
 const cmpIdxBind = (env) => { outEnv = env; };
 
@@ -182,6 +205,7 @@ async function apiOutdoorIndex(req, env) {
     written += res.reduce((n, r) => n + Number((r.meta && r.meta.changes) || 0), 0);
   }
   if (del.length) written += await outDelete(env, body.shop, del);
+  outLiveReset();     // the shop may have rows now: check again at the next search
   await env.DB.prepare("INSERT INTO outdoor_load (day, written, requests) VALUES (?, ?, 1) ON CONFLICT(day) DO UPDATE SET written = outdoor_load.written + excluded.written, requests = outdoor_load.requests + 1").bind(day, written).run();
   return json({ shop: body.shop, written, cap_left: Math.max(0, OUT_DAILY_CAP - used - written) });
 }
