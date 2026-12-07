@@ -172,6 +172,14 @@ describe("AGENTIC-8 and 9: plRun, the self-check, one repair, and blocks", () =>
     assert.deepEqual(o.asked, ["takealot:charcoal briquettes", "loot:charcoal briquettes", "takealot:charcoal"]);
     assert.equal(xs[0].res.pick.title, "Charcoal 4kg");
   });
+  test("polite pacing: asks to the same shop leave PL_SHOP_GAP between them", async () => {
+    const xs = ["tent", "stove", "mat"].map((n) => mk({ item: n, search_query: n, match_any: [n], shops: { general: [{ id: "takealot", name: "Takealot" }], special: [] } }));
+    const o = io((id, q) => ({ status: "ok", items: [row(q[0].toUpperCase() + q.slice(1), 100)] }));
+    const waits = []; o.wait = async (ms) => { waits.push(ms); };
+    await W.plRun(xs, o);
+    assert.equal(waits.length, 2);
+    assert.ok(waits.every((ms) => ms > 1000 && ms <= 2 * W.PL_SHOP_GAP), waits.join(","));
+  });
   test("plTotal: the total with the number to buy, and how much over the budget", () => {
     const xs = [{ it: { qty: 1 }, res: { pick: { price: 600 }, qty: 2 } }, { it: { qty: 1 }, res: { pick: null } }];
     assert.deepEqual(W.plTotal(xs, 1000), { total: 1200, over: 200 });
