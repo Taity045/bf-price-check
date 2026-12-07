@@ -367,6 +367,24 @@ describe("the search of the index", () => {
     assert.ok(!d.shops.some((x) => x.index), "no table: empty");
     assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'outdoor%'").get().n, 0, "the check creates no table");
   });
+  test("dormant: a second search within 5 minutes adds 0 D1 calls for the check (cache warm)", async (t) => {
+    const { get, env } = setup(t, { pages: pages() });
+    let all = 0, batches = 0, outdoor = 0;
+    const prep = env.DB.prepare.bind(env.DB), batch = env.DB.batch.bind(env.DB);
+    env.DB.prepare = (sql) => { all++; if (/outdoor_/.test(sql)) outdoor++; return prep(sql); };
+    env.DB.batch = (list) => { all++; batches++; return batch(list); };
+    await get("/api/search?q=2+person+tent&c=ZA");
+    assert.equal(batches, 1, "the first search asks once: 1 batch");
+    assert.equal(outdoor, 2, "...of 2 one-row reads (one for each shop)");
+    const afterFirst = { all, batches, outdoor };
+    await get("/api/search?q=2+person+tent&c=ZA");      // the second search, same words
+    assert.equal(outdoor - afterFirst.outdoor, 0, "0 more outdoor D1 statements");
+    assert.equal(batches - afterFirst.batches, 0, "0 more check batches");
+    const second = all - afterFirst.all;                // what a search costs without the check
+    await get("/api/search?q=camping+chair&c=ZA"); await get("/api/search?q=sleeping+bag&c=ZA");
+    assert.equal(outdoor, 2, "still 2 in all after 3 searches");
+    assert.equal(all - afterFirst.all, 3 * second, "every later search costs the same D1 calls as the second one: the check adds none");
+  });
   test("Sportsmans Warehouse is the same, with its own links", async (t) => {
     const { admin, get, calls } = setup(t, { pages: pages() });
     await load(admin, "swh");
