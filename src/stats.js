@@ -15,8 +15,8 @@ const M_CLICKS = ["share", "share_whatsapp", "share_copy", "share_more", "save",
 // favourite_add = one tap that saves a product (the product is not sent); return_visit = at most one a day per
 // browser, when the browser's own first-visit date (localStorage, never sent) is before today.
 // Home audit PR 1 (measure): counts only, never words, IDs or query text. route_* = which way the home box sent one
-// submit; route_override = a pill that forced another route than the box would choose, or "Ask AI instead";
-// example_chip = a tap on an example (Ask AI examples, Quick searches); deal_open = a deal card tap; pick_history =
+// submit; route_override = "Not what you meant?" or "Ask AI instead" (the same words run another way);
+// example_chip = a tap on one of the 3 example buttons under the box; deal_open = a deal card tap; pick_history =
 // "Check price history" in Ask AI or plan results. plan_share and plan_save are allowed now; the page sends them
 // when the planner gets Share and Save. plan_run is counted by the server (statsTap "plan"), not sent by the page.
 const M_MEASURE = ["plan_run", "route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save"];
@@ -427,7 +427,7 @@ function statsHtml(d, base = "", phone = false) {
   const updated = new Date(d.generated + M_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
   const range = [7, 30, 90].map((n) => `<a href="${base}/?days=${n}"${n === d.days ? ' aria-current="page"' : ""}>${n} days</a>`).join("");
   const events = Object.keys(EV).map((k) => ({ key: k, n: d.events[k] || 0 }));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stats · Deal or Dud?</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stats · ${BRAND}</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f6f3;--card:#fff;--ink:#16181d;--mute:#666b75;--line:#e4e4df;--acc:#1f6feb;--acc2:#e8590c;--acc3:#2f9e44;--bar:#1f6feb2b;--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e9ebef;--mute:#9aa0ab;--line:#262a33;--acc:#5b9dff;--acc2:#ff8f4d;--acc3:#55c46b;--bar:#5b9dff33}}
@@ -446,7 +446,7 @@ svg{width:100%;height:auto;display:block}.g{stroke:var(--line)}.ax{fill:var(--mu
 .olist{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}.olist li{display:flex;justify-content:space-between;gap:8px}.olist b{font-weight:600}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
 .empty{color:var(--mute);margin:0;font-size:14px}footer{margin-top:18px;font-size:12px;color:var(--mute)}
 </style></head><body><div class="wrap">
-<header><div><h1>Deal or Dud? stats</h1><p class="sub">${mNice(d.from, d.from.slice(0, 4) !== d.to.slice(0, 4))} – ${mNice(d.to, true)} · change vs the ${d.days} days before</p></div><nav class="range" aria-label="Date range">${range}</nav></header>
+<header><div><h1>${BRAND} stats</h1><p class="sub">${mNice(d.from, d.from.slice(0, 4) !== d.to.slice(0, 4))} – ${mNice(d.to, true)} · change vs the ${d.days} days before</p></div><nav class="range" aria-label="Date range">${range}</nav></header>
 <div class="grid kpis">
 ${kpi("Visitors", mFmt(t.visitors), mDelta(t.visitors, d.prev.visitors), `Today ${mFmt(d.today.visitors)} · `)}
 ${kpi("Page views", mFmt(t.pv), mDelta(t.pv, d.prev.pv), `Today ${mFmt(d.today.pv)} · `)}
@@ -465,4 +465,52 @@ ${kpi("Shares", mFmt(shares), "", `${mFmt(d.events.shared_link_open || 0)} share
 <section class="card"><h2>Other events</h2>${mBars(events.filter((e) => e.n).sort((a, b) => b.n - a.n), { label: (k) => escHtml(EV[k] || k), empty: "Nothing yet." })}</section></div>
 <footer>Updated ${updated} SAST. ${mFmt(t.bot)} visits from bots and link previews were left out. Days run midnight to midnight SAST. Visitors are counted once per day per device and browser, without cookies, so the range total is a sum of daily visitors. Only daily totals are stored; no IP addresses.</footer>
 </div></body></html>`;
+}
+
+// ---------- the Privacy page: what we count (PR 3) ----------
+// One line for each count the page sends (M_CLICKS and M_EVENTS). tests/unit/home-onebox.test.mjs fails when a name that
+// the page can send is missing here (or listed here but not allowed). Counts only: no words, no links, no IDs.
+// plan_share, plan_save and example are allowed by the Worker but the page does not send them now, so they are not listed.
+const M_PRIVACY_SKIP = ["plan_share", "plan_save", "example"];
+const M_PRIVACY = [
+  ["route_link", "You send a product link in the box."],
+  ["route_goal", "You send a goal in the box, and the box makes a shopping list."],
+  ["route_picks", "You send a need with a budget in the box, and the box finds top picks."],
+  ["route_search", "You send a product name in the box, and the box searches the shops."],
+  ["route_override", "You tap \u201cNot what you meant?\u201d or \u201cAsk AI instead\u201d to run your words another way."],
+  ["example_chip", "You tap one of the 3 example buttons under the box."],
+  ["deal_open", "You tap a card in the price-drop strip."],
+  ["pick_history", "You tap \u201cCheck price history\u201d on a pick in the Ask AI or list answer."],
+  ["search_check", "You tap \u201cCheck price history\u201d in the search results."],
+  ["search_open", "You open a shop from the search results."],
+  ["compare_open", "You open another shop from \u201cOther shops\u201d."],
+  ["share", "You tap Share on a result."],
+  ["share_whatsapp", "You choose WhatsApp to share."],
+  ["share_copy", "You choose Copy link to share."],
+  ["share_more", "You choose More apps to share."],
+  ["save", "You tap Save on a price check."],
+  ["favourite_add", "You save a product with a heart. We do not send the product."],
+  ["saved_open", "You open Saved."],
+  ["shops_open", "You open \u201cShops we check\u201d."],
+  ["request_open", "You open the form \u201cAsk us to add a shop\u201d."],
+  ["return_visit", "You come back on another day. We count one visit a day at most. Your browser keeps the date of your first visit. We do not get it."],
+];
+const M_PRIVACY_SERVER = [
+  "A page view.",
+  "A visit. For this we make a one-way code from your IP address and browser with a secret that changes every day. We delete the code and the secret after one day. We cannot turn the code back into an IP address. We cannot follow you from one day to the next.",
+  "Your country (from Cloudflare), and your device type: phone, tablet or desktop.",
+  "The website you came from (the domain only).",
+  "A price check, and how it ended: price found, no price, blocked, or error. We also count the shop name of the link.",
+  "A product search, an Ask AI answer, a shopping list, and a search of other shops. We count each one. We do not save the words.",
+  "A shared link that someone opens, and a shop request that someone sends.",
+];
+function privacyCounts() {
+  const e = escHtml;
+  return `<h2>What we count</h2>
+<p>We count taps and visits as numbers for each day. We do not save the words you type, the links you paste, or who you are. A count has no name and no ID. We keep the daily totals for ${M_KEEP_DAYS} days.</p>
+<h3>Counts the page sends when you tap</h3>
+<ul id="countsPage">${M_PRIVACY.map(([n, t]) => `<li data-e="${e(n)}">${e(t)}</li>`).join("")}</ul>
+<h3>Counts the server makes</h3>
+<ul id="countsServer">${M_PRIVACY_SERVER.map((t) => `<li>${e(t)}</li>`).join("")}</ul>
+`;
 }

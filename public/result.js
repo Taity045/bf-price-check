@@ -3,7 +3,7 @@
 __dod(({ $, store, esc, money, toast, showError, openRequest, tsPrepare, tsToken, LOC, getSaved, renderSavedCount, boxMode, setCc, visitorCc, P, afterFav }) => {
 const DAY = 864e5;
 /*DEAL_SCORE*/
-const SITE = location.origin;
+const SITE = location.origin, BRAND = window.BRAND;
 let state = null, runId = 0;
 // AB-43: one request at a time. A new search, check or Ask AI stops the older request (AbortController), so an
 // old answer can never write over a new one.
@@ -51,11 +51,11 @@ function parseNum(s) {
 
 $("retryArchBtn").addEventListener("click", () => state && loadSnaps(runId));
 $("again").addEventListener("click", () => state && run(state.url, true));
-// Share: the link opens the same check (/?u=). Links from our own hosts point to eish.veldwire.com.
-const SHARE_ORIGIN = /(^|\.)veldwire\.com$|\.workers\.dev$/.test(location.hostname) ? "https://eish.veldwire.com" : SITE;
+// Share: the link opens the same check (/?u=). Links from our own hosts point to the site host (window.SITE_HOST, from the server).
+const shareOrigin = () => (/(^|\.)veldwire\.com$|\.workers\.dev$/.test(location.hostname) ? "https://" + window.SITE_HOST : SITE);
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 function shareInfo() {
-  const link = SHARE_ORIGIN + "/?u=" + encodeURIComponent(state.url);
+  const link = shareOrigin() + "/?u=" + encodeURIComponent(state.url);
   const v = state.v || {}, p = curPrice(), cmp = state.cmp;
   const lines = [clip(state.title || state.host || "A product", 110)];
   if (p && p.price) lines.push(`${p.manual ? "Price I saw at" : "Price at"} ${state.host}: ${money(p.price, p.currency)}`);
@@ -93,7 +93,7 @@ $("share").addEventListener("click", async () => {
   if (!state) return;
   if (navigator.share && isPhone()) {
     const { link, text } = shareInfo();
-    try { await navigator.share({ title: "Deal or Dud?", text: text + "\nSee the price history:", url: link }); return; }
+    try { await navigator.share({ title: BRAND, text: text + "\nSee the price history:", url: link }); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
   openShareDlg();
@@ -104,7 +104,7 @@ $("shareCopy").addEventListener("click", async () => {
 });
 $("shareMore").addEventListener("click", async () => {
   const { link, text } = shareInfo();
-  try { await navigator.share({ title: "Deal or Dud?", text: text + "\nSee the price history:", url: link }); } catch {}
+  try { await navigator.share({ title: BRAND, text: text + "\nSee the price history:", url: link }); } catch {}
 });
 $("mapply").addEventListener("click", () => {
   if (!state) return;
@@ -636,23 +636,23 @@ $("save").addEventListener("click", () => {
   const p = realPrice(), c = state.current || {};
   const r = P.toggle({ url: state.url, canon: state.canonical, name: c.title || state.host, shop: (state.shop && state.shop.name) || state.host,
     cc: p && p.currency === "GBP" ? "GB" : "ZA", p: p ? p.price : null, cur: p ? p.currency : null, img: c.image, ver: state.verdictText });
-  afterFav(r); renderSaveBtn(); if (r.on) checkBadges();
+  afterFav(r); renderSaveBtn();
 });
 const vcls = (v) => ({ "Real deal": "good", "Decent deal": "good", "Fake discount": "bad", "Pricier than usual": "bad", "Same old price": "meh" }[v] || "");
 
-// ---------- your stats and badges (this device only) ----------
+// ---------- your stats (this device only). The badges are not shown any more; the saved counts stay. ----------
 const today = () => new Date().toISOString().slice(0, 10);
 function countCheck() {
   const st = store.get("stats", { checks: 0, days: [], fakes: [], deals: [] });
   st.checks++; if (!st.days.includes(today())) st.days = st.days.concat(today()).slice(-60);
-  store.set("stats", st); checkBadges();
+  store.set("stats", st);
 }
 function countVerdict(v, canon) {
   if (!v) return;
   const st = store.get("stats", { checks: 0, days: [], fakes: [], deals: [] });
   if (v === "Fake discount" && !st.fakes.includes(canon)) st.fakes = st.fakes.concat(canon).slice(-200);
   if ((v === "Real deal" || v === "Decent deal") && !st.deals.includes(canon)) st.deals = st.deals.concat(canon).slice(-200);
-  store.set("stats", st); checkBadges();
+  store.set("stats", st);
 }
 function streak(days) {
   const set = new Set(days); let n = 0; const d = new Date();
@@ -660,24 +660,9 @@ function streak(days) {
   while (set.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
   return n;
 }
-const BADGES = [
-  { id: "first", name: "First check", how: "Check one product.", ok: (s) => s.checks >= 1 },
-  { id: "spot1", name: "Fake spotter", how: "Catch 1 fake discount.", ok: (s) => s.fakes.length >= 1 },
-  { id: "spot5", name: "Fake hunter", how: "Catch 5 fake discounts.", ok: (s) => s.fakes.length >= 5 },
-  { id: "spot10", name: "Fake buster", how: "Catch 10 fake discounts.", ok: (s) => s.fakes.length >= 10 },
-  { id: "deal", name: "Deal hunter", how: "Find a real or decent deal.", ok: (s) => s.deals.length >= 1 },
-  { id: "streak3", name: "3-day streak", how: "Check prices 3 days in a row.", ok: (s) => streak(s.days) >= 3 },
-];
-function checkBadges() {
-  const st = store.get("stats", { checks: 0, days: [], fakes: [], deals: [] });
-  const had = store.get("badges", []), now = BADGES.filter((b) => b.ok(st)).map((b) => b.id);
-  const fresh = now.filter((id) => !had.includes(id));
-  if (fresh.length) { store.set("badges", now); const b = BADGES.find((x) => x.id === fresh[fresh.length - 1]); setTimeout(() => toast("New badge: " + b.name), 600); }
-}
 function renderStats() {
   const st = store.get("stats", { checks: 0, days: [], fakes: [], deals: [] });
   $("myStats").innerHTML = `<div class="stat"><b>${st.checks}</b><span class="lab">Checks</span></div><div class="stat"><b>${st.fakes.length}</b><span class="lab">Fakes caught</span></div><div class="stat"><b>${streak(st.days)}</b><span class="lab">Day streak</span></div>`;
-  $("badges").innerHTML = BADGES.map((b) => `<div class="badge${b.ok(st) ? " on" : ""}"><b>${b.ok(st) ? "★ " : ""}${esc(b.name)}</b><span class="small">${esc(b.how)}</span></div>`).join("");
 }
 
 // ---------- product search by name: /api/search (the shops), then /api/search/shop (one shop at a time) ----------
@@ -733,7 +718,7 @@ async function search(q, c, opt = {}) {
   // No result for 3 or more words: offer the AI Shopping Assistant with the same words (never a dead end)
   $("sAskAi").onclick = () => { $("u").value = q; assist(q, c); };
   otherCc($("sOther"), c, (x) => search(q, x));
-  document.title = plan.q + " · Search · Deal or Dud?";
+  document.title = plan.q + " · Search · " + BRAND;
   const shops = plan.shops || [], results = {};
   // kept answers (not flyers: they come from memory at once, and end on their own date)
   if (hit && hit.results) for (const s of shops) if (!s.flyer && hit.results[s.id]) results[s.id] = hit.results[s.id];
@@ -859,7 +844,7 @@ async function search(q, c, opt = {}) {
 // The server reads the request (Workers AI or rules), searches the shops, and sends the top 3 real products.
 // Every product, price, shop and link here comes from a shop's own site. The AI picks from that real list (by its
 // numbers only) and writes the short reasons; it never adds a product, a price or a link (AB-42).
-const shareUrl = (q, c) => SITE + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c;
+const shareUrl = (q, c) => shareOrigin() + "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&c=" + c;
 let assistShare = "";
 async function assist(q, c, opt = {}) {
   q = String(q || "").replace(/\s+/g, " ").trim();
@@ -884,7 +869,7 @@ async function assist(q, c, opt = {}) {
   ["asH", "asNoteTop", "asEmpty", "asMore", "asAct"].forEach((id) => $(id).classList.add("hidden"));
   $("asPicks").innerHTML = ""; $("asList").innerHTML = ""; $("asShops").textContent = "";
   $("asMore").open = false;
-  document.title = q + " · Picks · Deal or Dud?";
+  document.title = q + " · Picks · " + BRAND;
   boxMode();
   const ck = rcKey("a", c, q);
   let d = rcGet(ck);
@@ -948,7 +933,7 @@ async function assist(q, c, opt = {}) {
 }
 $("asShare").addEventListener("click", async () => {
   if (!assistShare) return;
-  try { if (navigator.share && matchMedia("(pointer:coarse)").matches) { await navigator.share({ title: "Top picks · Deal or Dud?", url: assistShare }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { if (navigator.share && matchMedia("(pointer:coarse)").matches) { await navigator.share({ title: "Top picks · " + BRAND, url: assistShare }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(assistShare); toast("Link copied."); } catch { prompt("Copy this link:", assistShare); }
 });
 // ---------- Shopping planner: /api/plan (the items), then the normal search for each item ----------
@@ -970,7 +955,7 @@ async function plan(q, c) {
   $("result").classList.add("hidden"); $("search").classList.add("hidden"); $("assist").classList.add("hidden");
   S.classList.remove("hidden");
   history.replaceState(null, "", "/?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&m=plan&c=" + c);
-  document.title = q + " · Shopping plan · Deal or Dud?";
+  document.title = q + " · Shopping plan · " + BRAND;
   $("plLab").textContent = "Shopping plan · shops in " + (c === "GB" ? "the UK" : "South Africa");
   $("plTitle").textContent = "“" + q + "”";
   $("plWhat").textContent = ""; $("plList").innerHTML = ""; $("plTotal").classList.add("hidden"); $("plNote").classList.add("hidden");
@@ -999,7 +984,7 @@ async function plan(q, c) {
     return [by(["ok", "none"]).length ? "Searched: " + by(["ok", "none"]).join(", ") + "." : "", by(["error", "busy", "blocked", "slow"]).length ? "Couldn't search now: " + by(["error", "busy", "blocked", "slow"]).join(", ") + "." : "",
       by(["robots"]).length ? "Not searched: " + by(["robots"]).join(", ") + " (the shop asks tools not to)." : ""].filter(Boolean).join(" ");
   };
-  const verdictTxt = (x, p) => (x.verdict === undefined ? "" : x.verdict && x.verdict.verdict ? `Deal or Dud: ${x.verdict.verdict}` : "Price history: not enough history yet");
+  const verdictTxt = (x, p) => (x.verdict === undefined ? "" : x.verdict && x.verdict.verdict ? `${BRAND.replace(/[?!]+$/, "")}: ${x.verdict.verdict}` : "Price history: not enough history yet");
   // how many to buy: plQty (src/plan_pick.js) reads the pack size in the product name for a number of people
   const qtyOf = (x) => (x.res && x.res.qty) || x.it.qty || 1;
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`

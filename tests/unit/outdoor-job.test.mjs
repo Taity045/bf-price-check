@@ -33,7 +33,8 @@ describe("readSite", () => {
     assert.deepEqual(seen.map((x) => x[0]), [OW.base + "/robots.txt", OW.base + "/sitemap.xml"]);
     assert.ok(seen.every((x) => x[1] === UA));
     const src = readFileSync(new URL("../../src/compare.js", import.meta.url), "utf8");
-    assert.equal(UA, src.match(/const CMP_UA = "([^"]+)"/)[1], "the same name as the shop readers in the Worker");
+    const host = readFileSync(new URL("../../src/brand.js", import.meta.url), "utf8").match(/const SITE_HOST = "([^"]+)"/)[1];
+    assert.equal(UA, src.match(/const CMP_UA = `([^`]+)`/)[1].replace("${SITE_HOST}", host), "the same name as the shop readers in the Worker");
   });
   test("a bot check on robots.txt (like Cape Union Mart: HTTP 202, x-amzn-waf-action) stops the shop; the sitemap is never asked", async () => {
     const seen = [];

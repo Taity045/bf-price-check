@@ -10,17 +10,16 @@ import { testDb } from "../helpers/db.mjs";
 
 const HTML = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
 const SRC = HTML.match(/<script data-i>([\s\S]*?)<\/script>/)[1];
-const RULES = W.homeCatRules().match(/<script type="application\/json" id="fyCats">([\s\S]*)<\/script>/)[1];
 
 function store(fail = false) {
   const m = new Map();
   return { m, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => (m.has(k) ? m.get(k) : null),
     setItem: (k, v) => { if (fail) throw new Error("QuotaExceededError"); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) };
 }
-function page({ local = store(), session = store(), rules = true } = {}) {
+function page({ local = store(), session = store() } = {}) {
   const beacons = [];
   const ctx = { URL, localStorage: local, sessionStorage: session, navigator: { sendBeacon: (u, b) => { beacons.push([u, b]); return true; } },
-    document: { getElementById: (id) => (id === "fyCats" && rules ? { textContent: RULES } : null), querySelectorAll: () => [] } };
+    document: { getElementById: () => null, querySelectorAll: () => [] } };
   ctx.window = ctx;
   vm.runInNewContext(SRC, ctx);
   return { P: ctx.DODP, local, session, beacons };
@@ -116,24 +115,16 @@ describe("AB-48: recent searches", () => {
   });
 });
 
-describe("AB-48: For you (kind of product and budget from your searches)", () => {
-  test("the page finds the kind of product with the same rules as the worker (cmpCatOf)", () => {
+describe("AB-48: For you is gone (PR 3): no kind rules, budgets or interests in the page script", () => {
+  test("the page script has no For you code and the page has no kind rules", () => {
     const { P } = page();
-    for (const q of ["laptop under R15000", "good coffee machine under R3000", "where can i buy a bike", "exercise bike", "Apple AirPods 4", "coke 2l",
-      "Gin 750ml", "Champagne Matte kettle", "running shoes for my son", "CeraVe cleanser", "lego set", "noblechairs gaming chair", "nothing here"])
-      assert.equal(P.catOf(q), W.cmpCatOf(q), q);
-    assert.equal(page({ rules: false }).P.catOf("laptop"), null, "no rules (not the home page): no strip");
+    for (const n of ["catOf", "budgetOf", "interests", "cardKey"]) assert.equal(P[n], undefined, n + " is removed");
+    assert.ok(!/id="fyCats"|id="forYou"|renderForYou/.test(HTML));
   });
-  test("budgets from the words; none when there is no amount", () => {
-    const { P } = page();
-    for (const [q, b] of [["laptop under R15000", 15000], ["I have R10,000. I need a laptop", 10000], ["tv under R 8 000", 8000], ["phone R5k", 5000], ["kettle 600 rand", 600],
-      ["laptop under 9000", 9000], ["laptop", null], ["iPhone 16", null], ["PS5 Slim", null]]) assert.equal(P.budgetOf(q), b, q);
-  });
-  test("interests: the newest search for a kind wins, saved product names add kinds with no budget", () => {
+  test("recent searches are still kept: the newest for a name wins", () => {
     const { P } = page();
     P.addRecent("laptop", "find", "ZA"); P.addRecent("laptop under R15000", "ai", "ZA");
-    P.toggle(item(1, { name: "Apple AirPods 4" }));
-    assert.deepEqual(JSON.parse(JSON.stringify(P.interests())), [["computer", 15000], ["electronics", null]]);
+    assert.equal(P.recent()[0].q, "laptop under R15000");
   });
   test("Clear my data removes every eish key (local and session) and nothing else", () => {
     const local = store(), session = store();
@@ -147,7 +138,7 @@ describe("AB-48: For you (kind of product and budget from your searches)", () =>
 
 describe("AB-48: the home page and the server", () => {
   const T0 = Date.parse("2026-11-27T08:00:00Z"), realNow = Date.now;
-  test("price-drop cards have a heart with the product data; flyer cards have none; each card has its kind and price", async (t) => {
+  test("price-drop cards have a heart with the product data; no flyer cards on the home page; each card has its kind and price", async (t) => {
     Date.now = () => T0; t.after(() => { Date.now = realNow; }); W.homeMemReset(); t.after(() => W.homeMemReset());
     const { db, env } = testDb(t);
     const u = "https://www.takealot.com/p/PLID00000031";
@@ -155,16 +146,11 @@ describe("AB-48: the home page and the server", () => {
     db.prepare("INSERT INTO tracked (url, title, added_at, last_checked, last_status, host) VALUES (?, 'Kettle 1.7L', ?, ?, 'ok', 'x')").run(u, T0 - 60 * 864e5, T0 - 3600e3);
     db.prepare("INSERT INTO checks (url, ts, price, currency) VALUES (?, ?, 799, 'ZAR')").run(u, T0 - 3600e3);
     const html = await (await worker.fetch(new Request("https://site.test/"), env, { waitUntil() {} })).text();
-    const drop = html.match(/<li class="hf" data-cc="ZA" data-kind="drop" data-cat="appliances" data-p="799">[\s\S]*?<\/li>/);
+    const drop = html.match(/<li class="hf" data-cc="ZA" data-kind="drop">[\s\S]*?<\/li>/);
     assert.ok(drop, "the drop card");
     assert.match(drop[0], /<button type="button" class="fav fi" aria-pressed="false" aria-label="Save" data-fu="https:\/\/www\.takealot\.com\/p\/PLID00000031" data-fn="Kettle 1\.7L" data-fs="Takealot" data-fp="799" data-fc="ZAR" data-fcc="ZA">/);
-    const fly = [...html.matchAll(/<li data-cc="ZA" data-kind="flyer"[^>]*>[\s\S]*?<\/li>/g)];
-    assert.ok(fly.length > 0 && fly.every((m) => !/class="fav/.test(m[0])), "no heart on a flyer deal");
-    const rules = html.match(/<script type="application\/json" id="fyCats">([\s\S]*?)<\/script>/);
-    assert.ok(rules, "the kind rules are in the home page");
-    const j = JSON.parse(rules[1]);
-    assert.ok(j.cats.length >= 10 && j.cats.every(([c, s]) => typeof c === "string" && new RegExp(s)));
-    assert.ok(!/<\//.test(rules[1]), "no closing tag inside the JSON");
+    assert.ok(!/data-kind="flyer"/.test(html), "no flyer card on the home page");
+    assert.ok(!/id="fyCats"/.test(html), "no kind rules in the home page any more");
   });
   test("the Saved page (/?saved) starts in its own layout, with no deal cards and no rules", async (t) => {
     Date.now = () => T0; t.after(() => { Date.now = realNow; }); W.homeMemReset(); t.after(() => W.homeMemReset());

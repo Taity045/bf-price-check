@@ -160,7 +160,7 @@ describe("AB-43: the page", () => {
     assert.match(idx, /function busy\(label\)/);
     assert.ok(!/id="ccrow"/.test(idx));
     assert.match(idx, /if \(cfg\.country === "GB" && !ccSet\) setCc\("GB"\)/);
-    assert.match(idx, /li\.dataset\.cc === "ZA"/);
+    assert.ok(!/li\.dataset\.cc/.test(idx), "PR 3: the Worker writes South African cards only, so the page has no card filter");
   });
 });
 

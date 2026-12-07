@@ -265,7 +265,7 @@ describe("search: the built page", () => {
   const worker = readFileSync(new URL("../../dist/worker.js", import.meta.url), "utf8");
   const html = JSON.parse(worker.match(/\nconst HTML = (".*");\n/)[1]);
   test("one box for a link or a name, no SA / UK switch on the home page (AB-43), and the search results area", () => {
-    assert.match(html, /<input id="u" name="u" type="text" placeholder="Search, paste a link or ask AI" aria-label="Product link or product name"/);
+    assert.match(html, /<input id="u" name="u" type="text" placeholder="A product, a link, or a goal" aria-label="A product, a link, or a goal"/);
     // AB-43: South Africa first: no country switch on the home page; a UK visitor gets a link in the results only
     assert.ok(!/id="ccrow"/.test(html) && !/class="ccb"/.test(html) && !/>Shops in</.test(html));
     assert.match(html, /<button type="button" class="linkbtn occ hidden" id="sOther"><\/button>/);

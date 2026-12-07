@@ -14,20 +14,6 @@ if __name__ == "__main__" and "--plan-hash" in sys.argv:
     print(plan_src_hash(root)); sys.exit(0)
 PL_SRC = plan_src_hash(root)
 html = (root / "public/index.html").read_text()
-import html as htmllib, urllib.parse
-def picks_html(groups):
-    """Home page picks: one row of group chips and one short list per group, written into the page at build time
-    (no layout shift, no extra request). Only names, shops and links: never a price (prices come from a live check)."""
-    if not groups: return ""
-    e = lambda s: htmllib.escape(str(s), quote=True)
-    chips = "".join(f'<button type="button" class="cat" data-g="{e(g["id"])}" aria-controls="pk-{e(g["id"])}" aria-pressed="{"true" if i == 0 else "false"}">{e(g["label"])}</button>' for i, g in enumerate(groups))
-    lists = "".join(f'<ul class="picks" id="pk-{e(g["id"])}" aria-label="{e(g["label"])}"{"" if i == 0 else " hidden"}>' + "".join(
-        f'<li><a href="/?u={e(urllib.parse.quote(it["url"], safe=""))}"><b>{e(it["name"])}</b><span>{e(it["shop"])}{" · UK" if it.get("cc") == "UK" else ""}</span></a></li>' for it in g["items"]) + "</ul>" for i, g in enumerate(groups))
-    return f'<div class="cats" id="cats" role="group" aria-label="Product groups">{chips}</div><div id="chips">{lists}</div>'
-examples = json.loads((root / "examples.json").read_text()) if (root / "examples.json").exists() else {}
-# AB-43: the home page is South Africa first: no UK products in the picks (a pasted UK link still works).
-sa_groups = [{**g, "items": [it for it in g["items"] if it.get("cc") != "UK"]} for g in examples.get("groups", [])]
-html = html.replace("<!--PICKS-->", picks_html([g for g in sa_groups if g["items"]]))
 import base64, hashlib, os, re, subprocess
 # In-store flyer deals (src/flyer.js): one JSON file per printed flyer, built into the Worker as a constant.
 FLYER_FILES = {"FLM_FLYER": "data/flm-flyer-2026-11-23.json", "PNP_FLYER": "data/pnp-flyer-2026-11-26.json",
@@ -84,7 +70,7 @@ for f in sorted((root / "public/fonts").glob("*.woff2")):
     html = html.replace(f"/fonts/{f.name}", f"/fonts/{hashed}")
 font = (root / "src/og_font.js").read_text().replace("export const OG_FONT", "const OG_FONT")
 static = {n: base64.b64encode((root / "public" / n).read_bytes()).decode() for n in ["og-home.png", "og-home.jpg", "og-square.jpg", "favicon.ico", "apple-touch-icon.png"]}
-worker = "const PL_SRC = " + json.dumps(PL_SRC) + ";\n" + flyer_js() + "const STATIC_IMG = " + json.dumps(static) + ";\nconst FONTS = " + json.dumps(fonts) + ";\nconst APP = " + json.dumps({"name": app_name, "js": APP_JS, "lazy_name": lazy_name, "lazy": LAZY_JS}) + ";\n" + (root / "src/shops.js").read_text() + "\n" + (root / "src/worker.js").read_text() + "\n" + (root / "src/readers.js").read_text() + "\n" + (root / "src/features.js").read_text() + "\n" + (root / "src/archive.js").read_text() + "\n" + OUTDOOR_SITEMAP_JS + "\n" + (root / "src/outdoor.js").read_text() + "\n" + (root / "src/daily.js").read_text() + "\n" + (root / "src/compare.js").read_text() + "\n" + (root / "src/search.js").read_text() + "\n" + (root / "src/assist.js").read_text() + "\n" + PLAN_PICK_JS + "\n" + (root / "src/planner.js").read_text() + "\n" + SCORE_JS + "\n" + (root / "src/flyer.js").read_text() + "\n" + (root / "src/home.js").read_text() + "\n" + (root / "src/og.js").read_text() + "\n" + (root / "src/stats.js").read_text() + "\n" + font + "\nconst HTML = " + json.dumps(html) + ";\n"
+worker = "const PL_SRC = " + json.dumps(PL_SRC) + ";\n" + flyer_js() + "const STATIC_IMG = " + json.dumps(static) + ";\nconst FONTS = " + json.dumps(fonts) + ";\nconst APP = " + json.dumps({"name": app_name, "js": APP_JS, "lazy_name": lazy_name, "lazy": LAZY_JS}) + ";\n" + (root / "src/brand.js").read_text() + "\n" + (root / "src/shops.js").read_text() + "\n" + (root / "src/worker.js").read_text() + "\n" + (root / "src/readers.js").read_text() + "\n" + (root / "src/features.js").read_text() + "\n" + (root / "src/archive.js").read_text() + "\n" + OUTDOOR_SITEMAP_JS + "\n" + (root / "src/outdoor.js").read_text() + "\n" + (root / "src/daily.js").read_text() + "\n" + (root / "src/compare.js").read_text() + "\n" + (root / "src/search.js").read_text() + "\n" + (root / "src/assist.js").read_text() + "\n" + PLAN_PICK_JS + "\n" + (root / "src/planner.js").read_text() + "\n" + SCORE_JS + "\n" + (root / "src/flyer.js").read_text() + "\n" + (root / "src/home.js").read_text() + "\n" + (root / "src/og.js").read_text() + "\n" + (root / "src/stats.js").read_text() + "\n" + font + "\nconst HTML = " + json.dumps(html) + ";\n"
 (root / "dist").mkdir(exist_ok=True)
 def write_atomic(path, text):
     """Write to a temporary file, then rename it. Tests (and CI) run build.py in several processes at once while other

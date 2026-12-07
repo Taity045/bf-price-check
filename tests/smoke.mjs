@@ -8,6 +8,7 @@ const EXAMPLES = [
   "https://www.mediamarkt.de/de/product/_samsung-galaxy-a57-256-gb-awesome-gray-dual-sim-3039261.html",
 ];
 import { HOME_BUDGET, homeWeight } from "./helpers/home-weight.mjs";
+import { BRAND_HTML } from "./helpers/brand.mjs";   // the name comes from src/brand.js, never a fixed string
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const failures = [];
 const check = (name, pass, info = "") => { console.log(`${pass ? "PASS" : "FAIL"} ${name}${info ? " — " + info : ""}`); if (!pass) failures.push(name); };
@@ -16,11 +17,11 @@ const get = (path, init = {}) => fetch(BASE + path, { ...init, headers: { ...UA,
 // 1. home page (allow a short time for the new version to reach every location)
 let home = { status: "no answer" }, html = "";
 for (let i = 0; i < 6; i++) {
-  try { home = await get("/"); html = await home.text(); if (home.status === 200 && html.includes("Deal or Dud")) break; } catch (e) { home = { status: String(e) }; }
+  try { home = await get("/"); html = await home.text(); if (home.status === 200 && html.includes(BRAND_HTML)) break; } catch (e) { home = { status: String(e) }; }
   await sleep(5000);
 }
 check("home page answers 200", home.status === 200, `HTTP ${home.status}`);
-check("home page is the app", html.includes("Deal or Dud") && /<script src="\/app\.[0-9a-f]{10}\.js"/.test(html));
+check("home page is the app", html.includes(BRAND_HTML) && /<script src="\/app\.[0-9a-f]{10}\.js"/.test(html));
 const js = html.match(/\/app\.[0-9a-f]{10}\.js/);
 if (js) { const r = await get(js[0]); check("app script loads", r.ok && /javascript/.test(r.headers.get("content-type") || ""), `HTTP ${r.status}`); }
 
