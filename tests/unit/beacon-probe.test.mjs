@@ -89,3 +89,41 @@ describe("POST /api/agg-stats/beacon-probe (agg-stats key only)", () => {
     assert.deepEqual(rows(), []);
   });
 });
+
+describe("stats smoke: the beacon probe step (tests/helpers/beacon-probe-smoke.mjs)", async () => {
+  const { beaconProbeSmoke } = await import("../helpers/beacon-probe-smoke.mjs");
+  const OK = { ok: true, result: "ok", events: {} }, FAIL = { ok: false, result: "fail", events: { favourite_add: { counted: false, removed_again: false } } };
+  const run = (answers, key = "k".repeat(64)) => {
+    const calls = [], sleeps = [], logs = [];
+    const fetchFn = async (url, init) => { calls.push([url, init.headers.authorization]); const a = answers.shift(); if (a instanceof Error) throw a; return new Response(JSON.stringify(a), { status: a.ok ? 200 : 500 }); };
+    return beaconProbeSmoke({ site: "https://site.test", key, fetchFn, sleep: async (ms) => { sleeps.push(ms); }, log: (s) => logs.push(s) }).then((r) => ({ r, calls, sleeps, logs }));
+  };
+  test("no key: a clear 'probe skipped: no key' line, no request", async () => {
+    const { r, calls, logs } = await run([], "");
+    assert.equal(r.status, "skipped"); assert.equal(calls.length, 0);
+    assert.equal(logs.length, 1); assert.match(logs[0], /probe skipped: no key/);
+  });
+  test("ok at once: one request, no wait", async () => {
+    const { r, calls, sleeps } = await run([OK]);
+    assert.equal(r.status, "ok"); assert.equal(r.tries, 1); assert.equal(calls.length, 1); assert.deepEqual(sleeps, []);
+    assert.equal(calls[0][0], "https://site.test/api/agg-stats/beacon-probe");
+  });
+  test("fail, then ok: one retry after 5 s, ok", async () => {
+    const { r, calls, sleeps, logs } = await run([FAIL, OK]);
+    assert.equal(r.status, "ok"); assert.equal(r.tries, 2); assert.equal(calls.length, 2); assert.deepEqual(sleeps, [5000]);
+    assert.ok(logs.some((l) => /^RETRY/.test(l)) && logs.some((l) => /on the retry/.test(l)));
+  });
+  test("fail twice (or a network error): a WARNING line, status warn, never a thrown error or a third try", async () => {
+    for (const answers of [[FAIL, FAIL], [new Error("boom"), FAIL], [FAIL, new Error("boom")]]) {
+      const { r, calls, sleeps, logs } = await run(answers);
+      assert.equal(r.status, "warn"); assert.equal(calls.length, 2); assert.deepEqual(sleeps, [5000]);
+      assert.ok(logs.some((l) => l.includes("::warning") && l.includes("WARNING:")), logs.join("\n"));
+      assert.ok(!logs.some((l) => /^FAIL/.test(l)));
+    }
+  });
+  test("stats_smoke.mjs uses this step, so a failed probe never adds to its failures", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../stats_smoke.mjs", import.meta.url), "utf8");
+    assert.match(src, /await beaconProbeSmoke\(\{ site: SITE, key: process\.env\.AGG_STATS_KEY \|\| ""/);
+    assert.ok(!/check\([^)]*beacon-probe[^)]*counted/.test(src));
+  });
+});
