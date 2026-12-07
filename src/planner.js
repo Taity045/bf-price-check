@@ -490,6 +490,8 @@ function plContext(items, facts, goal, country, q) {
       it.match_any = [...new Set([...kit.match, ...(it.match_any || []).filter((m) => plKit(m) && plKit(m).kind === kit.kind)])].slice(0, 6);
       it.avoid = [...new Set([...(it.avoid || []).filter((w) => !kit.match.some((m) => plNorm(m) === plNorm(w))), ...kit.avoid])];
       if (kit.band) { it.price_min = kit.band[0]; it.price_max = kit.band[1]; }
+      // CUTLERY: a party throwaway ranks by the cost for each person (plPick, src/plan_pick.js)
+      if (PL_PP_CAP[kit.kind]) it.throwaway = kit.kind;
       if (kit.kind === "cutlery" && Number.isInteger(n) && n >= 2) { it.per = "pack"; it.people = n; it.qty = 1; }
     } else for (const [re, to] of PL_CONTEXT[goal] || (party ? PL_CONTEXT.braai : [])) if (re.test(sq) || (sq.split(" ").length < 2 && re.test(name))) { it.search_query = to; break; }
     // OPTIONAL-2: seating for a party is optional (shown, not in the total), unless the user asks for it
