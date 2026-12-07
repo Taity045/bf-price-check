@@ -16,6 +16,9 @@ function setup(t, withKey = true) {
   return { db, env, call };
 }
 const auth = { authorization: "Bearer " + KEY };
+// home audit PR 1: the new event fields and the 12 button counts, all 0 when there are no rows
+const NEW = [...W.M_MEASURE, ...W.M_CLICKS.map((k) => k + "_clicks")];
+const ZERO = Object.fromEntries(NEW.map((f) => [f, 0]));
 
 describe("AB-5: /api/agg-stats", () => {
   test("no key, a wrong key, a short key on the worker or another method: 404 (the same as no page)", async (t) => {
@@ -38,11 +41,12 @@ describe("AB-5: /api/agg-stats", () => {
     assert.equal(r.status, 200); assert.match(r.headers.get("cache-control"), /no-store/);
     const d = await r.json();
     assert.equal(d.days, 7); assert.equal(d.daily.length, 7); assert.equal(d.to, today); assert.equal(d.timezone, "Africa/Johannesburg");
-    assert.deepEqual(d.daily[6], { date: today, visitors: 5, page_views: 9, searches: 4, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 });
-    assert.deepEqual(d.daily[5], { date: yday, visitors: 7, page_views: 11, searches: 1, ask_ai_calls: 0, checks: 0, favourite_adds: 0, return_visits: 0 });
-    assert.deepEqual(d.totals, { visitors: 12, page_views: 20, searches: 5, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 }, "the 20-day-old row is not in 7 days");
-    assert.ok(!/reddit|"ZA"|takealot|ip|user.?agent|email/i.test(JSON.stringify(d.daily) + JSON.stringify(d.totals)));
-    assert.equal(Object.keys(d.daily[0]).join(","), "date,visitors,page_views,searches,ask_ai_calls,checks,favourite_adds,return_visits");
+    assert.deepEqual(d.daily[6], { date: today, visitors: 5, page_views: 9, searches: 4, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 , ...ZERO });
+    assert.deepEqual(d.daily[5], { date: yday, visitors: 7, page_views: 11, searches: 1, ask_ai_calls: 0, checks: 0, favourite_adds: 0, return_visits: 0 , ...ZERO });
+    assert.deepEqual(d.totals, { visitors: 12, page_views: 20, searches: 5, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 , ...ZERO }, "the 20-day-old row is not in 7 days");
+    assert.ok(!/reddit|"ZA"|takealot|\bip\b|user.?agent|email/i.test(JSON.stringify(d.daily) + JSON.stringify(d.totals)));
+    assert.equal(Object.keys(d.daily[0]).slice(0, 8).join(","), "date,visitors,page_views,searches,ask_ai_calls,checks,favourite_adds,return_visits", "the old fields come first, in the same order");
+    assert.equal(Object.keys(d.daily[0]).length, 8 + NEW.length);
     const d30 = await (await call("/api/agg-stats?days=30", auth)).json();
     assert.equal(d30.daily.length, 30); assert.equal(d30.totals.page_views, 120);
   });
