@@ -1452,6 +1452,39 @@ await step("planner quantities", async () => {
   await p.context().close();
 });
 
+// AGENTIC: the self-check after the picks. An item with no right product gets one repair search with simpler words
+// ("charcoal briquettes" -> "charcoal"); food from no food shop says "buy at your grocer" (never a meat tray); the
+// AI's price band is changed to the real prices; the AI repair is asked once for the plan at most.
+await step("planner self-check", async () => {
+  const p = await open(desktop);
+  const G = { general: [{ id: "takealot", name: "Takealot" }], special: [] }, F = { general: [{ id: "pnp", name: "Pick n Pay" }], special: [] };
+  const item = (o) => ({ why: "x", avoid: [], required_attributes: [], nice_to_have: [], priority: 1, qty: 1, shops: G, ...o });
+  const plan = { q: "braai for 6", country: "ZA", currency: "ZAR", source: "ai", facts: { people: 6, owned: [] }, requirements: [], unplaced: [], items: [
+    item({ item: "charcoal", search_query: "charcoal briquettes", match_any: ["charcoal"], price_min: 50, price_max: 200 }),
+    item({ item: "meat", search_query: "braai meat", match_any: ["meat"], price_min: 100, price_max: 900, food: true, food_shops: ["pnp"], shops: F }),
+    item({ item: "kettle braai", search_query: "kettle braai", match_any: ["braai"], price_min: 3000, price_max: 6000 }),
+  ] };
+  const rows = { "charcoal briquettes": [{ title: "Charcoal Black Silicone Spatula", price: 99 }], charcoal: [{ title: "Blitz Charcoal 4kg", price: 89 }], "braai meat": [], meat: [],
+    "kettle braai": [{ title: "Kettle Braai 47cm", price: 700 }, { title: "Kettle Braai 57cm", price: 1100 }, { title: "Drum Braai", price: 900 }, { title: "Kettle Braai Grill Deluxe", price: 1500 }] };
+  const asked = []; let fixes = 0;
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: plan }));
+  await p.route(/\/api\/plan\/verdicts/, (r) => r.fulfill({ json: { verdicts: {} } }));
+  await p.route(/\/api\/plan\/fix/, (r) => { fixes++; r.fulfill({ json: { fixes: {} } }); });
+  await p.route(/\/api\/plan\/shop\?/, (r) => { const sp = new URL(r.request().url()).searchParams, q = sp.get("q"); asked.push(sp.get("shop") + ":" + q);
+    r.fulfill({ json: { shop: sp.get("shop"), name: "x", status: (rows[q] || []).length ? "ok" : "none", items: (rows[q] || []).map((x, i) => ({ ...x, url: `https://www.takealot.com/x/PLID${q.length}${i}`, in_stock: true })) } }); });
+  await p.goto(BASE + "/?q=braai+for+6&m=plan&c=ZA");
+  await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !/Finding the best price/.test(document.querySelector("#plStatus").textContent), null, { timeout: 20000 });
+  const txt = (await p.textContent("#plList")).replace(/\u00a0/g, " ");
+  ok("planner self-check: a colour is not the item; one repair search with simpler words finds it", /Blitz Charcoal 4kg/.test(txt) && !/Spatula/.test(txt) && /We searched again with: \u201ccharcoal\u201d/.test(txt), txt.slice(0, 500));
+  ok("planner self-check: food with no food shop match says buy at your grocer", /Buy this at your grocer/.test(txt), txt);
+  ok("planner self-check: the price band comes from the real prices", /Drum Braai/.test(txt) && /The price band is from the shop prices/.test(txt), txt);
+  ok("planner self-check: the AI repair is asked once at most", fixes <= 1, fixes);
+  ok("planner self-check: food is asked at the food shop only", asked.filter((a) => /meat/.test(a)).every((a) => a.startsWith("pnp:")), asked.join(" "));
+  ok("planner self-check: no errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.screenshot({ path: `${SHOTS}/planner-self-check.png`, fullPage: true });
+  await p.context().close();
+});
+
 // LATER-5: the model filter left nothing (the shop sells only the S24 FE): a no-exact-match note and the FE as a
 // labelled close match; with an exact S24 at another shop, the FE is not shown (shop answers faked)
 await step("other model close match", async () => {

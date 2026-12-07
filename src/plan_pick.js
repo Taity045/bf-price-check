@@ -81,6 +81,63 @@ const PL_STRAY = /\b(pets?|dogs?|puppy|puppies|kitty|kittens?|cat beds?|toys?|do
 // Chopper Style Indicators ... for Honda" is a motorbike part, not a bicycle light).
 const PL_BICYCLE = /\b(bikes?|bicycles?|cycling|cycle|cyclists?|mtb|ebikes?)\b/;
 const PL_MOTOR = /\b(motorbikes?|motorcycles?|motor ?cycles?|motocross|mopeds?|scooters?|choppers?|indicators?|turn signals?|hond|honda|yamaha|suzuki|kawasaki|ktm|harley|ducati|vespa|atvs?|cars?|vehicles?|trucks?|bakkies?|12v)\b/;
+// ---------- AGENTIC: the item must be the main thing in the name (live check of 4a63ff9) ----------
+// A word after the item's own word that names another kind of thing makes the item word a describing word:
+// "Tent Night Light" is a light, "Pap Cooker" is a cooker, "Meat Tray" is a tray. Looked at in the same part of
+// the name (up to " - ", ",", "(", "|", "with", "for", "and") and at most 3 words after it.
+const PL_THING_AFTER = /^(lights?|lamps?|lanterns?|torch(?:es)?|spatulas?|trays?|cookers?|makers?|pots?|pans?|tongs|brush(?:es)?|cleaners?|covers?|cases?|holders?|stands?|racks?|baskets?|moulds?|molds?|cutters?|slicers?|grinders?|peelers?|graters?|dispensers?|warmers?|stickers?|decals?|keyrings?|toys?|books?|pegs?|poles?|pumps?|grills?|braais?|bbqs?|stoves?|burners?|heaters?|fans?|filters?|masks?|soaps?|toothpaste|powders?|pencils?|scrubs?|chimneys?|starters?|lighters?|thermometers?|knives|knife|boards?|hooks?|nets?|wrappers?|papers?|rolls?|tenderi[sz]ers?|mallets?|injectors?|seasonings?|rubs?|marinades?|sauces?|mats?|liners?|organi[sz]ers?|clips?|fridges?|freezers?|charcoal|briquettes?|firelighters?)$/;
+// words of one kind of thing: one of them after another is not another thing ("Gas Stove ... Burner")
+const PL_FAMILY = [["stove", "stoves", "burner", "burners", "cooker", "cookers"], ["light", "lights", "lamp", "lamps", "lantern", "lanterns", "torch", "torches", "headlamp"],
+  ["grill", "grills", "braai", "braais", "bbq", "bbqs"], ["mat", "mats", "pad", "pads", "mattress"], ["pot", "pots", "pan", "pans"]];
+// a word just before the item's word that makes another product ("Egg Cup", "Hot Plate", "Suction Cup")
+const PL_THING_BEFORE = /^(egg|measuring|suction|menstrual|bra|hot|number|licen[cs]e|switch|wall|name|door|ceiling|hob|base|warming|dog|cat|pet|toy|doll|tea ?light|candle)$/;
+// colour words that are also products ("charcoal"): used as a colour when another colour or "colour" is next to it
+const PL_COLOURISH = /^(charcoal|graphite|slate|ash|olive|cream|mint|sand|coral|rose|gold|silver|black|grey|white|navy)$/;
+const PL_COLOURWORD = /^(black|grey|white|silver|blue|red|green|navy|beige|brown|pink|gold|colou?r|colou?red|graphite|slate|charcoal|matte?|gloss)$/;
+const plSegments = (title) => String(title || "").split(/\s[-\u2013\u2014|:]\s|[,(|\[\]\u3010\u3011]|\s(?:with|for|and|&|incl\w*|plus)\s/i).map(plToks);
+// Where the item is the main thing in a part of the name: { ok, why }.
+function plHead(item, title, phrases) {
+  const own = new Set(plToks([item.item, ...(item.match_any || []), item.search_query].join(" ")));
+  const fam = new Set(PL_FAMILY.filter((g) => g.some((w) => own.has(w))).flat());
+  let why = "another kind of product";
+  for (const seg of plSegments(title)) {
+    // a part of the name where the item's word is a describing word once ("Meat Foam Meat Tray") is not the item
+    let good = false, bad = false;
+    for (const p of phrases) {
+      const ws = plToks(p);
+      for (let i = 0; i < seg.length; i++) {
+        if (plPhraseAt(seg.slice(i), p) !== 0) continue;
+        const end = i + (ws.length > 1 && plHasWord([seg[i]], ws.join("")) ? 1 : ws.length);
+        const before = seg[i - 1] || "", next = seg[end] || "";
+        if (ws.length === 1 && PL_COLOURISH.test(ws[0]) && (PL_COLOURWORD.test(next) || PL_COLOURWORD.test(before) || before === "in")) { why = "colour: " + ws[0]; bad = true; continue; }
+        if (before && PL_THING_BEFORE.test(before) && !own.has(before)) { why = "another product: " + before + " " + ws.join(" "); bad = true; continue; }
+        const thing = seg.slice(end, end + 3).find((w) => PL_THING_AFTER.test(w) && !own.has(w) && !fam.has(w));
+        if (thing) { why = "not the main thing: " + thing; bad = true; continue; }
+        good = true;
+      }
+    }
+    if (good && !bad) return { ok: true, why: "" };
+    if (bad) return { ok: false, why };
+  }
+  return { ok: false, why };
+}
+// People (AGENTIC-1): an item for a number of people (a tent: item.fit = 1 for a solo trip) takes a product for that
+// many: the exact number first, then one more (a 2 person tent for one person), then a name with no number. A name
+// with only other numbers ("6 Person Dome Tent" for one person) is not the item. 0 = exact, 1 = near, 2 = no number.
+function plFit(item, title) {
+  const n = Number(item && item.fit);
+  if (!(n >= 1)) return 0;
+  const t = plNorm(title), nums = [];
+  for (const m of t.matchAll(/\b(\d{1,2})(?: (\d{1,2}))? person\b/g)) { nums.push(+m[1]); if (m[2]) nums.push(+m[2]); }
+  if (!nums.length) return 2;
+  const hi = n <= 1 ? 2 : n + 1;
+  if (nums.includes(n) && nums.every((x) => x >= n && x <= hi)) return 0;
+  if (nums.some((x) => x >= n && x <= hi)) return 1;
+  return -1;
+}
+// Food (AGENTIC-4): meat, pap, drinks and similar come from a food shop (item.food_shops), never a kitchen tool.
+const PL_FOOD = /\b(meat|meats|steaks?|chops?|chicken|boerewors|wors|sausages?|ribs|burgers? patties|patties|lamb|beef|pork|pap|maize meal|mielie ?meal|mealie ?meal|bread rolls|bread|buns|drinks?|cool ?drinks?|cold ?drinks?|soft ?drinks?|soda|juices?|water|beers?|ciders?|wine|snacks?|chips|crisps|biltong|droewors|salads?|coleslaw|potatoes|vegetables|veggies|fruit|sweets|chocolates?|nuts|ice|spices?|sauces?|chakalaka|relish|marinades?|cereal|milk|coffee|tea|sugar|rice|pasta|eggs|cheese|butter|formula|baby food|puree)$/;
+const plIsFood = (s) => PL_FOOD.test(plNorm(s).replace(/ (?:pack|packs|box)$/, ""));
 // Is this product the item? { ok, why }.
 function plMatch(item, row) {
   if (!row || !row.title || !(row.price > 0)) return { ok: false, why: "no price" };
@@ -93,6 +150,10 @@ function plMatch(item, row) {
   let at = -1;
   for (const p of phrases) { const i = plPhraseAt(toks, p); if (i >= 0 && (at < 0 || i < at)) at = i; }
   if (at < 0) return { ok: false, why: "another kind of product" };
+  if (item.food && Array.isArray(item.food_shops) && row.shopId && !item.food_shops.includes(row.shopId)) return { ok: false, why: "food from a shop that is not a food shop" };
+  const head = plHead(item, row.title, phrases);
+  if (!head.ok) return head;
+  if (plFit(item, row.title) < 0) return { ok: false, why: "people: not for " + item.fit };
   // the kind is named only after "for" ("Pegs for Tent", "Cover for Office Chair"): made for it, not it
   const forAt = toks.findIndex((t) => t === "for" || t === "fits" || t === "compatible");
   if (forAt >= 0 && forAt < at && !phrases.some((p) => { const i = plPhraseAt(toks.slice(0, forAt), p); return i >= 0; })) return { ok: false, why: "made for it" };
@@ -130,12 +191,120 @@ function plPick(item, rows) {
     seen.add(r.url);
     if (plMatch(item, r).ok) ok.push(r);
   }
-  ok.sort((a, b) => a.price - b.price);
-  const lo = Number(item.price_min) > 0 ? Number(item.price_min) : 0, hi = Number(item.price_max) > 0 ? Number(item.price_max) : Infinity;
-  const band = ok.filter((r) => r.price >= lo && r.price <= hi);
+  // the exact number of people first, then near, then no number (plFit); then price
+  ok.sort((a, b) => plFit(item, a.title) - plFit(item, b.title) || a.price - b.price);
+  let lo = Number(item.price_min) > 0 ? Number(item.price_min) : 0, hi = Number(item.price_max) > 0 ? Number(item.price_max) : Infinity, bandFixed = null;
+  let band = ok.filter((r) => r.price >= lo && r.price <= hi);
+  // AGENTIC-7: the AI's price band is a guess. With no right product inside it, the band comes from the real prices of
+  // the right products: 3 or more: the middle half (25% to 75%); 1 or 2: the AI band, twice as wide each way.
+  if (!band.length && ok.length) {
+    const ps = ok.map((r) => r.price).sort((a, b) => a - b), q = (f) => ps[Math.min(ps.length - 1, Math.max(0, Math.round(f * (ps.length - 1))))];
+    const nb = ps.length >= 3 ? [q(0.25), q(0.75)] : [lo / 2, hi === Infinity ? Infinity : hi * 2];
+    const b2 = ok.filter((r) => r.price >= nb[0] && r.price <= nb[1]);
+    if (b2.length) { band = b2; lo = nb[0]; hi = nb[1]; bandFixed = [Math.round(nb[0]), Math.round(nb[1])]; }
+  }
   const dist = (r) => (r.price < lo ? lo - r.price : r.price > hi ? r.price - hi : 0);
   const closest = band.length ? null : ok.slice().sort((a, b) => dist(a) - dist(b) || a.price - b.price)[0] || null;
   const pick = band[0] || null, shown = pick || closest;
-  return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown),
+  return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown), bandFixed: pick ? bandFixed : null,
     packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)) };
+}
+
+// ---------- AGENTIC-6 and 8: a simpler search, the self-check and one repair ----------
+// A simpler search for an item with no right product: sizes and numbers of people out ("charcoal 4kg" -> "charcoal"),
+// else a pack or form word at the end out ("charcoal briquettes" -> "charcoal"), else the first describing word out
+// ("kettle braai" -> "braai", "plastic cups" -> "cups"). null = nothing simpler.
+const PL_FORM = /^(briquettes?|pellets?|chunks?|pieces?|packs?|sets?|kits?|bundles?|combos?|bags?|refills?|boxes|bulk|value)$/;
+function plSimpler(q) {
+  const ws = String(q || "").trim().split(/\s+/).filter(Boolean);
+  if (ws.length < 2) return null;
+  const spec = (w) => /^-?\d/.test(plNorm(w)) || /^(person|people|man|persons)$/i.test(w);
+  const a = ws.filter((w) => !spec(w));
+  if (a.length && a.length < ws.length) return a.join(" ");
+  if (PL_FORM.test(plNorm(ws[ws.length - 1]))) return ws.slice(0, -1).join(" ");
+  return ws.slice(1).join(" ");
+}
+// The self-check of one item after the searches: { ok, why }. A pick must still be the item (plMatch: the main thing in
+// the name, people, food shop); no pick is a fail.
+function plCheck(item, res) {
+  const p = res && res.pick;
+  if (!p) return { ok: false, why: res && res.closest ? "outside the price band" : "no right product" };
+  const m = plMatch(item, p);
+  return m.ok ? { ok: true, why: "" } : { ok: false, why: m.why };
+}
+// The total of the picks (each price times its number) and how much it is over the budget (0 = not over).
+function plTotal(xs, budget) {
+  const got = xs.filter((x) => x.res && x.res.pick), total = got.reduce((n, x) => n + x.res.pick.price * ((x.res && x.res.qty) || x.it.qty || 1), 0);
+  return { total, over: budget > 0 && total > budget ? Math.round(total - budget) : 0 };
+}
+// The searches for a plan, the same on the page (public/result.js) and in tests: each item's first shops, then at most
+// 2 specialist shops for items with no pick, then the self-check and ONE repair search for each item that failed (a
+// simpler search by the rules; only items with no simpler search go to io.fix, one AI call for the whole plan).
+// A shop that answers "blocked" is respected: a 429 or 503 (come back later) is asked once more after PL_BLOCK_WAIT,
+// a 403 or a second block stops all asks to that shop for this plan. Never a way around a block.
+// xs: [{ it, shops: [], results: {}, rows: [], res }]. io: { ask(x, shop, q), wait(ms), stop(), update(), fix(list) }.
+const PL_BLOCK_WAIT = 15000, PL_BUSY_WAIT = 31000, PL_SLOW_WAIT = 7500, PL_CONC_ALL = 6;
+async function plRun(xs, io) {
+  const blocked = {}, log = { asks: 0, blocked: [], fails: [], repairs: [], ai_fix: 0 };
+  const runAll = async (tasks) => {
+    const worker = async () => {
+      while (tasks.length) {
+        if (io.stop()) return;
+        const t = tasks.shift(), { x, shop, q } = t;
+        if (blocked[shop.id]) { x.results[shop.id] = { status: "blocked", items: [] }; io.update(); continue; }
+        let r = await io.ask(x, shop, q); log.asks++;
+        if (io.stop()) return;
+        // "busy": our own per-shop limit for plans (food shops: 2 a minute); wait for the next minute once
+        if (r && r.status === "busy" && !t.busy) { t.busy = 1; await io.wait(PL_BUSY_WAIT); if (io.stop()) return; tasks.push(t); continue; }
+        if (r && r.status === "slow") { await io.wait(PL_SLOW_WAIT); if (io.stop()) return; r = (await io.ask(x, shop, q)) || r; log.asks++; }
+        if (r && r.status === "blocked") {
+          log.blocked.push(shop.id + (r.http ? ":" + r.http : ""));
+          if ((r.http === 429 || r.http === 503) && !t.again) { t.again = 1; await io.wait(PL_BLOCK_WAIT); if (io.stop()) return; tasks.push(t); continue; }
+          blocked[shop.id] = 1;
+        }
+        x.results[shop.id] = r && r.status ? r : { status: "error", items: [] };
+        for (const it of x.results[shop.id].items || []) x.rows.push({ ...it, shop: shop.name, shopId: shop.id });
+        x.res = plPick(x.it, x.rows);
+        io.update();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PL_CONC_ALL, tasks.length) }, worker));
+  };
+  for (const x of xs) { const sh = x.it.shops || {}; x.shops = (sh.general || []).slice(); x.waitSpecial = (sh.special || []).length > 0; x.planned = true; }
+  io.update();
+  await runAll(xs.flatMap((x) => x.shops.map((shop) => ({ x, shop, q: x.it.search_query }))));
+  if (io.stop()) return log;
+  const more = [];
+  for (const x of xs) {
+    if (!(x.res && x.res.pick)) for (const shop of (x.it.shops || {}).special || []) { x.shops.push(shop); more.push({ x, shop, q: x.it.search_query }); }
+    x.waitSpecial = false;
+  }
+  io.update();
+  await runAll(more);
+  if (io.stop()) return log;
+  // self-check: each item against the goal; a fail gets one repair search
+  const failed = xs.filter((x) => { const c = plCheck(x.it, x.res); x.check = c; return !c.ok; });
+  for (const x of failed) log.fails.push(x.it.item + ": " + x.check.why);
+  if (failed.length) {
+    for (const x of failed) x.fixQ = plSimpler(x.it.search_query);
+    const askAi = failed.filter((x) => !x.fixQ);
+    if (askAi.length && io.fix) {
+      log.ai_fix = 1;
+      const fixes = (await io.fix(askAi.map((x) => ({ item: x.it.item, search_query: x.it.search_query })))) || {};
+      for (const x of askAi) { const f = fixes[x.it.item]; if (f && plNorm(f) !== plNorm(x.it.search_query)) x.fixQ = f; }
+    }
+    if (io.stop()) return log;
+    const tasks = [];
+    for (const x of failed) {
+      if (!x.fixQ) continue;
+      x.repairing = true; log.repairs.push(x.it.item + ": " + x.it.search_query + " -> " + x.fixQ);
+      x.fixedFrom = x.it.search_query;
+      for (const shop of x.shops) if (!blocked[shop.id]) tasks.push({ x, shop, q: x.fixQ });
+    }
+    io.update();
+    await runAll(tasks);
+    for (const x of failed) { x.repairing = false; x.check = plCheck(x.it, x.res); }
+  }
+  io.update();
+  return log;
 }
