@@ -33,6 +33,18 @@ export function outParseSitemap(xml, base) {
 // The words of a product link: "hilight-saber-300-led-2025" -> "hilight saber 300 led 2025". Only a stand-in
 // for the real name until the product page was read.
 export const outSlugTitle = (slug) => String(slug).replace(/-+/g, " ").trim();
+// The whole words of a product link, for the indexed search (table outdoor_tok): lower case, 2 to 24 letters or digits,
+// no number-only words, no filler words, each word once, at most 10 per product.
+const OUT_STOP = new Set(["and", "the", "for", "with", "of", "in", "to", "by", "an"]);
+export function outTokens(slug) {
+  const seen = new Set();
+  for (const w of String(slug).toLowerCase().split(/[^a-z0-9]+/)) {
+    if (w.length < 2 || w.length > 24 || /^\d+$/.test(w) || OUT_STOP.has(w)) continue;
+    seen.add(w);
+    if (seen.size >= 10) break;
+  }
+  return [...seen];
+}
 export const outProductUrl = (base, slug) => String(base).replace(/\/+$/, "") + "/product/" + slug + "/";
 
 // A small robots.txt check for the daily job: the group for "*" or for our token, longest rule wins, Allow wins a tie.

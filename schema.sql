@@ -24,4 +24,5 @@ CREATE TABLE IF NOT EXISTS archive_load (day TEXT PRIMARY KEY, written INTEGER N
 
 -- Outdoor shop index (src/outdoor.js): product links from the shops' sitemaps. Additive; the Worker also creates it.
 CREATE TABLE IF NOT EXISTS outdoor_index (shop TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL, lastmod TEXT, name TEXT, brand TEXT, price REAL, in_stock INTEGER, price_at INTEGER, PRIMARY KEY (shop, slug)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS outdoor_tok (shop TEXT NOT NULL, tok TEXT NOT NULL, slug TEXT NOT NULL, PRIMARY KEY (shop, tok, slug)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS outdoor_load (day TEXT PRIMARY KEY, written INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0);
