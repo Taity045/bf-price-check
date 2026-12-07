@@ -280,6 +280,14 @@ describe("the search of the index", () => {
     assert.deepEqual(d.items, []); assert.equal(d.status, "none");
     assert.equal(calls.filter((u) => /\/product\//.test(u)).length, 0);
   });
+  test("with more than 300 words in common the short names are taken first, so a real tent is not cut off", async (t) => {
+    const { admin, get, env } = setup(t, { pages: pages() });
+    const junk = Array.from({ length: 400 }, (_, i) => ["a-tent-spare-part-number-" + String(i).padStart(4, "0") + "-for-the-rooftop-model", null]);
+    for (let i = 0; i < junk.length; i += 200) await admin("POST", { shop: "ow", add: junk.slice(i, i + 200) });
+    await load(admin); // the real tents come last in the table
+    const d = await (await get("/api/search/shop?q=tent&c=ZA&shop=ow")).json();
+    assert.ok(d.items.some((x) => /Dome Tent/.test(x.title)), d.items.map((x) => x.title).join("|"));
+  });
   test("Sportsmans Warehouse is the same, with its own links", async (t) => {
     const { admin, get, calls } = setup(t, { pages: pages() });
     await load(admin, "swh");
