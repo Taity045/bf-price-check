@@ -200,6 +200,7 @@ function plQty(item, row) {
 }
 // The pick for one item: { pick, closest, matched, inBand, checked, qty }. pick = the cheapest right product inside the
 // price band. closest = when none is inside the band, the right product nearest to it (shown as outside the band).
+const PL_BAND_CAP = 1.5;
 function plPick(item, rows) {
   const seen = new Set(), ok = [];
   for (const r of rows || []) {
@@ -217,7 +218,12 @@ function plPick(item, rows) {
   // twice as wide each way.
   if (!band.length && ok.length) {
     const ps = ok.map((r) => r.price).sort((a, b) => a - b), q = (f) => ps[Math.min(ps.length - 1, Math.max(0, Math.round(f * (ps.length - 1))))];
-    const nb = ps.length >= 3 ? [Math.min(lo, q(0.25)), Math.max(hi === Infinity ? 0 : hi, q(0.75))] : [lo / 2, hi === Infinity ? Infinity : hi * 2];
+    // OPTIONAL-1: the band grows at most to 1.5 times the top of the AI band (R300 -> R450). Nothing inside it: no pick
+    // ("No pick in budget" on the page); the closest right product is shown, not counted. Live d20ad59: chairs R100-300
+    // grew to R1457.
+    const cap = hi === Infinity ? Infinity : hi * PL_BAND_CAP;
+    const nb0 = ps.length >= 3 ? [Math.min(lo, q(0.25)), Math.max(hi === Infinity ? 0 : hi, q(0.75))] : [lo / 2, hi === Infinity ? Infinity : hi * 2];
+    const nb = [nb0[0], Math.min(nb0[1], cap)];
     const b2 = ok.filter((r) => r.price >= nb[0] && r.price <= nb[1]);
     if (b2.length) { band = b2; lo = nb[0]; hi = nb[1]; bandFixed = [Math.round(nb[0]), Math.round(nb[1])]; }
   }
@@ -225,6 +231,7 @@ function plPick(item, rows) {
   const closest = band.length ? null : ok.slice().sort((a, b) => dist(a) - dist(b) || a.price - b.price)[0] || null;
   const pick = band[0] || null, shown = pick || closest;
   return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown), bandFixed: pick ? bandFixed : null,
+    noPickInBudget: !pick && !!closest, budgetTop: Number(item.price_max) > 0 ? Math.round(Number(item.price_max) * PL_BAND_CAP) : null,
     packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)) };
 }
 
@@ -251,9 +258,12 @@ function plCheck(item, res) {
   return m.ok ? { ok: true, why: "" } : { ok: false, why: m.why };
 }
 // The total of the picks (each price times its number) and how much it is over the budget (0 = not over).
+// OPTIONAL-2: an optional item (it.optional: seating for a party) is not in the total; withOptional has it too.
 function plTotal(xs, budget) {
-  const got = xs.filter((x) => x.res && x.res.pick), total = got.reduce((n, x) => n + x.res.pick.price * ((x.res && x.res.qty) || x.it.qty || 1), 0);
-  return { total, over: budget > 0 && total > budget ? Math.round(total - budget) : 0 };
+  const line = (x) => x.res.pick.price * ((x.res && x.res.qty) || x.it.qty || 1);
+  const got = xs.filter((x) => x.res && x.res.pick), total = got.filter((x) => !x.it.optional).reduce((n, x) => n + line(x), 0);
+  const optional = got.filter((x) => x.it.optional).reduce((n, x) => n + line(x), 0);
+  return { total, optional, withOptional: total + optional, over: budget > 0 && total > budget ? Math.round(total - budget) : 0 };
 }
 // The searches for a plan, the same on the page (public/result.js) and in tests: each item's first shops, then at most
 // 2 specialist shops for items with no pick, then the self-check and ONE repair search for each item that failed (a
