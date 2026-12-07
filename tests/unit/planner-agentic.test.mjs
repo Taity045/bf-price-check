@@ -110,11 +110,15 @@ describe("AGENTIC-6: a simpler search by general rules", () => {
 
 describe("AGENTIC-7: the price band from the real prices", () => {
   const braai = { item: "braai", match_any: ["braai"], price_min: 2500, price_max: 6000 };
-  test("3 or more right products and none in the AI's band: the middle half of the real prices", () => {
+  test("3 or more right products and none in the AI's band: the band grows to the middle half of the real prices", () => {
     const rows = [row("Kettle Braai 47cm", 699), row("Kettle Braai 57cm", 1199), row("Drum Braai", 999), row("Kettle Braai Deluxe", 1499), row("Mini Kettle Braai", 399)];
     const r = W.plPick(braai, rows);
-    assert.deepEqual(r.bandFixed, [699, 1199]);
-    assert.equal(r.pick.title, "Kettle Braai 47cm");
+    assert.deepEqual(r.bandFixed, [699, 6000]);
+    assert.equal(r.pick.title, "Kettle Braai 47cm", "not the very cheap mini braai under both");
+    // the live 'plastic cutlery' case: the AI said R35-R90, the right products cost more; a cheaper right one is the pick
+    const cut = { item: "plastic cutlery", match_any: ["cutlery"], price_min: 35, price_max: 90 };
+    const c = W.plPick(cut, [row("Plastic Cutlery Set 48", 129), row("Plastic Cutlery 100 Piece", 199), row("Party Cutlery Set", 375), row("Plastic Cutlery Set Black", 396)]);
+    assert.equal(c.pick.price, 129); assert.deepEqual(c.bandFixed, [35, 375]);
   });
   test("a right product inside the AI's band: the band does not change", () => {
     const r = W.plPick(braai, [row("Kettle Braai 57cm", 2999), row("Mini Kettle Braai", 399)]);
