@@ -69,6 +69,14 @@ describe("BRAAI-GAPS-3: the shops' names are the item (evidence names)", () => {
     for (const t of ["Oxo Good Grips Black 6-Peace Plastic Measuring Cups - 11121701", "Clicks Paper Stem Cotton Buds 100 Cup", "Classic Muffin Baking Cups Paper 75 Pieces 4 Pack", "Time Savers Kraft Ripple Paper Coffee Cups 250 ml with Lids - Pack of 2"]) assert.equal(ok(cups, t), false, t);
     for (const t of ["Lighter Fluid - A Gritty, Emotional High School Tale (Hardcover)", "Lifespace Torch Jet Flame Braai or Cigar Lighter (Black)", "Zippo Lighter Refill"]) assert.equal(ok(lighter, t), false, t);
   });
+  test("the review names: 'Blitz Firelighters' and 'Paper Cups 50' are kept; a measuring cup and a cigar lighter are not", () => {
+    assert.ok(ok(lighter, "Blitz Firelighters"), "Blitz Firelighters");
+    assert.ok(ok(lighter, "Blitz Firelighters 32 Pack"), "Blitz Firelighters 32 Pack");
+    assert.ok(ok(cups, "Paper Cups 50"), "Paper Cups 50");
+    assert.equal(W.plPackN("Paper Cups 50"), 0, "no pack count after the noun: x1 with the pack size note");
+    for (const t of ["Measuring Cup", "Stainless Steel Measuring Cup 250ml", "Plastic Measuring Cup Set"]) assert.equal(ok(cups, t), false, t);
+    for (const t of ["Cigar Lighter", "Jet Flame Cigar Lighter", "Braai or Cigar Lighter"]) assert.equal(ok(lighter, t), false, t);
+  });
   test("a joined word as two words: 'firelighters' = 'Fire Lighters', not a word inside another", () => {
     assert.ok(W.plPhraseAt(W.plNorm("Individually Wrapped Fire Lighters").split(" "), "firelighters") >= 0);
     assert.equal(W.plPhraseAt(W.plNorm("Fire Pit Lighters").split(" "), "firelighters"), -1);
@@ -112,7 +120,8 @@ describe("BRAAI-GAPS-4: a fixed braai for 20 (mocked AI plan and shop answers): 
       wait: async () => {}, stop: () => false, update: () => {}, fix: async () => ({}) });
     const by = Object.fromEntries(xs.map((x) => [x.it.item, x]));
     for (const name of plan.items.map((i) => i.item)) assert.ok(by[name] && by[name].res && by[name].res.pick, name + ": a pick");
-    assert.equal(xs.filter((x) => x.res && x.res.pick).length, xs.length, "8/8");
+    if (process.env.BRAAI_DUMP) console.error(JSON.stringify(xs.map((x) => ({ item: x.it.item, shop: x.res.pick.shopId, title: x.res.pick.title, price: x.res.pick.price, qty: x.res.qty }))));
+    assert.equal(xs.length, 8); assert.equal(xs.filter((x) => x.res && x.res.pick).length, 8, "8/8");
     assert.deepEqual(log.fails, []);
     const p = (n) => [by[n].res.pick.title, by[n].res.qty];
     assert.deepEqual(p("disposable cups"), ["Home Story Clear Plastic Cups 10 Pack 500ml", 2]);
