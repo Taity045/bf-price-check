@@ -14,7 +14,8 @@ const metas = (html, prop) => [...html.matchAll(new RegExp(`<meta property="${pr
 const line = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, start); return src.slice(i, src.indexOf("\n", i)); };
 
 describe("PR4: one verdict wording", () => {
-  const verdictLine = vm.runInNewContext("(" + line(RESULT_JS, "const verdictLine = ").replace(/^const verdictLine = /, "").replace(/;$/, "") + ")");
+  const fns = vm.runInNewContext(`${line(RESULT_JS, "const realVerdict = ")}\n${line(RESULT_JS, "const verdictLine = ")}\n({ realVerdict, verdictLine })`);
+  const verdictLine = fns.verdictLine;
   test("a saved verdict reads \"Price history: <verdict>\"; none reads \"Price history: not enough history yet\"; not asked yet reads nothing", () => {
     assert.equal(verdictLine({ verdict: "Seen cheaper before" }), "Price history: Seen cheaper before");
     assert.equal(verdictLine({ verdict: "Real deal" }), "Price history: Real deal");
@@ -144,5 +145,43 @@ describe("PR4: Privacy list and agg-stats notes", () => {
     assert.match(d.notes.plan_share, /One count each time someone taps .Share this list. on a plan\.$/);
     assert.match(d.notes.plan_save, /One count each time someone saves a plan with .Save this list.\. The list stays in the browser\. No words are sent\.$/);
     for (const k of ["plan_share", "plan_save"]) assert.ok(!/not send this yet|starts when/.test(d.notes[k]));
+  });
+});
+
+describe("PR4b: a stored verdict \"Not enough history\" is no verdict", () => {
+  const fns = vm.runInNewContext(`${line(RESULT_JS, "const realVerdict = ")}\n${line(RESULT_JS, "const verdictLine = ")}\n({ realVerdict, verdictLine })`);
+  const NOT = ["Not enough history", "not enough history", "NOT ENOUGH HISTORY", "Not Enough History", "  Not enough history  ", "\tnot ENOUGH history\n"];
+  test("verdictLine: every case and spacing of it reads \"Price history: not enough history yet\" (the plan wording), never the stored name", () => {
+    for (const t of NOT) {
+      assert.equal(fns.verdictLine({ verdict: t, n: 1, price: 10, currency: "ZAR" }), "Price history: not enough history yet", JSON.stringify(t));
+      assert.equal(fns.realVerdict({ verdict: t }), "", JSON.stringify(t));
+    }
+  });
+  test("real verdicts, no verdict and not asked yet are unchanged", () => {
+    assert.equal(fns.verdictLine({ verdict: "Seen cheaper before" }), "Price history: Seen cheaper before");
+    assert.equal(fns.verdictLine({ verdict: "  Real deal " }), "Price history: Real deal");
+    assert.equal(fns.verdictLine({ verdict: "Not enough history for a deal score" }), "Price history: Not enough history for a deal score", "only the exact stored name is treated as none");
+    for (const v of [null, {}, { verdict: "" }, { verdict: null }, { verdict: 5 }, { verdict: "   " }]) assert.equal(fns.verdictLine(v), "Price history: not enough history yet", JSON.stringify(v));
+    assert.equal(fns.verdictLine(undefined), "");
+  });
+  test("a plan never has both wordings: for any stored value the line is one of two exact strings", () => {
+    const seen = new Set();
+    for (const t of [...NOT, "Seen cheaper before", "", null]) seen.add(fns.verdictLine(t === null ? null : { verdict: t }));
+    assert.ok(!seen.has("Price history: Not enough history") && !seen.has("Price history: NOT ENOUGH HISTORY"));
+    assert.deepEqual([...seen].filter((x) => /not enough history/i.test(x)), ["Price history: not enough history yet"]);
+  });
+  test("search rows and picks (paintVerdicts) show nothing for it, and the real verdict next to it still shows", async () => {
+    const start = RESULT_JS.indexOf("const vdCache = "), end = RESULT_JS.indexOf("\n}\n", RESULT_JS.indexOf("async function paintVerdicts")) + 3;
+    const asked = [];
+    const row = (url, price) => { const html = []; const sm = { insertAdjacentHTML: (_w, h) => html.push(h), querySelector: () => (html.length ? {} : null) }; const li = { querySelector: () => sm }; return { b: { dataset: { fu: url, fp: String(price) }, closest: () => li }, html }; };
+    const rows = [row("https://a.test/1", 10), row("https://a.test/2", 20), row("https://a.test/3", 30), row("https://a.test/4", 40)];
+    const stored = { "https://a.test/1": { verdict: "Not enough history" }, "https://a.test/2": { verdict: "not enough history" }, "https://a.test/3": { verdict: "Seen cheaper before" }, "https://a.test/4": null };
+    const ctx = { esc: (x) => String(x), fetch: async (u, o) => { asked.push(u); return { ok: true, json: async () => ({ verdicts: stored }) }; }, Map };
+    vm.createContext(ctx);
+    vm.runInContext(`${line(RESULT_JS, "const realVerdict = ")}\n${line(RESULT_JS, "const verdictLine = ")}\n${RESULT_JS.slice(start, end)}\nthis.paintVerdicts = paintVerdicts;`, ctx);
+    await ctx.paintVerdicts({ querySelectorAll: () => rows.map((r) => r.b) });
+    assert.equal(asked.length, 1);
+    assert.deepEqual(rows.map((r) => r.html.length), [0, 0, 1, 0]);
+    assert.equal(rows[2].html[0], '<span class="vd">Price history: Seen cheaper before</span>');
   });
 });

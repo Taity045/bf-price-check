@@ -1441,7 +1441,8 @@ for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step
     const before = { ...asked };
     const chip = p.locator(`#tryRow .ex[data-k="${k}"]`); const q = await chip.getAttribute("data-q");
     if (opts.hasTouch) await chip.tap(); else await chip.click();
-    await p.waitForFunction((v) => !document.querySelector(v).classList.contains("hidden"), view, { timeout: 10000 });
+    // The stopped answer (503) hides the view again at once, so a wait for "view shown" can miss it. Wait for the request instead.
+    for (let i = 0; i < 100 && asked[route] === before[route]; i++) await p.waitForTimeout(100);
     ok(`F3 ${name}: the ${k} chip fills the box and runs ${route}`, (await p.inputValue("#u")) === q && asked[route] === before[route] + 1, JSON.stringify({ q, asked }));
     ok(`F3 ${name}: the ${k} chip shows "Not what you meant?" with the 2 other ways`, (await p.$$("#alt a")).length === 2 && !(await p.$(`#alt a[data-k="${k}"]`)), await p.textContent("#alt"));
   }
@@ -1607,6 +1608,49 @@ await step("PR4 verdict words in search and Ask AI picks", async () => {
   ok("PR4 search and picks: no JS errors", p._errs.length === 0, p._errs.join(" | "));
   await p.context().close();
 });
+// PR 4b: the stored verdict name "Not enough history" is no verdict. A plan shows "Price history: not enough history yet" and never the
+// stored name next to it; search rows and Ask AI picks show nothing for it.
+const storedNone = (name) => (r) => { const items = JSON.parse(r.request().postData() || "{}").items || []; const v = {}; items.forEach((x) => { v[x.url] = { verdict: name, n: 1, price: x.price, currency: "ZAR" }; }); return r.fulfill({ json: { verdicts: v } }); };
+for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step(`PR4b a plan never shows both wordings (${name})`, async () => {
+  const p = await open(opts);
+  let mode = "Not enough history";
+  await p.route(/\/api\/plan\?/, (r) => r.fulfill({ json: PLAN_FAKE }));
+  await p.route(/\/api\/plan\/verdicts/, (r) => (mode === "mixed" ? firstVerdict(r) : storedNone(mode)(r)));
+  await p.route(/\/api\/plan\/shop\?/, parShop);
+  for (const m of ["Not enough history", "not enough history", "NOT ENOUGH HISTORY", "mixed"]) {
+    mode = m;
+    await p.evaluate(() => { try { sessionStorage.clear(); } catch {} }).catch(() => {});   // a finished plan is kept in the tab (F5), with its verdicts
+    await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
+    await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !document.querySelector("#plStatus .spin"), null, { timeout: 15000 });
+    await p.waitForFunction(() => document.querySelectorAll("#plList .vd").length === 2, null, { timeout: 8000 }).catch(() => {});
+    const vds = await p.$$eval("#plList .vd", (l) => l.map((x) => x.textContent));
+    const all = await p.textContent("#plList");
+    const want = m === "mixed" ? "Price history: Seen cheaper before|Price history: not enough history yet" : "Price history: not enough history yet|Price history: not enough history yet";
+    ok(`PR4b ${name}: stored "${m}" gives ${want.replace(/Price history: /g, "")}`, vds.join("|") === want, vds.join("|"));
+    ok(`PR4b ${name}: stored "${m}": no "Not enough history" without "yet" anywhere in the plan (any case)`, !/not enough history(?! yet)/i.test(all), all.slice(0, 300));
+  }
+  ok(`PR4b ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+await step("PR4b search rows and Ask AI picks show nothing for a stored \"Not enough history\"", async () => {
+  const p = await open(desktop);
+  await p.route(/\/api\/plan\/verdicts/, storedNone("Not enough history"));
+  await p.route(/\/api\/search\/shop\?/, srchShop({ asked: [], any: true }));
+  const verdictCalls = []; p.on("request", (r) => { if (/\/api\/plan\/verdicts/.test(r.url())) verdictCalls.push(r.url()); });
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.fill("#u", "PS5 Slim"); await p.click("#go");
+  await p.waitForFunction(() => document.querySelectorAll("#sList li").length > 0 && !document.getElementById("go").hasAttribute("aria-busy"), null, { timeout: 15000 });
+  await p.waitForFunction(() => true).catch(() => {}); await p.waitForTimeout(1200);
+  ok("PR4b search: the verdicts were asked, and no row shows a verdict line", verdictCalls.length >= 1 && (await p.$$("#sList .vd")).length === 0, `${verdictCalls.length} ${await p.$$eval("#sList .vd", (l) => l.map((x) => x.textContent).join("|"))}`);
+  await p.route(/\/api\/assist\?/, (r) => r.fulfill({ json: AS_ANSWER }));
+  const n = verdictCalls.length;
+  await p.fill("#u", "laptop for a law student, R10,000"); await p.click("#go");
+  await p.waitForSelector("#asPicks li", { timeout: 15000 }); await p.waitForTimeout(1200);
+  ok("PR4b picks: the verdicts were asked, and no pick shows a verdict line", verdictCalls.length > n && (await p.$$("#asPicks .vd")).length === 0);
+  ok("PR4b search and picks: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+});
+
 // the line under the box describes the route now shown, also after "Not what you meant?"
 await step("PR4 the line under the box after Not what you meant?", async () => {
   const p = await open(desktop);
