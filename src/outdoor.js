@@ -84,7 +84,7 @@ async function outSearch(shop, q) {
   if (!groups.length) return [];
   const where = groups.map((g) => "(" + g.map(() => "title LIKE ?").join(" OR ") + ")").join(" AND ");
   const binds = groups.flatMap((g) => g.map((w) => "%" + w + "%"));
-  const rs = (await env.DB.prepare(`SELECT slug, title, name, brand, price, in_stock, price_at FROM outdoor_index WHERE shop = ? AND ${where} LIMIT ?`).bind(shop.id, ...binds, OUT_CAND).all()).results || [];
+  const rs = (await env.DB.prepare(`SELECT slug, title, name, brand, price, in_stock, price_at FROM outdoor_index WHERE shop = ? AND ${where} ORDER BY length(title), slug LIMIT ?`).bind(shop.id, ...binds, OUT_CAND).all()).results || [];
   if (!rs.length) return [];
   // Order the best matches with the same rules as the answer (src/search.js). The stand-in price (the name length) only
   // orders equal matches shortest first (the product before its accessories); it is never shown.
