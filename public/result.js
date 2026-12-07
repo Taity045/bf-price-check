@@ -771,6 +771,9 @@ async function search(q, c, opt = {}) {
     const seen = new Set(), items = [];
     // flyer deals share one link (the shop's home page): keep them apart by their id
     for (const s of shops) for (const it of ((results[s.id] || {}).items || [])) { const k = it.flyer ? "flyer:" + it.id : it.url; if (!seen.has(k)) { seen.add(k); items.push({ ...it, shop: s.name }); } }
+    // LATER-5: other models (the S24 FE for "galaxy s24") come only when no shop has the exact model
+    if (items.some((x) => x.other) && items.some((x) => !x.other && !x.rank)) items.splice(0, items.length, ...items.filter((x) => !x.other));
+    const onlyOther = items.length > 0 && items.every((x) => x.other || x.rank);
     // a search for a main product (plan.device, src/search.js): the products themselves first, then lowest price
     // AB-49: then close matches (not all of the words; nearest first). A main product at less than 30% of the
     // middle price of the main products (4 or more) is most likely a part or a toy: it goes one step down.
@@ -801,13 +804,13 @@ async function search(q, c, opt = {}) {
         + (it.fine ? `<div class="small fn fp">${esc(it.fine)}</div>` : "")
         + `<div class="sa"><span class="ftag">In-store flyer deal</span>${(it.badges || []).map((b) => `<span class="ftag card" title="Loyalty card deal">${esc(b)}</span>`).join("")}<a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">${esc(it.site || "Shop site")} ↗</a></div></li>`
       : `<li${isLow(it, i) ? ' class="low"' : ""}><div class="st">${esc(it.title)}</div>`
-      + `<div class="sm"><span class="sp num">${it.from ? "From " : ""}${esc(money(it.price, it.currency))}</span><span class="small">${esc(it.shop)}${esc(lowTxt(it, i))}${it.near ? '<span class="near" title="Not all of your words are in the name"> · close match</span>' : ""}</span></div>`
+      + `<div class="sm"><span class="sp num">${it.from ? "From " : ""}${esc(money(it.price, it.currency))}</span><span class="small">${esc(it.shop)}${esc(lowTxt(it, i))}${it.other ? `<span class="near"> · close match: ${esc(it.other)}</span>` : it.near ? '<span class="near" title="Not all of your words are in the name"> · close match</span>' : ""}</span></div>`
       + `<div class="sa"><button type="button" data-u="${esc(it.url)}">Check price history</button><a href="${esc(it.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: it.url, name: it.title, shop: it.shop, p: it.from ? null : it.price, cur: it.currency, cc: c }, false, fk)}</div></li>`).join("");
     const shopsWith = new Set(items.map((x) => x.shop)).size;
     const fixed = plan.fixed ? `We searched for \u201c${plan.fixed}\u201d. ` : "";
     if (!shops.length) $("sStatus").textContent = "";
     else if (done.length < shops.length) $("sStatus").innerHTML = `<span class="spin"></span>Searching ${shops.length} shop${shops.length === 1 ? "" : "s"}… ${done.length} of ${shops.length} done.`;
-    else $("sStatus").textContent = items.length ? fixed + `${items.length > MAX_SHOWN ? `The ${MAX_SHOWN} lowest of ${items.length}` : items.length} product${items.length === 1 ? "" : "s"} at ${shopsWith} shop${shopsWith === 1 ? "" : "s"}, ${dev ? `${dev} first, then lowest price` : accAfter ? (items.some((x) => x.rank === 3) ? "main products first, then accessories, parts and books, lowest price first in each" : "main products first, then accessories and parts, lowest price first in each") : "lowest price first"}.${items.some((x) => x.near) ? " Close matches (not all of your words are in the name) come after the full matches." : ""} The prices come from each shop now.${flyerNote(items)}` : "";
+    else $("sStatus").textContent = items.length ? fixed + (onlyOther ? "No product is an exact match for your search. These are close matches: other models. " : "") + `${items.length > MAX_SHOWN ? `The ${MAX_SHOWN} lowest of ${items.length}` : items.length} product${items.length === 1 ? "" : "s"} at ${shopsWith} shop${shopsWith === 1 ? "" : "s"}, ${dev ? `${dev} first, then lowest price` : accAfter ? (items.some((x) => x.rank === 3) ? "main products first, then accessories, parts and books, lowest price first in each" : "main products first, then accessories and parts, lowest price first in each") : "lowest price first"}.${items.some((x) => x.near) ? " Close matches (not all of your words are in the name) come after the full matches." : ""} The prices come from each shop now.${flyerNote(items)}` : "";
     if (done.length === shops.length && hidden) $("sStatus").textContent += `${items.length ? " " : ""}We did not show ${hidden} accessor${hidden === 1 ? "y" : "ies"}, games or covers. To find them, add the word to your search, for example \u201c${plan.accessory_example}\u201d.`;
     const empty = done.length === shops.length && !items.length;
     // AB-43: no product with all of the words: the AI Shopping Assistant searches for the same words (once), so a
@@ -1010,8 +1013,11 @@ async function plan(q, c) {
       by(["robots"]).length ? "Not searched: " + by(["robots"]).join(", ") + " (the shop asks tools not to)." : ""].filter(Boolean).join(" ");
   };
   const verdictTxt = (x, p) => (x.verdict === undefined ? "" : x.verdict && x.verdict.verdict ? `Deal or Dud: ${x.verdict.verdict}` : "Price history: not enough history yet");
+  // how many to buy: plQty (src/plan_pick.js) reads the pack size in the product name for a number of people
+  const qtyOf = (x) => (x.res && x.res.qty) || x.it.qty || 1;
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`
-    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${x.it.qty > 1 ? ` · ${x.it.qty} × = ${esc(money(p.price * x.it.qty, p.currency || cur))}` : ""}</span>${verdictTxt(x, p) ? `<span class="vd">${esc(verdictTxt(x, p))}</span>` : ""}</div>`
+    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${verdictTxt(x, p) ? `<span class="vd">${esc(verdictTxt(x, p))}</span>` : ""}</div>`
+    + (x.res && x.res.packUnclear ? `<p class="small">The name does not show how many are in the pack. Make sure that you have enough for ${esc(x.it.people)} people.</p>` : "")
     + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a></div></div>`;
   // an item is done when every shop asked has answered and no specialist shop is still to be asked
   const isDone = (x) => x.planned && x.shops.every((s) => x.results[s.id]) && (!x.waitSpecial || !!(x.res && x.res.pick));
@@ -1019,21 +1025,21 @@ async function plan(q, c) {
     if (my !== searchId) return;
     $("plList").innerHTML = items.map((x) => {
       const it = x.it, done = isDone(x);
-      const specs = [(it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
+      const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
       let body;
       if (x.res && x.res.pick) body = product(x, x.res.pick);
       else if (!done) body = `<div class="pp small"><span class="spin"></span>Searching${x.shops.length ? ` ${x.shops.length} shop${x.shops.length === 1 ? "" : "s"}` : ""}…</div>`;
       else if (x.res && x.res.closest) body = product(x, x.res.closest, `Nothing inside ${band(it)}. The closest right product:`);
       else body = `<div class="pp"><p class="small">No product that is clearly a ${esc(it.item)}${(it.required_attributes || []).length ? " with " + esc(it.required_attributes.join(", ")) : ""} came back from the shops we can search.</p><div class="sa"><a href="/?q=${esc(encodeURIComponent(it.search_query))}&amp;m=find&amp;c=${c}">Search for it yourself</a></div></div>`;
       const miss = done && !(x.res && x.res.pick);
-      return `<li class="${miss ? "miss" : ""}"><div class="pi"><span class="pn">${esc(PL_PRI[it.priority] || "")}</span><span class="st">${esc(it.item)}${it.qty > 1 ? ` × ${it.qty}` : ""}</span></div>`
+      return `<li class="${miss ? "miss" : ""}"><div class="pi"><span class="pn">${esc(PL_PRI[it.priority] || "")}</span><span class="st">${esc(it.item)}${qtyOf(x) > 1 ? ` × ${qtyOf(x)}` : ""}</span></div>`
         + (it.why ? `<p class="why">${esc(it.why)}</p>` : "") + (specs ? `<p class="small sh2">${esc(specs)}</p>` : "") + body
         + (done ? `<p class="small sshops">${esc(shopLine(x))}</p>` : "") + "</li>";
     }).join("");
     const allDone = items.every(isDone);
     const got = items.filter((x) => x.res && x.res.pick);
     if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
-    const total = got.reduce((n, x) => n + x.res.pick.price * (x.it.qty || 1), 0), must = got.filter((x) => x.it.priority === 1).reduce((n, x) => n + x.res.pick.price * (x.it.qty || 1), 0);
+    const total = got.reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0), must = got.filter((x) => x.it.priority === 1).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
     $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${((Date.now() - t0) / 1000).toFixed(1)} s).`;
     $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") : "";
     $("plTotal").classList.toggle("hidden", !got.length);

@@ -86,6 +86,6 @@ describe("(d) the AI's shop searches are plain words", () => {
   });
   test("a search of only such words is kept as it is", () => assert.equal(W.plShortQ("premium cotton", "baby"), "premium cotton"));
   test("other searches are not changed", () => {
-    for (const q of ["2 person tent", "sleeping bag 10°C", "bike lights set", "charcoal grill", "office chair"]) assert.equal(W.plShortQ(q, "goal"), q);
+    for (const q of ["2 person tent", "bike lights set", "charcoal grill", "office chair", "24 inch monitor"]) assert.equal(W.plShortQ(q, "goal"), q);
   });
 });

@@ -69,7 +69,10 @@ test("Loot's own Book type survives its adapter and gives unmarked book titles m
   const data = { props: { pageProps: { initialState: { searchResult: { products: [{ productInfo }] } } } } };
   t.mock.method(globalThis, "fetch", async () => new Response(`<script id="__NEXT_DATA__">${JSON.stringify(data)}</script>`));
   const list = await W.CMP_SEARCH.loot(shop, "first aid kit");
-  assert.equal(W.srchFilter("first aid kit", shop, list)[0]?.rank, 3);
+  assert.equal(list[0].isBook, true);
+  // LATER-4: a search for a kind of product we know ("first aid kit"): the book is left out; a search we can't place keeps it, last
+  assert.equal(W.srchFilter("first aid kit", shop, list).length, 0);
+  assert.equal(W.srchFilter("kit for the mind", shop, list)[0]?.rank, 3);
   productInfo.fullTitle = "First Aid Kit Handbook (Paperback)";
   const books = await W.CMP_SEARCH.loot(shop, "first aid kit paperback");
   const [book] = W.srchFilter("first aid kit paperback", shop, books);
