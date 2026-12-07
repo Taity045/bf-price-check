@@ -94,7 +94,9 @@ const PL_THING_BEFORE = /^(egg|measuring|suction|menstrual|bra|hot|number|licen[
 // colour words that are also products ("charcoal"): used as a colour when another colour or "colour" is next to it
 const PL_COLOURISH = /^(charcoal|graphite|slate|ash|olive|cream|mint|sand|coral|rose|gold|silver|black|grey|white|navy)$/;
 const PL_COLOURWORD = /^(black|grey|white|silver|blue|red|green|navy|beige|brown|pink|gold|colou?r|colou?red|graphite|slate|charcoal|matte?|gloss)$/;
-const plSegments = (title) => String(title || "").split(/\s[-\u2013\u2014|:]\s|[,(|\[\]\u3010\u3011]|\s(?:with|for|and|&|incl\w*|plus)\s/i).map(plToks);
+// The parts of a name where the main thing can be: the words before "with", "for", "incl." or "plus" (after them come
+// the extras: "Repair Kit with Pump" is a repair kit), cut at " - ", "|", "," and "(" (a brand or a model can be first).
+const plSegments = (title) => String(title || "").split(/\s(?:with|w\/|for|incl\w*\.?|including|plus)\s/i)[0].split(/\s[-\u2013\u2014|:]\s|[,(|\[\]\u3010\u3011]/).map(plToks);
 // Where the item is the main thing in a part of the name: { ok, why }.
 function plHead(item, title, phrases) {
   const own = new Set(plToks([item.item, ...(item.match_any || []), item.search_query].join(" ")));

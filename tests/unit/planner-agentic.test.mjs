@@ -44,6 +44,11 @@ describe("AGENTIC-2 and 3: the item is the main thing in the name, and a colour 
     assert.ok(ok({ item: "helmet", match_any: ["helmet"] }, "Bike Helmet with Rear Light"));
     assert.ok(ok({ item: "cups", match_any: ["cups"] }, "Plastic Cups 50 Pack"));
     assert.ok(!ok({ item: "office chair", match_any: ["office chair"] }, "Office Chair Mat 120x90cm"));
+    // an AFTER run pick: the pump is an extra of a repair kit
+    assert.ok(!ok({ item: "bike pump", match_any: ["pump"] }, "Multifunction Bicycle Repair Kit with Pump"));
+    assert.ok(ok({ item: "bike pump", match_any: ["pump"] }, "MTB Road Bike Pump Portable Mini Cycling Hand Air Pump High Pressure"));
+    assert.ok(ok({ item: "keyboard and mouse", match_any: ["keyboard and mouse", "keyboard"] }, "Wireless Keyboard and Mouse Combo"));
+    assert.ok(ok({ item: "camping stove", match_any: ["stove"] }, "Portable Camping Gas Stove + 4 Gas Canisters 227g"));
   });
   test("a colour word is a product only when it is not used as a colour", () => {
     const it = { item: "charcoal", match_any: ["charcoal"] };
