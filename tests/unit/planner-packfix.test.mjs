@@ -98,10 +98,12 @@ describe("PACKFIX-4: a repair through the real code path, with the real shop lis
     const lighter = d.items.find((it) => it.item === "charcoal lighter");
     // the shape: plShops (src/planner.js) gives { general: [{ id, name }], special: [{ id, name }] }
     for (const s of [...lighter.shops.general, ...lighter.shops.special]) { assert.equal(typeof s.id, "string"); assert.equal(typeof s.name, "string"); }
-    assert.deepEqual(lighter.shops.general.map((s) => s.id), ["takealot", "loot"]);
-    assert.ok(lighter.shops.special.some((s) => s.id === "hirschs"));
-    const fixQ = W.plSimpler(lighter.search_query);
-    assert.equal(fixQ, "charcoal lighter");
+    // BRAAI-GAPS: a fire starter is searched as "firelighters" at Takealot, Loot and Pick n Pay (no specialists)
+    assert.equal(lighter.search_query, "firelighters");
+    assert.deepEqual(lighter.shops.general.map((s) => s.id), ["takealot", "loot", "pnp"]);
+    assert.ok(!lighter.shops.special.some((s) => s.id === "hirschs"));
+    const fixQ = lighter.fix_query;
+    assert.equal(fixQ, "braai lighter");
     // why: Hirsch's is not allowed for the simpler words "lighter" (the live 400)
     assert.equal((await call("/api/plan/shop?q=lighter&c=ZA&shop=hirschs")).status, 400);
     // a wrong shape (id strings, so shop.id is undefined) fails the same allowed check
@@ -111,7 +113,7 @@ describe("PACKFIX-4: a repair through the real code path, with the real shop lis
     const log = await W.plRun(xs, {
       ask: async (x, shop, q) => {
         // Loot blocks the first search (403): the plan must not ask Loot again, also not for the repair
-        if (shop.id === "loot" && q === "braai charcoal lighter") { asks.push({ item: x.it.item, shop: shop.id, q, http: 200 }); return { status: "blocked", http: 403, items: [] }; }
+        if (shop.id === "loot" && q === lighter.search_query) { asks.push({ item: x.it.item, shop: shop.id, q, http: 200 }); return { status: "blocked", http: 403, items: [] }; }
         const r = await call("/api/plan/shop?q=" + encodeURIComponent(q) + "&c=ZA&shop=" + encodeURIComponent(shop.id));
         asks.push({ item: x.it.item, shop: shop.id, q, http: r.status });
         return r.json();
@@ -120,9 +122,9 @@ describe("PACKFIX-4: a repair through the real code path, with the real shop lis
     });
     assert.ok(log.blocked.includes("loot:403"));
     const repair = asks.filter((a) => a.item === "charcoal lighter" && a.q === fixQ);
-    assert.deepEqual(repair.map((a) => a.shop), ["takealot"], "the repair: own general shops, less the blocked one");
+    assert.deepEqual(repair.map((a) => a.shop), ["takealot", "pnp"], "the repair: own general shops, less the blocked one");
     assert.ok(log.repairs.length >= 1);
     assert.ok(asks.length > 0 && asks.every((a) => typeof a.shop === "string" && a.http === 200), "every ask passed the allowed check: " + JSON.stringify(asks.filter((a) => a.http !== 200)));
-    assert.ok(!asks.some((a) => a.shop === "loot" && a.q !== "braai charcoal lighter" && a.item === "charcoal lighter"), "Loot not asked again");
+    assert.ok(!asks.some((a) => a.shop === "loot" && a.q !== lighter.search_query && a.item === "charcoal lighter"), "Loot not asked again");
   });
 });
