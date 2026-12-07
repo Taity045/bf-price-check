@@ -181,9 +181,11 @@ function plPackN(title) {
   // "6 per Pack - Pack of 3" = 18
   const per = t.match(/\b(\d{1,4}) (?:per|in a|a) (?:pack|pk|box|bag)\b/), of = t.match(/\b(?:pack|set|box|bag) of (\d{1,4})\b/);
   if (per && of) return Math.min(9999, Number(per[1]) * Number(of[1]));
-  // GAPS-2: a number before the kind of thing: "10 Paper Plates", "50 Plastic Cups", "24 Forks"
+  // GAPS-2: a number before the kind of thing: "10 Paper Plates", "50 Plastic Cups", "24 Forks". PACKFIX: never a
+  // number with a unit or a size after it ("2 Ply Napkins", "3 Layer", "30cm"; plNorm makes "2-ply" "2 ply" and
+  // keeps "500ml" as one word)
   const m = t.match(/\b(\d{1,4}) ?(?:pcs|pc|pieces?|pack|pk|count|ct|piece set|set)\b/) || per || of
-    || t.match(/(?:^|\s)(\d{1,4}) (?!person\b)(?:[a-z]+ ){0,2}(?:plates?|cups?|tumblers?|glasses|bowls?|napkins?|serviettes?|forks?|knives|spoons?|straws?|mugs?)\b/);
+    || t.match(/(?:^|\s)(\d{1,4}) (?!person\b|(?:ply|plys|layers?|mm|cm|m|kg|g|ml|l|w|v|mah|in|inch|inches|lb|oz|gsm|micron)\b)(?:[a-z]+ ){0,2}(?:plates?|cups?|tumblers?|glasses|bowls?|napkins?|serviettes?|forks?|knives|spoons?|straws?|mugs?)\b/);
   const n = m ? Number(m[1]) : 0;
   return n >= 2 ? n : 0;
 }
@@ -316,7 +318,10 @@ async function plRun(xs, io) {
       if (!x.fixQ) continue;
       x.repairing = true; log.repairs.push(x.it.item + ": " + x.it.search_query + " -> " + x.fixQ);
       x.fixedFrom = x.it.search_query;
-      for (const shop of x.shops) if (!blocked[shop.id]) tasks.push({ x, shop, q: x.fixQ });
+      // PACKFIX: the repair asks only this item's own first shops (its general shops; none: the shops it had). A
+      // specialist was picked for the first words; a live "lighter" repair went to Hirsch's and was refused (400).
+      const own = ((x.it.shops || {}).general || []).length ? x.it.shops.general : x.shops;
+      for (const shop of own) if (!blocked[shop.id]) tasks.push({ x, shop, q: x.fixQ });
     }
     io.update();
     await runAll(tasks);
