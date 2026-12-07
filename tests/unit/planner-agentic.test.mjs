@@ -79,7 +79,7 @@ describe("AGENTIC-4 and 5: food from food shops, shop words from the goal", () =
     const { env } = setup(t, [answer(aiPlan(items, { people: 20 }))]);
     const d = await (await plan(env, "braai for 20")).json();
     const by = Object.fromEntries(d.items.map((x) => [x.item, x]));
-    assert.deepEqual(d.items.map((x) => x.search_query), ["kettle braai", "charcoal 4kg", "plastic cups", "paper plates", "braai meat", "pap", "soft drinks"]);
+    assert.deepEqual(d.items.slice(0, 7).map((x) => x.search_query), ["kettle braai", "charcoal 4kg", "plastic cups", "paper plates", "braai meat", "pap", "soft drinks"]);
     assert.ok(by.grill.match_any.includes("braai"));
     for (const w of ["electric", "indoor", "health grill", "sandwich"]) assert.ok(by.grill.avoid.includes(w), w);
     assert.ok(!by.grill.avoid.includes("charcoal"));
@@ -185,5 +185,31 @@ describe("AGENTIC-8: POST /api/plan/fix", () => {
     assert.match(calls[0].model, /:free$/);
     const again = await (await fix(env, body)).json();
     assert.equal(again.cached, true); assert.equal(calls.length, 1);
+  });
+});
+
+describe("AGENTIC-8: the AI's list is checked against the goal", () => {
+  test("the live 'braai for 20' camping list: tents and sleeping bags out, the braai and its must-haves in", async (t) => {
+    quiet(t);
+    // the AI answer of the first AFTER run (nemotron-3-nano-omni, 2026-12-07): a camping list for a braai
+    const items = [{ item: "charcoal 4kg", search_query: "charcoal 4kg", match_any: ["charcoal"], price_min: 150, price_max: 250 }, { item: "2 person tent", search_query: "2 person tent", match_any: ["tent"] },
+      { item: "plastic cups", search_query: "plastic cups", match_any: ["cups"] }, { item: "paper plates", search_query: "paper plates", match_any: ["plates"] }, { item: "2 person sleeping bag", search_query: "sleeping bag", match_any: ["sleeping bag"] }];
+    const { env } = setup(t, [answer(aiPlan(items, { people: 20 }))]);
+    const d = await (await plan(env, "braai for 20 people")).json();
+    const names = d.items.map((x) => x.item);
+    assert.ok(!names.some((n) => /tent|sleeping bag/.test(n)), names.join(", "));
+    for (const n of ["braai", "firelighters", "braai tongs"]) assert.ok(names.includes(n), n + " in: " + names.join(", "));
+    assert.ok(names.includes("charcoal 4kg") && !names.includes("charcoal"), "the AI's charcoal is kept, not a second one");
+    assert.deepEqual(d.goal_fit.dropped, ["2 person tent", "2 person sleeping bag"]);
+  });
+  test("food and things of no other goal stay; a tent in a camping goal stays", () => {
+    const rules = W.plRules("braai for 20", "ZA");
+    const r = W.plGoalFit([{ item: "bread rolls", search_query: "bread rolls" }, { item: "memory foam cushion", search_query: "cushion" }, { item: "kettle braai", search_query: "kettle braai", match_any: ["braai"] }], rules, "braai for 20");
+    assert.deepEqual(r.dropped, []);
+    const c = W.plGoalFit([{ item: "tent", search_query: "2 person tent", match_any: ["tent"] }], W.plRules("solo camping", "ZA"), "solo camping");
+    assert.deepEqual(c.dropped, []);
+  });
+  test("pack size: '6 per Pack - Pack of 3' is 18", () => {
+    assert.equal(W.plPackN("Time Savers Red Plastic Cups 450 ml, 6 per Pack - Pack of 3"), 18);
   });
 });
