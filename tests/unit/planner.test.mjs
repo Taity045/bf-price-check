@@ -116,7 +116,9 @@ describe("planner: /api/plan", () => {
     const { env, calls, hosts } = setup(t, [answer(aiPlan([ITEM("tent", "2 person tent"), ITEM("sleeping bag", "sleeping bag"), ITEM("head torch", "head torch")]))]);
     const d = await (await plan(env, "solo camping 2-3 nights near Hermanus, not fancy")).json();
     assert.equal(d.source, "ai"); assert.equal(calls.length, 1); assert.equal(d.ai_tries, 1);
-    assert.deepEqual(d.items.map((x) => x.item), ["tent", "sleeping bag", "head torch"]);
+    // AGENTIC-8: the must-haves of the goal that the AI left out are put in from the rules
+    assert.deepEqual(d.items.map((x) => x.item), ["tent", "sleeping bag", "head torch", "sleeping mat", "gas stove"]);
+    assert.deepEqual(d.goal_fit, { dropped: [], added: ["sleeping mat", "gas stove"] });
     assert.equal(d.facts.where, "Hermanus");
     assert.ok(hosts.every((h) => h === "openrouter.ai"), "the plan step asks no shop: " + hosts);
     const again = await (await plan(env, "Solo camping 2-3 nights near Hermanus, not fancy!")).json();
