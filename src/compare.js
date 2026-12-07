@@ -13,7 +13,7 @@
 // A candidate is dropped on any conflict (storage, screen size, volume, weight, pack size, colour, gender,
 // variant words such as Pro/Max/Slim/Digital, accessories, bundles, used or imported stock, price far off).
 
-const CMP_UA = "DealOrDud-PriceCompare/1.0 (+https://eish.veldwire.com; compares one product's price when a shopper asks)";
+const CMP_UA = `DealOrDud-PriceCompare/1.0 (+https://${SITE_HOST}; compares one product's price when a shopper asks)`;   // the bot name stays: shops list it in robots.txt
 const CMP_TTL = 12 * 3600e3;          // a shop's answer for one product
 const CMP_ERR_TTL = 20 * 60e3;        // a failed or busy shop is retried sooner
 const CMP_SEARCH_TTL = 6 * 3600e3;    // one search on one shop (shared by all products)

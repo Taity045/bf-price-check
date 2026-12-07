@@ -37,7 +37,7 @@ describe("measure: the allowlist", () => {
     const html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
     const sent = new Set([...html.matchAll(/"((?:route|example|deal|pick|plan)_[a-z]+)"/g)].map((m) => m[1]));
     for (const k of ["route_link", "route_override", "example_chip", "deal_open", "pick_history"]) assert.ok(sent.has(k), k);
-    assert.ok(/mCount\("route_" \+ r\)/.test(html) && ["goal", "picks", "search"].every((r) => html.includes(`"${r}"`)));
+    assert.ok(/mCount\("route_" \+ routeOf\(v\)\)/.test(html) && ["goal", "picks", "search"].every((r) => html.includes(`"${r}"`)));
     for (const k of sent) if (/^(route|example|deal|pick)_/.test(k)) assert.ok(W.M_EVENTS.includes(k), k);
     assert.ok(!/mCount\([^)"]*\+ *(v|q)\b/.test(html) && !/sendBeacon\("\/api\/m", *[^")]*\+/.test(html), "only fixed names go to /api/m");
   });

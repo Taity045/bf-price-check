@@ -64,7 +64,7 @@ const AS_OR_TIMEOUT = 3000;               // ms for one OpenRouter model
 const AS_OR_DEADLINE = 3000;              // ms for all OpenRouter models in one step (then Workers AI)
 const AS_OR_DAILY = 45;                   // OpenRouter answers per UTC day (free models: 50 per day without credits)
 const AS_OR_COOL = 60e3;                  // ms: a model that said 429 (rate limited) is skipped this long
-const AS_OR_HEADERS = { "HTTP-Referer": "https://eish.veldwire.com", "X-Title": "Deal or Dud" };
+const AS_OR_HEADERS = { "HTTP-Referer": "https://" + SITE_HOST, "X-Title": BRAND_PLAIN };
 // Per-visitor limits for /api/assist (no D1 writes): RL_ASSIST binding (per minute) or memory, and the hour
 // count in memory and in the Cloudflare cache.
 const AS_RL_MIN = 10, AS_RL_HOUR = 40;
