@@ -962,10 +962,12 @@ await step("flyer API (local worker)", async () => {
 // 3i. PR 3 the price-drop strip: 4 cards at most, drops only (the real /api/home from the local worker, then faked
 // cards in the markup the Worker writes (src/home.js; checked by tests/unit/home-deals.test.mjs)), an empty note,
 // and the first-view weight WITH cards on (live has cards, CI has none, so the cards are put in here).
-const card = (title, href, price, meta, shop = "Test shop") => `<li data-cc="ZA" data-kind="drop"><a class="dcard" href="${href}" data-kind="drop"><span class="dshop">${shop}</span><span class="dtag">Lowest price we found</span><b class="dtitle">${title}</b><span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a></li>`;
-const HOME_CARDS = card("CI Test Kettle 1.7L", "/?u=" + encodeURIComponent(PRODUCT), "R 999", "Usual price R 1 299 · <b>Save R 300</b><br>From 4 older prices · Checked today")
+// look fix: the bar of today's price against the usual price (src/home.js homeBar), as the Worker writes it
+const bar = (pr, med) => `<span class="dbar"><span class="dbt" aria-hidden="true"><i style="width:${Math.max(4, Math.min(96, Math.round((pr / med) * 100)))}%"></i></span><span class="dbl">${Math.round(((med - pr) / med) * 100)}% less than usual</span></span>`;
+const card = (title, href, price, meta, shop = "Test shop", b = "") => `<li data-cc="ZA" data-kind="drop"><a class="dcard" href="${href}" data-kind="drop"><span class="dshop">${shop}</span><span class="dtag">Lowest price we found</span><b class="dtitle">${title}</b>${b}<span class="dprice num">${price}</span><span class="dmeta">${meta}</span></a></li>`;
+const HOME_CARDS = card("CI Test Kettle 1.7L", "/?u=" + encodeURIComponent(PRODUCT), "R 999", "Usual price R 1 299 · <b>Save R 300</b><br>From 4 older prices · Checked today", "Test shop", bar(999, 1299))
   + [["Apple AirPods 4 with Active Noise Cancellation (USB-C, White)", 2999, 3999], ["Defy 8kg Front Loader Washing Machine DAW386 Metallic Silver", 5499, 6799], ["Samsung 55 inch Crystal UHD 4K Smart TV UA55DU7000 (2024 Model)", 8999, 10999]]
-    .map(([t, pr, med], i) => card(t, "/?u=" + encodeURIComponent("https://www.takealot.com/x/PLID9595000" + i), "R " + pr, `Usual price R ${med} · <b>Save R ${med - pr}</b><br>From 9 older prices · Checked today`, "Takealot")).join("");
+    .map(([t, pr, med], i) => card(t, "/?u=" + encodeURIComponent("https://www.takealot.com/x/PLID9595000" + i), "R " + pr, `Usual price R ${med} · <b>Save R ${med - pr}</b><br>From 9 older prices · Checked today`, "Takealot", bar(pr, med))).join("");
 async function withCards(p, cards) {
   await p.route((u) => u.href === BASE + "/", async (r) => {
     const res = await r.fetch(); const h = (await res.text()).replace(/<ul class="dgrid" id="dealList">[\s\S]*?<\/ul>/, `<ul class="dgrid" id="dealList">${cards}</ul>`);
@@ -1545,12 +1547,14 @@ for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step
   await p.route(/\/api\/plan\/shop\?/, parShop);
   await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
   await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !document.querySelector("#plStatus .spin"), null, { timeout: 15000 });
-  await p.waitForFunction(() => document.querySelectorAll("#plList .vd").length === 2, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => document.querySelectorAll("#plList .vd").length === 1 && !document.querySelector("#plVd").classList.contains("hidden"), null, { timeout: 8000 }).catch(() => {});
   ok(`PR4 ${name}: the buttons "Share this list" and "Save this list" show when the plan is done`, await p.isVisible("#plShare") && await p.isVisible("#plSave") && (await p.textContent("#plShare")) === "Share this list" && (await p.textContent("#plSave")) === "Save this list");
   ok(`PR4 ${name}: each plan pick has a heart`, (await p.$$("#plList button.fav")).length === 2);
   // verdict words: one wording, no brand name in front
+  // look fix: the real verdict stays on its row; "not enough history yet" is said once for the plan (#plVd), not under each item
   const vds = await p.$$eval("#plList .vd", (l) => l.map((x) => x.textContent));
-  ok(`PR4 ${name}: plan verdict words are "Price history: <verdict>" or "Price history: not enough history yet"`, vds.join("|") === "Price history: Seen cheaper before|Price history: not enough history yet" && !/Deal or Dud:/.test(await p.textContent("#plList")), vds.join("|"));
+  ok(`PR4 ${name}: plan verdict words are "Price history: <verdict>" on the row and "Price history: not enough history yet" once for the plan`, vds.join("|") === "Price history: Seen cheaper before" && (await p.textContent("#plVd")) === "Price history: not enough history yet for the other 1 pick." && !/Deal or Dud:/.test(await p.textContent("#plList")), vds.join("|") + " / " + (await p.textContent("#plVd")));
+  ok(`PR4 ${name}: the plan says the shops once, under the list, not under each item`, (await p.$$("#plList .sshops")).length === 0 && (await p.textContent("#plShops")) === "Searched: Takealot." && await p.isVisible("#plShops"), await p.textContent("#plShops"));
   // heart: the same store and the same beacon as search
   const h = p.locator("#plList button.fav").first();
   await h.click();
@@ -1627,15 +1631,45 @@ for (const [name, opts] of [["desktop", desktop], ["phone", mobile]]) await step
     await p.evaluate(() => { try { sessionStorage.clear(); } catch {} }).catch(() => {});   // a finished plan is kept in the tab (F5), with its verdicts
     await p.goto(BASE + "/?q=braai+for+20&m=plan&c=ZA");
     await p.waitForFunction(() => !document.querySelector("#plTotal").classList.contains("hidden") && !document.querySelector("#plStatus .spin"), null, { timeout: 15000 });
-    await p.waitForFunction(() => document.querySelectorAll("#plList .vd").length === 2, null, { timeout: 8000 }).catch(() => {});
+    await p.waitForFunction(() => !document.querySelector("#plVd").classList.contains("hidden"), null, { timeout: 8000 }).catch(() => {});
     const vds = await p.$$eval("#plList .vd", (l) => l.map((x) => x.textContent));
-    const all = await p.textContent("#plList");
-    const want = m === "mixed" ? "Price history: Seen cheaper before|Price history: not enough history yet" : "Price history: not enough history yet|Price history: not enough history yet";
-    ok(`PR4b ${name}: stored "${m}" gives ${want.replace(/Price history: /g, "")}`, vds.join("|") === want, vds.join("|"));
+    const all = await p.textContent("#plan");
+    // look fix: a real verdict on its row, and "not enough history yet" once for the plan (#plVd)
+    const want = m === "mixed" ? "Price history: Seen cheaper before / Price history: not enough history yet for the other 1 pick." : " / Price history: not enough history yet for these 2 picks.";
+    const got = vds.join("|") + " / " + (await p.textContent("#plVd"));
+    ok(`PR4b ${name}: stored "${m}" gives ${want.replace(/Price history: /g, "")}`, got === want, got);
     ok(`PR4b ${name}: stored "${m}": no "Not enough history" without "yet" anywhere in the plan (any case)`, !/not enough history(?! yet)/i.test(all), all.slice(0, 300));
   }
   ok(`PR4b ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
   await p.context().close();
+});
+// Look fix (8 Dec): on a narrow phone the 2 row buttons sit on one line and the heart sits in the top corner of the row
+// (inside the row, 44 px); the deal card tag never leaves one word alone on a new line.
+for (const [name, o] of [["phone 360", mobile], ["phone 375", { ...mobile, viewport: { width: 375, height: 740 } }], ["phone 390", { ...mobile, viewport: { width: 390, height: 844 } }]]) await step(`look fix row buttons and card tag (${name})`, async () => {
+  const p = await open(o);
+  await p.route(/\/api\/search\/shop\?/, srchShop({ lootMs: 10 }));
+  await p.goto(BASE + "/?q=PS5+Slim&m=find&c=ZA");
+  await p.waitForFunction(() => !/Searching/.test(document.getElementById("sStatus").textContent) && document.querySelectorAll("#sList li button[data-u]").length >= 3, null, { timeout: 15000 });
+  const rows = await p.$$eval("#sList li", (ls) => ls.filter((l) => l.querySelector("button[data-u]")).map((l) => {
+    const r = l.getBoundingClientRect(), b = l.querySelector("button[data-u]").getBoundingClientRect(), a = l.querySelector(".sa a").getBoundingClientRect(), h = l.querySelector("button.fav").getBoundingClientRect();
+    const rg = document.createRange(); rg.selectNodeContents(l.querySelector(".st"));   // the name's text, not its box
+    const noOverlap = [...rg.getClientRects()].every((t) => h.left >= t.right - 1 || h.bottom <= t.top || h.top >= t.bottom);
+    return { one: Math.abs(b.top - a.top) < 2 && b.height < 50 && a.height < 50, hIn: h.left >= r.left && h.right <= r.right + 1 && h.top >= r.top && h.bottom <= r.bottom, h44: h.width >= 44 && h.height >= 44, noOverlap };
+  }));
+  ok(`look ${name}: Check price history and Open at shop on one line in every search row`, rows.length >= 3 && rows.every((x) => x.one), JSON.stringify(rows));
+  ok(`look ${name}: the heart is inside the row, 44 px, and not on top of the name`, rows.every((x) => x.hIn && x.h44 && x.noOverlap), JSON.stringify(rows));
+  ok(`look ${name}: no sideways page scroll`, await noSideScroll(p));
+  await p.context().close();
+  const q = await open(o);
+  await withCards(q, HOME_CARDS);
+  await q.goto(BASE + "/", { waitUntil: "networkidle" });
+  const tags = await q.$$eval("#dealList .dtag", (ts) => ts.map((t) => { const r = document.createRange(); r.selectNodeContents(t); const lines = [...r.getClientRects()].map((x) => Math.round(x.top)); const words = t.textContent.trim().split(/\s+/); return { lines: new Set(lines).size, words: words.length, txt: t.textContent }; }));
+  // one line, or two lines with 2 words or more on each (text-wrap: balance)
+  const lineWords = await q.$$eval("#dealList .dtag", (ts) => ts.map((t) => { const n = t.firstChild, out = {}; for (let i = 0; i < n.length; i++) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); const y = Math.round(r.getBoundingClientRect().top); if (/\S/.test(n.data[i])) out[y] = (out[y] || "") + n.data[i]; else out[y] = (out[y] || "") + " "; } return Object.values(out).map((s) => s.trim().split(/\s+/).length); }));
+  ok(`look ${name}: the card tag has no word alone on a line`, tags.length === 4 && lineWords.every((l) => l.length === 1 || l.every((n) => n >= 2)), JSON.stringify(lineWords));
+  ok(`look ${name}: each card shows the bar and "N% less than usual"`, (await q.$$eval("#dealList .dcard", (as) => as.filter((a) => a.querySelector(".dbt i") && /^\d+% less than usual$/.test(a.querySelector(".dbl").textContent)).length)) === 4);
+  if (name === "phone 390") { await q.screenshot({ path: `${SHOTS}/look-home-390.png`, fullPage: true }); }
+  await q.context().close();
 });
 await step("PR4b search rows and Ask AI picks show nothing for a stored \"Not enough history\"", async () => {
   const p = await open(desktop);
