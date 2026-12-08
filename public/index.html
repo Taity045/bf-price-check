@@ -26,6 +26,26 @@
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111214'/%3E%3Cpath d='M8 20l5-5 4 4 7-8' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="ui-split" content="off">
+<script data-ui>
+// A/B look test (look A = the normal look, look B = the light card look). The page picks the look before the first paint.
+// ?ui=b shows look B in this browser (kept in localStorage "dod:uiv"); ?ui=a goes back to look A and forgets the preview.
+// The split is off unless the server sets the ui-split meta tag to "on" (wrangler.toml UI_SPLIT). Then this browser
+// gets look A or B at random, once, kept in localStorage "dod:ab". No cookie, and the letter is never sent with an ID.
+(function () {
+  var d = document.documentElement, v = "a", test = false, ls = null, m;
+  try { ls = window.localStorage; } catch (e) {}
+  function g(k) { try { return ls && ls.getItem(k); } catch (e) { return null; } }
+  function s(k, x) { try { if (ls) { if (x == null) ls.removeItem(k); else ls.setItem(k, x); } } catch (e) {} }
+  m = /[?&]ui=([ab])(?:&|$)/i.exec(location.search);
+  if (m) { v = m[1].toLowerCase(); s("dod:uiv", v === "b" ? "b" : null); }
+  else if (g("dod:uiv") === "b") v = "b";
+  else { var on = document.querySelector('meta[name="ui-split"]'); if (on && on.content === "on") { v = g("dod:ab"); if (v !== "a" && v !== "b") { v = Math.random() < 0.5 ? "a" : "b"; s("dod:ab", v); } test = true; } }
+  if (v === "b") d.classList.add("ui-b");
+  d.setAttribute("data-ui", v);
+  window.DOD_UI = { v: v, test: test };
+})();
+</script>
 <link rel="preload" href="/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"DoD Display";src:url(/fonts/display.woff2) format("woff2");font-weight:800;font-display:optional}
@@ -450,6 +470,88 @@ html.sv #savedView{display:block!important}
 @media (max-width:520px){.slist .sa:has(>button[data-u])>*,.asp .sa:has(>button[data-u])>*{flex:1 1 auto;padding:0 10px;white-space:nowrap}}
 @media (max-width:399px){:is(#search,#assist,#plan)>.card{padding-left:12px;padding-right:12px}.slist li,.asp li{padding-left:10px;padding-right:10px}.slist .sa:has(>button[data-u]),.asp .sa:has(>button[data-u]){gap:6px}.slist .sa:has(>button[data-u])>*,.asp .sa:has(>button[data-u])>*{padding:0 7px;font-size:13px}}
 .plsum{margin:12px 0 0}
+/* ---------- A/B look test: look B (html.ui-b). A calm light grey page, white rounded cards with a soft shadow,
+   large clear prices, quiet labels, pill chips and a soft rounded button. Look A (the rules above) does not change. ---------- */
+.ui-b{--bg:#f2f2f4;--card:#fff;--ink:#17181b;--mut:#6f727a;--line:#e4e5e9;--soft:#f0f0f3;--btn:#17181b;--btn-ink:#fff;--sh:0 1px 2px rgba(16,17,20,.04),0 8px 24px rgba(16,17,20,.06);--r:18px;--disp:var(--sans)}
+@media (prefers-color-scheme:dark){.ui-b{--bg:#0e0f11;--card:#1a1b1f;--ink:#f1f1f3;--mut:#a4a7ae;--line:#2c2e33;--soft:#24262a;--btn:#f1f1f3;--btn-ink:#121316;--good:#5bd08a;--bad:#ff7a70;--meh:#e2b54c;--sh:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25)}}
+.ui-b body{font-feature-settings:normal}
+.ui-b .top{border-bottom:0;min-height:60px}
+.ui-b .brand{font-family:var(--sans);font-weight:700;font-size:18px;letter-spacing:-.01em}
+.ui-b .brand::before{border:0;width:24px;height:16px;border-radius:3px}
+.ui-b .topnav .linkbtn{background:var(--card);box-shadow:var(--sh);padding:0 14px;min-height:40px;font-weight:600}
+.ui-b h1,.ui-b h2,.ui-b h3,.ui-b .dlg h2{font-family:var(--sans);font-weight:700;letter-spacing:-.02em}
+.ui-b h1{font-size:clamp(30px,8vw,44px);line-height:1.1;letter-spacing:-.03em}
+.ui-b h1 mark{background:none;color:inherit;padding:0;box-shadow:inset 0 -.28em 0 color-mix(in srgb,var(--acc) 70%,transparent)}
+.ui-b .sub{color:var(--mut);font-size:16px}
+.ui-b #f{gap:12px}
+.ui-b #u{border:0;border-radius:18px;background:var(--card);box-shadow:var(--sh);height:56px}
+.ui-b #u:focus{box-shadow:var(--sh),0 0 0 3px color-mix(in srgb,var(--ink) 18%,transparent)}
+.ui-b .go,.ui-b .formrow .go{background:var(--btn);color:var(--btn-ink);border:0;border-radius:18px;box-shadow:0 6px 16px rgba(16,17,20,.14);height:56px;font-weight:600;transition:opacity .15s}
+.ui-b .go:hover{opacity:.9}.ui-b .go:active{transform:none;box-shadow:none;opacity:.85}
+.ui-b .try{gap:10px}
+.ui-b .ex,.ui-b .recent li{border:0;background:var(--card);box-shadow:var(--sh);border-radius:99px;font-weight:500}
+.ui-b .ex:hover,.ui-b .ex:focus-visible{box-shadow:var(--sh),0 0 0 2px var(--line)}
+.ui-b .hsec{border-top:0;margin-top:32px;padding-top:4px}
+.ui-b .hsec h2{font-size:18px;font-weight:600}
+.ui-b .dgrid{gap:12px}
+.ui-b .dcard{border:0;border-radius:20px;background:var(--card);box-shadow:var(--sh);padding:16px;gap:6px}
+.ui-b .dcard:hover{transform:none;box-shadow:var(--sh),0 0 0 2px var(--line)}
+.ui-b .dshop{font-family:var(--sans);text-transform:none;letter-spacing:0;font-size:13px}
+.ui-b .dtag{font-weight:600;color:var(--good);background:color-mix(in srgb,var(--good) 11%,transparent)}
+.ui-b .dprice,.ui-b .slist .sp,.ui-b .asp .sp,.ui-b .now,.ui-b .pltot{font-family:var(--sans);font-weight:700;letter-spacing:-.03em}
+.ui-b .dprice{font-size:28px}
+.ui-b .dbt{height:5px;background:var(--soft)}
+.ui-b .dbl{font-weight:600}
+.ui-b .dgrid li.hf .dshop{padding-right:34px}
+.ui-b .dgrid li.hf .fav{top:6px;right:6px}
+.ui-b .dempty{border:0;background:var(--card);border-radius:20px;box-shadow:var(--sh)}
+.ui-b .card,.ui-b dialog{border:0;border-radius:22px;background:var(--card);box-shadow:var(--sh)}
+.ui-b :is(#search,#assist,#plan)>.card{background:none;box-shadow:none;padding:4px 0 0}
+.ui-b #search .sh,.ui-b #assist .sh,.ui-b #plan .sh{font-size:22px}
+.ui-b .lab{font-size:13px}
+.ui-b .slist{gap:12px}
+.ui-b .slist li,.ui-b .asp li,.ui-b .favlist li{border:0;border-radius:20px;background:var(--card);box-shadow:var(--sh);padding:14px 16px}
+.ui-b .slist li.low,.ui-b .asp li:first-child{border:0;box-shadow:var(--sh),0 0 0 2px color-mix(in srgb,var(--good) 55%,transparent)}
+.ui-b .slist.pl li.miss{border:0;box-shadow:none;background:color-mix(in srgb,var(--card) 60%,transparent)}
+.ui-b .slist.pl .pp{border-top:1px solid var(--line)}
+.ui-b .slist .st,.ui-b .asp .st{font-weight:600}
+.ui-b .slist .sp{font-size:24px}.ui-b .asp .sp{font-size:26px}
+.ui-b .slist.pl .pn,.ui-b .asp .rk{font-family:var(--sans);text-transform:none;letter-spacing:0;font-size:13px;color:var(--mut);background:none;padding:0}
+.ui-b .asp li:first-child .rk{background:none;color:var(--good)}
+.ui-b .slist .sa button,.ui-b .slist .sa a,.ui-b .asp .sa button,.ui-b .asp .sa a,.ui-b .asact button{border:0;border-radius:99px;background:var(--soft);color:var(--ink);font-weight:600}
+.ui-b .slist .sa button[data-u],.ui-b .asp .sa button[data-u]{background:var(--btn);color:var(--btn-ink)}
+.ui-b .slist .sa a:hover,.ui-b .asp .sa a:hover{background:var(--line);color:var(--ink)}
+.ui-b .slist .ftag,.ui-b .asp .ftag{border:0;border-radius:99px;background:var(--soft);font-family:var(--sans);text-transform:none}
+.ui-b .slist .ftag.card,.ui-b .asp .ftag.card{background:color-mix(in srgb,var(--acc) 30%,var(--card));color:var(--ink)}
+.ui-b .fav,.ui-b .slist .sa .fav,.ui-b .asp .sa .fav{border:0;background:none;color:var(--ink)}
+.ui-b .fav:not(.fi){background:var(--soft);border-radius:99px}
+.ui-b .slist .sa .fav,.ui-b .asp .sa .fav{background:none}
+.ui-b .slist .sa .fav:hover,.ui-b .asp .sa .fav:hover{background:var(--soft);border-radius:99px}
+.ui-b .alt a{font-weight:600}
+.ui-b .aigo{border:0;border-radius:99px;box-shadow:none;background:var(--btn);color:var(--btn-ink)}
+.ui-b .chip{border:0;border-radius:99px;background:var(--soft);font-family:var(--sans);text-transform:none;font-size:12px}
+.ui-b .tabs{border-bottom:1px solid var(--line)}.ui-b .tabs button[aria-selected=true]{border-bottom:2px solid currentColor}
+.ui-b .cnt{border-radius:99px}
+.ui-b footer{border-top:0;color:var(--mut)}
+.ui-b .toast{border:0;border-radius:99px}
+.ui-b .err{border-left:0;border-radius:16px}
+.ui-b :focus-visible{outline:3px solid color-mix(in srgb,var(--ink) 30%,transparent)}
+.ui-b .prices{border-top:1px solid var(--line)}
+.ui-b .prod img{border-radius:12px;border:0}
+.ui-b .verdict{border-left:0}
+.ui-b .verdict:not(.unk) .big{transform:none;border:0;border-radius:99px;box-shadow:none;background:color-mix(in srgb,var(--v) 12%,transparent);font-family:var(--sans);text-transform:none;letter-spacing:-.01em;padding:4px 14px}
+.ui-b .reveal .big{animation:none}
+.ui-b .claim{clip-path:none;border-radius:99px;font-family:var(--sans);text-transform:none;padding:3px 10px}
+.ui-b .flag{border-left:0;border-radius:14px;padding:10px 12px;background:color-mix(in srgb,var(--bad) 9%,var(--card))}
+.ui-b .flag.ok{background:color-mix(in srgb,var(--good) 9%,var(--card))}
+.ui-b .deal,.ui-b .stat,.ui-b .unsup{border:0;border-radius:16px;background:var(--soft)}
+.ui-b .best{border-top:1px solid var(--line)}
+.ui-b .actions button,.ui-b .btn2,.ui-b .formrow .sec,.ui-b .sharelist button,.ui-b .sharelist a{border:0!important;border-radius:99px;background:var(--soft)}
+.ui-b .sharelist .wa{background:#1fa855;color:#fff}
+.ui-b .field input,.ui-b .manual input,.ui-b .manual select,.ui-b .code{border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.ui-b .field input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 18%,transparent)}
+.ui-b .c-now{fill:var(--good);stroke:var(--card)}
+@media (min-width:900px){.ui-b #u,.ui-b #f .go{height:62px}.ui-b .dcard{padding:18px}.ui-b .dprice{font-size:30px}.ui-b .dgrid{gap:16px}}
 </style>
 </head>
 <body>
@@ -907,6 +1009,7 @@ const search = (q, kind) => {
   const k = kind || (wantPlan(q) ? "plan" : wantAsk(q) ? "ai" : "find");
   ran = { q: q.trim(), r: ROUTE_OF[k] };
   boxMode();
+  uiCount("start");
   P.addRecent(q, k, cc); showAlt(k, q);
   busy(k === "plan" ? "Making your list…" : k === "ai" ? "Finding picks…" : "Searching…");
   return loadApp().then((a) => (k === "plan" ? a.plan(q, cc) : k === "ai" ? a.assist(q, cc) : a.search(q, cc)), loadFail(k === "plan" ? "Couldn't reach the planner. Check your connection and try again." : "Couldn't reach the search. Check your connection and try again."));
@@ -925,6 +1028,14 @@ $("f").addEventListener("submit", (e) => {
 });
 
 function mCount(n) { try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", n); } catch {} }
+// A/B look test: one daily count per look (A or B), only while the split is on (never for a ?ui= preview).
+// Fixed names only: no words, no links, no IDs. The worker drops these counts while UI_SPLIT is off.
+function uiCount(k) {
+  const u = window.DOD_UI, t = { a: { view: "ui_a_view", start: "ui_a_start", chip: "ui_a_chip", deal: "ui_a_deal", shop: "ui_a_shop" }, b: { view: "ui_b_view", start: "ui_b_start", chip: "ui_b_chip", deal: "ui_b_deal", shop: "ui_b_shop" } };
+  if (u && u.test && t[u.v] && t[u.v][k]) mCount(t[u.v][k]);
+}
+window.DOD_UIC = uiCount;
+uiCount("view");
 function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.remove("hidden"); }
 
 // The result view lives in /result.*.js (public/result.js). It loads when someone starts to type or
@@ -1161,6 +1272,9 @@ document.addEventListener("click", (e) => {
   if (!el || !navigator.sendBeacon || el.classList.contains("fav")) return;
   const name = CLICKS[el.id] || (el.closest("#otherList") && el.tagName === "A" ? "compare_open" : el.closest("#sList") ? (el.tagName === "A" ? "search_open" : "search_check")
     : el.closest("#tryRow") ? "example_chip" : el.classList.contains("dcard") ? "deal_open" : el.matches("#asPicks button[data-u], #asList button[data-u], #plList button[data-u]") ? "pick_history" : "");
+  const ui = window.DOD_UIC || (() => {});   // A/B look test counts (only while the split is on)
+  if (el.closest("#tryRow")) ui("chip"); else if (el.classList.contains("dcard")) ui("deal");
+  else if (el.tagName === "A" && /nofollow/.test(el.rel) && el.closest("#sList, #asPicks, #asList, #plList, #otherList")) ui("shop");
   if (name) try { navigator.sendBeacon("/api/m", name); } catch {}
 }, { capture: true, passive: true });
 </script>

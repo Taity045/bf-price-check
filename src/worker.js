@@ -1236,7 +1236,10 @@ async function pageHtml(req, env, ctx) {
   { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && (q.get("u") || q.get("url") || q.get("q"))) { html = html.replace('<html lang="en">', '<html lang="en" class="q">'); } }
   // AB-48: the Saved page (/?saved) starts in its own layout (the home sections stay hidden), so nothing moves.
   { const q = new URL(req.url).searchParams; if (new URL(req.url).pathname === "/" && q.has("saved") && !q.get("u") && !q.get("url") && !q.get("q")) html = html.replace('<html lang="en">', '<html lang="en" class="sv">'); }
-  html = html.replace("<!--COUNTS-->", new URL(req.url).pathname === "/privacy" ? privacyCounts() : "");   // the long list is only in the /privacy page
+  html = html.replace("<!--COUNTS-->", new URL(req.url).pathname === "/privacy" ? privacyCounts(env) : "");   // the long list is only in the /privacy page
+  // A/B look test: the split is off unless UI_SPLIT = "on". The page itself picks the look (localStorage only); ?ui=b and
+  // ?ui=a change only the browser that opens them. The page is the same for everyone, so a preview changes nobody else.
+  if (uiSplitOn(env)) html = html.replace('<meta name="ui-split" content="off">', '<meta name="ui-split" content="on">');
   return html.replace("<!--NOSCRIPT-->", '<noscript><p class="note" style="text-align:center">Turn on JavaScript to search. You can still paste a link and press Find prices.</p></noscript>');
 }
 
