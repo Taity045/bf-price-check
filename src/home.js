@@ -129,11 +129,19 @@ function homeMoney(v, cur) {   // same as money() on the page
   catch { return cur + " " + Number(v).toFixed(2); }
 }
 const homeAgo = (checked, t) => { const d = Math.floor((t - checked) / 864e5); return d <= 0 ? "Checked today" : d === 1 ? "Checked 1 day ago" : `Checked ${d} days ago`; };
+// Look fix: a bar that shows today's price against the usual price (both from the verdicts row, no new number).
+// The page shows it under the price (CSS order). Only when both prices are real and the price is under the usual price.
+function homeBar(x) {
+  if (!(x.price > 0) || !(x.usual > x.price)) return "";
+  const pct = Math.round(((x.usual - x.price) / x.usual) * 100), w = Math.max(4, Math.min(96, Math.round((x.price / x.usual) * 100)));
+  if (!(pct >= 1)) return "";
+  return `<span class="dbar"><span class="dbt" aria-hidden="true"><i style="width:${w}%"></i></span><span class="dbl">${pct}% less than usual</span></span>`;
+}
 function homeCard(x, t) {
   const e = escHtml, m = (v) => e(homeMoney(v, x.currency));
   const meta = `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}`;
   return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}</span>`
-    + `<span class="dtag">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b><span class="dprice num">${m(x.price)}</span><span class="dmeta">${meta}</span></a>`;
+    + `<span class="dtag">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b>${homeBar(x)}<span class="dprice num">${m(x.price)}</span><span class="dmeta">${meta}</span></a>`;
 }
 // AB-48: a heart (Save) on a price-drop card: the page keeps the product in this browser only (localStorage).
 // Flyer deals have no product page to check again, so they have no heart. The page sets the pressed state.
