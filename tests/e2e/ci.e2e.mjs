@@ -1349,6 +1349,9 @@ await step("planner self-check", async () => {
   ok("planner self-check: a colour is not the item; one repair search with simpler words finds it", /Blitz Charcoal 4kg/.test(txt) && !/Spatula/.test(txt) && /We searched again with: \u201ccharcoal\u201d/.test(txt), txt.slice(0, 500));
   ok("planner self-check: food with no food shop match says buy at your grocer", /Buy this at your grocer/.test(txt), txt);
   ok("planner self-check: the price band comes from the real prices", /Drum Braai/.test(txt) && /The price band is from the shop prices/.test(txt), txt);
+  // QUALITY-1: a pick from a wider band is not counted as inside its price band, and the band shown is the one used
+  const st = (await p.textContent("#plStatus")).replace(/\u00a0/g, " ");
+  ok("planner self-check: the count does not call a wider-band pick inside its band", /For 1 item, we used a wider band from the shop prices\./.test(st) && !/inside their price band/.test(st) && /not inside the first band/.test(txt) && !/Price band R ?3 ?000–R ?6 ?000/.test(txt), st + " || " + txt.slice(0, 600));
   ok("planner self-check: the AI repair is asked once at most", fixes <= 1, fixes);
   ok("planner self-check: food is asked at the food shop only", asked.filter((a) => /meat/.test(a)).every((a) => a.startsWith("pnp:")), asked.join(" "));
   ok("planner self-check: no errors", p._errs.length === 0, p._errs.join(" | "));

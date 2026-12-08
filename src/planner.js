@@ -406,6 +406,8 @@ function plScale(items, people) {
       it.avoid = [...new Set([...(it.avoid || []).filter((w) => !/^(charcoal|gas|wood|kettle)$/.test(plNorm(w))), "sandwich", "panini", "press", ...(n >= 10 ? ["tabletop", "table top", "mini"] : [])])];
       if (n < 10) continue;
       it.nice_to_have = [...(it.nice_to_have || []).filter((x) => !/^big enough for \d+ people$/.test(x)).slice(0, 5), `big enough for ${n} people`];
+      // QUALITY-3: plPick (src/plan_pick.js) ranks a braai big enough for the group first (sizes in the name only)
+      it.grill_people = n;
       if (n > 30) it.qty = Math.max(it.qty || 1, 2);
     }
   }

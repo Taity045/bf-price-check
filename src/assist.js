@@ -834,8 +834,23 @@ function asFlyerCands(intent, country, t = now(), all = false) {
   }
   return { cands: out, shops: [...shops], until };
 }
+// QUALITY-5: the processor in a laptop's name, as a tier. Only what the name says; no name, no tier (0). -3: an
+// entry chip that is slow for a main laptop (Celeron, Pentium Silver, Atom, Intel N-series such as N100/N150/N4500,
+// J-series such as J3455/J4125, MediaTek, AMD A4-A9, Athlon Silver); 1: Core i3, Core 3, Ryzen 3; 2: Core i5/i7/i9,
+// Core 5/7/9, Core Ultra, Ryzen 5/7/9, Apple M1-M4, Snapdragon X. Used only for laptop requests.
+const AS_CPU_LOW = /\b(?:celeron|pentium(?: silver| gold)?|atom|mediatek|kompanio|athlon(?: silver| gold)?|amd a(?:4|6|9)(?:-\d{4}\w?)?|intel n\d{2,4}|n(?:95|97|100|150|200|300|305|350|355|4000|4020|4100|4120|4500|5000|5030|5100|6000)|j(?:1900|3060|3160|3355|3455|4005|4105|4115|4125|4205|5005|5040|6412))\b/;
+const AS_CPU_MID = /\b(?:core i3|i3[- ]\d{4,5}\w*|core 3(?! ultra)|ryzen 3)\b/;
+const AS_CPU_HIGH = /\b(?:core i[579]|i[579][- ]\d{4,5}\w*|core [579]\b|core ultra|ultra [579]|ryzen [579]|ryzen ai|apple m[1-4]|m[1-4] (?:pro|max|chip)|macbook (?:air|pro) m[1-4]|snapdragon x)\b/;
+function asCpuTier(title) {
+  const t = asNormTitle(title).replace(/-/g, " ").replace(/\s+/g, " ").replace(/\bintel(?:®|\(r\))?\s*/g, "intel ");
+  if (AS_CPU_HIGH.test(t)) return 2;
+  if (AS_CPU_MID.test(t)) return 1;
+  if (AS_CPU_LOW.test(t)) return -3;
+  return 0;
+}
+const asCpuOn = (intent) => !!intent && intent.category === "laptop" && !intent.accessory;
 // Score: specs in the name (must have x3, prefer x1), then the budget (in it, and at least half of it), then
-// the lowest price.
+// the lowest price. QUALITY-5: a laptop request adds the processor tier from the name (asCpuTier).
 function asScore(intent, c) {
   const nt = asNormTitle(c.title);
   const must = intent.mustHave.filter((m) => asHasTerm(nt, m)), pref = intent.prefer.filter((m) => asHasTerm(nt, m));
@@ -844,6 +859,7 @@ function asScore(intent, c) {
   if (intent.mustHave.length && must.length === intent.mustHave.length) s += 2;
   // in the budget and at least half of it: a real option for this budget (not the cheapest low-end model)
   if (intent.maxBudget != null && !over && c.price >= intent.maxBudget / 2) s += 1;
+  if (asCpuOn(intent)) s += asCpuTier(c.title);
   return { s, must, pref, over };
 }
 // One listing per model (the cheapest), each with its score and pack size.
@@ -1186,6 +1202,25 @@ function asNoTopTier(intent, q, list, picks, keep) {
   }
   return out.length ? out : picks;
 }
+// QUALITY-5: a laptop request: an AI pick with an entry chip in its name (asCpuTier -3) is not a top pick when a
+// laptop with a better chip by its name (tier 1 or 2) is in the list and in the same budget group (the list is in
+// the rules' order). The weak pick goes to "All matching results"; the first better laptop takes its place.
+function asNoWeakChip(intent, list, picks, keep) {
+  if (!asCpuOn(intent) || !picks.length) return picks;
+  const weak = (i) => asCpuTier(list[i].title) < 0;
+  if (!picks.some((p) => weak(p.i))) return picks;
+  const inB = (i) => intent.maxBudget == null || list[i].price <= intent.maxBudget;
+  const pool = list.map((_, i) => i).filter((i) => (keep.has(i) || list[i].fit) && !weak(i) && asCpuTier(list[i].title) > 0 && !picks.some((p) => p.i === i));
+  const out = [];
+  for (const p of picks) {
+    if (!weak(p.i)) { out.push(p); continue; }
+    const k = pool.findIndex((i) => inB(i) === inB(p.i));
+    if (k < 0) { out.push(p); continue; }
+    out.push({ i: pool[k], reason: null }); keep.add(pool[k]); pool.splice(k, 1);
+  }
+  // better chips first, then the AI's order
+  return out.map((p, n) => ({ p, n })).sort((a, b) => (weak(a.p.i) ? 1 : 0) - (weak(b.p.i) ? 1 : 0) || a.n - b.n).map((o) => o.p);
+}
 // ONE AI call: picks, the other matches and the reasons. { ok, top, rest, total, within, shops, by, why, model }.
 async function asAiPick(env, q, intent, list, overOnly, ms = AS_PICK_MS) {
   if (!list.length) return { ok: false, why: "no candidates" };
@@ -1203,6 +1238,7 @@ async function asAiPick(env, q, intent, list, overOnly, ms = AS_PICK_MS) {
     for (const i of [...r.keep]) if (!pk.has(i) && !list[i].fit && !list[i].flyer && !asHasNoun(heads, list[i].title)) r.keep.delete(i);
   }
   r.picks = asNoTopTier(intent, q, list, r.picks, r.keep);
+  r.picks = asNoWeakChip(intent, list, r.picks, r.keep);
   const by = [];
   const top = r.picks.map(({ i, reason }) => {
     const p = { ...list[i], over: !!overOnly || (intent.maxBudget != null && list[i].price > intent.maxBudget) };
