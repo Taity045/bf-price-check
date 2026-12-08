@@ -1718,6 +1718,52 @@ await step("PR4 the line under the box after Not what you meant?", async () => {
   await p.context().close();
 });
 
+// A/B look test: the split is off, so a normal visit gets look A. ?ui=b shows look B in this browser, ?ui=a goes back to A.
+// Look B is a restyle only: the same words, the same box, chips and cards, no dark 2 px borders, no sideways scroll.
+for (const [name, o] of [["desktop", desktop], ["phone", mobile]]) await step(`A/B look ${name}`, async () => {
+  const p = await open(o, { fake: false });
+  const beacons = [];
+  await p.route(/\/api\/m$/, (r) => { beacons.push(r.request().postData()); r.fulfill({ status: 204, body: "" }); });
+  const look = () => p.evaluate(() => ({ b: document.documentElement.classList.contains("ui-b"), ui: document.documentElement.dataset.ui, test: !!(window.DOD_UI && window.DOD_UI.test),
+    split: document.querySelector('meta[name="ui-split"]').content, bg: getComputedStyle(document.body).backgroundColor,
+    input: getComputedStyle(document.getElementById("u")).borderTopWidth, go: getComputedStyle(document.getElementById("go")).borderTopWidth, goR: parseFloat(getComputedStyle(document.getElementById("go")).borderTopLeftRadius),
+    text: document.querySelector(".hero").innerText.replace(/\s+/g, " ").trim(), chips: document.querySelectorAll("#tryRow .ex").length, saved: !!document.getElementById("savedBtn"), brand: document.querySelector(".brand").textContent.trim(),
+    store: [localStorage.getItem("dod:uiv"), localStorage.getItem("dod:ab")] }));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  const a = await look();
+  ok(`A/B look ${name}: a normal visit gets look A, the split is off, nothing is stored`, !a.b && a.ui === "a" && !a.test && a.split === "off" && a.store[0] === null && a.store[1] === null, JSON.stringify(a));
+  await p.goto(BASE + "/?ui=b", { waitUntil: "networkidle" });
+  const b = await look();
+  ok(`A/B look ${name}: ?ui=b shows look B (a preview, not counted)`, b.b && b.ui === "b" && !b.test && b.store[0] === "b", JSON.stringify(b));
+  ok(`A/B look ${name}: look B is a light grey page with a soft rounded button and no dark input border`, b.bg !== a.bg && b.input === "0px" && b.go === "0px" && b.goR >= 16, JSON.stringify([a.bg, b.bg, b.input, b.go, b.goR]));
+  ok(`A/B look ${name}: look B has the same words, 3 chips, Saved and the brand`, b.text === a.text && b.chips === 3 && b.saved && b.brand === a.brand && b.brand === BRAND, JSON.stringify([a.text, b.text]));
+  ok(`A/B look ${name}: look B has no sideways scroll`, await noSideScroll(p));
+  await p.screenshot({ path: `${SHOTS}/ab-look-b-home-${name}.png`, fullPage: true });
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  ok(`A/B look ${name}: the preview stays in this browser on the next page`, (await look()).b);
+  await p.goto(BASE + "/?ui=a", { waitUntil: "networkidle" });
+  const back = await look();
+  ok(`A/B look ${name}: ?ui=a goes back to look A and forgets the preview`, !back.b && back.ui === "a" && back.store[0] === null, JSON.stringify(back));
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  ok(`A/B look ${name}: after ?ui=a a normal visit is look A again`, !(await look()).b);
+  ok(`A/B look ${name}: no look counts are sent while the split is off`, !beacons.some((x) => /^ui_/.test(x || "")), beacons.join(","));
+  ok(`A/B look ${name}: no JS errors`, p._errs.length === 0, p._errs.join(" | "));
+  await p.context().close();
+  // a second visitor (a new browser) is not changed by the first one's preview
+  const q = await open(o, { fake: false });
+  await q.goto(BASE + "/", { waitUntil: "networkidle" });
+  ok(`A/B look ${name}: another browser still gets look A`, await q.evaluate(() => !document.documentElement.classList.contains("ui-b") && document.documentElement.dataset.ui === "a"));
+  await q.context().close();
+  // dark mode: look B stays readable (light text on a dark page)
+  const d = await open({ ...o, colorScheme: "dark" }, { fake: false });
+  await d.goto(BASE + "/?ui=b", { waitUntil: "networkidle" });
+  const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+  const dc = await d.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.querySelector("h1")).color, card: getComputedStyle(document.getElementById("u")).backgroundColor, inkU: getComputedStyle(document.getElementById("u")).color }));
+  ok(`A/B look ${name}: look B in dark mode: light text on a dark page and a dark box`, lum(dc.bg) < 0.15 && lum(dc.ink) > 0.8 && lum(dc.card) < 0.2 && lum(dc.inkU) > 0.8, JSON.stringify(dc));
+  await d.screenshot({ path: `${SHOTS}/ab-look-b-home-dark-${name}.png`, fullPage: true });
+  await d.context().close();
+});
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`);
