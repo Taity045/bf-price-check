@@ -1,0 +1,74 @@
+{
+  "_note": "QUALITY (8 Dec 2026): mocked shop answers for 3 searches seen on the live site this evening. Tent titles and prices are copied from the live screenshot of '2 person tent' (Takealot, Loot, Bash). The braai rows use titles and prices from the live 'braai for 20' plan (Burn-IT Charcoal 4kg R174, Outdoor Buddy 44cm R890, Plastic Forks - Pack of 50 R79) plus made-up rows for the other cases. Laptop titles are made-up test rows that name the chips in the live picks (N150, J3455) and common better chips. Test data only: never shown on the site.",
+  "tent": {
+    "q": "2 person tent",
+    "takealot": [
+      { "title": "2-Person Dome Tent - Instant Pop-Up Waterproof & UV Protection for Camping", "price": 496 },
+      { "title": "Campground 2 Person Pop Up Tent", "price": 649 },
+      { "title": "Campground 2 Person Weekender / Festival Dome Tent", "price": 679 },
+      { "title": "2 Person Dome Tent- Rain Fly & Carry Bag- Easy Set Up-Great for Camping", "price": 699 },
+      { "title": "OZtrail Tasman 2P 2 Person Dome Tent", "price": 849 },
+      { "title": "Portable 3-Person Camping Dome Tent - Blue", "price": 299 },
+      { "title": "4 Person Tent with Windproof Lightweight Dome Tent", "price": 598 },
+      { "title": "Portable Pet Tent", "price": 349 }
+    ],
+    "bash": [
+      { "title": "Decathlon 2-Person Tent", "price": 999 },
+      { "title": "Decathlon Fresh & Black 2 Person Tent", "price": 1799 },
+      { "title": "Decathlon 2 Seconds Instant Assembly 2 Person Tent", "price": 2299 },
+      { "title": "Decathlon Dome Tent 2 Person", "price": 3299 },
+      { "title": "Decathlon 3-Person Tent", "price": 1599 },
+      { "title": "Decathlon Fresh & Black 3 Person Tent", "price": 2499 },
+      { "title": "Decathlon MH100 4-Person Tent", "price": 2499 },
+      { "title": "Decathlon Arpenaz 4.1 Pole Tent - 1 Bedroom, 4 Person", "price": 4599 }
+    ],
+    "loot": [
+      { "title": "Chenshia Tarps Heavy Duty Waterproof&Waterproof Tent Cover 4mx6m 4.0 L x 3.0 W m", "price": 859 },
+      { "title": "Generic Pink-S Foldable Pet Tent Bed House Cozy Products for Pet Accessories Nest", "price": 570 },
+      { "title": "Chenshia Cotton Canvas Kids Teepee Tent Toddler Play Tent Indoor and Outdoor", "price": 589 },
+      { "title": "Generic small butterfly Portable Cat Tent Foldable Kitten Play Mat House - Funny Mobile", "price": 743 },
+      { "title": "Generic Zebra pattern Portable Cat Tent Foldable Kitten Play Mat House - Funny Mobile", "price": 755 },
+      { "title": "Generic rose-73x73x43cm Folding Pet Tent Dog House Camping Accessories Pet Cage Octagonal Cage", "price": 783 },
+      { "title": "Generic red-73x73x43cm Folding Pet Tent Dog House Camping Accessories Pet Cage Octagonal Cage", "price": 788 },
+      { "title": "Generic Pink beige-73x73x43cm Folding Pet Tent Dog House Camping Accessories Pet Cage Octagonal Cage", "price": 789 },
+      { "title": "Generic cotton Camos Bee Tent Shelter Foldable Dog", "price": 612 },
+      { "title": "Generic 2x2x2m Portable Teepee Tent Wigwam", "price": 640 },
+      { "title": "Generic Pink Dog Tent", "price": 455 },
+      { "title": "Generic Super Heavy Duty Waterproof/Waterproof Tent Cover", "price": 520 }
+    ]
+  },
+  "laptop": {
+    "q": "laptop for a law student, R10,000",
+    "takealot": [
+      { "title": "Blackview Acebook 6 15.6\" FHD Intel N150 16GB RAM 512GB SSD Windows 11 Laptop", "price": 5499 },
+      { "title": "14.1 Inch Laptop Intel Celeron J3455 6GB RAM 256GB SSD Windows 11 Notebook", "price": 3999 },
+      { "title": "Lenovo IdeaPad 1 15.6\" FHD Intel Celeron N4500 8GB RAM 256GB SSD Laptop", "price": 6199 },
+      { "title": "Lenovo IdeaPad Slim 3 15.6\" FHD Intel Core i5 8GB 512GB SSD Laptop", "price": 9499 },
+      { "title": "HP 15 Ryzen 5 16GB 512GB SSD Laptop", "price": 9999 },
+      { "title": "Acer Aspire 3 15.6\" FHD Intel Core i3 8GB 512GB SSD Laptop", "price": 7299 },
+      { "title": "ASUS Vivobook 15 Ryzen 7 16GB RAM 512GB SSD Laptop", "price": 12999 }
+    ]
+  },
+  "braai": {
+    "q": "braai for 20",
+    "charcoal": [
+      { "title": "Burn-IT Charcoal 4kg", "price": 174 },
+      { "title": "Lump Charcoal 10kg Bag", "price": 239 }
+    ],
+    "cutlery": [
+      { "title": "Plastic Forks - Pack of 50", "price": 79 },
+      { "title": "Plastic Cutlery Set 72 Pieces - Knives, Forks and Spoons", "price": 80 }
+    ],
+    "cutlery_forks_only": [
+      { "title": "Plastic Forks - Pack of 50", "price": 79 }
+    ],
+    "braai": [
+      { "title": "Outdoor Buddy Deluxe Charcoal Kettle Braai - 44cm", "price": 890 },
+      { "title": "Kettle Braai 57cm with Lid", "price": 1899 },
+      { "title": "Mini Kettle Braai 37cm", "price": 549 }
+    ],
+    "braai_small_only": [
+      { "title": "Outdoor Buddy Deluxe Charcoal Kettle Braai - 44cm", "price": 890 }
+    ]
+  }
+}

@@ -1020,7 +1020,8 @@ async function plan(q, c) {
     d.goal_fit && d.goal_fit.added.length ? "Added from our usual list for this: " + d.goal_fit.added.join(", ") + "." : "", d.goal_fit && d.goal_fit.dropped.length ? "Removed (not for this goal): " + d.goal_fit.dropped.join(", ") + "." : ""].filter(Boolean).join(" ");
   const items = kept && kept.d === d ? kept.items.map((x) => ({ ...x, rows: [], repairing: false, waitSpecial: false })) : (d.items || []).map((it, i) => ({ it, i, shops: [], results: {}, rows: [], planned: false, res: null, verdict: undefined }));
   const secs = () => (kept && kept.d === d ? kept.secs : (Date.now() - t0) / 1000);
-  const band = (it) => (it.price_min || it.price_max ? `${money(it.price_min || 0, cur)}–${money(it.price_max, cur)}` : "");
+  // QUALITY-1: the band shown is the band the pick came from (plBandShown, src/plan_pick.js)
+  const band = (it, res) => { const b = plBandShown(it, res); return b ? `${money(b[0], cur)}–${money(b[1], cur)}` : ""; };
   const shopLine = (x) => {
     const by = (st) => x.shops.filter((s) => x.results[s.id] && st.includes(x.results[s.id].status)).map((s) => s.name);
     return [by(["ok", "none"]).length ? "Searched: " + by(["ok", "none"]).join(", ") + "." : "", by(["error", "busy", "blocked", "slow"]).length ? "Couldn't search now: " + by(["error", "busy", "blocked", "slow"]).join(", ") + "." : "",
@@ -1043,9 +1044,9 @@ async function plan(q, c) {
     fk = P.favKeys();
     $("plList").innerHTML = items.map((x) => {
       const it = x.it, done = isDone(x);
-      const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
+      const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it, x.res) ? "Price band " + band(it, x.res) : ""].filter(Boolean).join(" · ");
       let body;
-      const notes = [x.fixedFrom && x.fixQ ? `We searched again with: “${x.fixQ}”.` : "", x.res && x.res.bandFixed ? `The price band is from the shop prices: ${money(x.res.bandFixed[0], cur)}–${money(x.res.bandFixed[1], cur)}.` : ""].filter(Boolean).join(" ");
+      const notes = plNotes(it, x.res, (v) => money(v, cur), x).join(" ");
       if (x.res && x.res.pick) body = product(x, x.res.pick, notes);
       else if (!done) body = `<div class="pp small"><span class="spin"></span>Searching${x.shops.length ? ` ${x.shops.length} shop${x.shops.length === 1 ? "" : "s"}` : ""}…</div>`;
       // OPTIONAL-1: the band grows to 1.5 times its top at most; past that: no pick, the closest is shown and not counted
@@ -1062,7 +1063,7 @@ async function plan(q, c) {
     if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
     // OPTIONAL-2: optional items (seating for a party) are not in the total (plTotal, src/plan_pick.js)
     const tt = plTotal(got, 0), total = tt.total, must = got.filter((x) => x.it.priority === 1 && !x.it.optional).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
-    $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${secs().toFixed(1)} s).`;
+    $("plStatus").textContent = `${plStatusText(items)} Prices come from each shop now (${secs().toFixed(1)} s).`;
     $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") + (f.budget && total > f.budget ? ` · ${money(total - f.budget, cur)} over your budget` : "") + (tt.optional ? ` · Total with optional items: ${money(tt.withOptional, cur)}` : "") : "";
     $("plTotal").classList.toggle("hidden", !got.length);
     const missing = items.filter((x) => !(x.res && x.res.pick)).map((x) => x.it.item);
