@@ -34,7 +34,7 @@ export const NAMES = [
   "outParseSitemap", "outSlugTitle", "outTokens", "outLiveCheck", "outIsLive", "outLiveReset", "outDelete", "outCandSql", "outProductUrl", "outRobotsAllows", "outRobotsSitemaps", "outProductPage", "OUT_SITES", "outWordGroups", "outSearch", "cmpIdxBind", "apiOutdoorIndex", "ensureOutdoorTables", "OUT_FRESH_MS",
   "plBandShown", "plNotes", "plStatusText", "plCutleryOnly", "plGrillSize", "PL_GRILL_CM", "asCpuTier", "asNoWeakChip", "srchSplit", "srchNear", "srchUnit", "srchOtherModel", "srchOtherName", "srchPartOf", "srchToy", "srchGenericOk", "srchMoreQ", "srchOrder", "srchHead", "srchRrOrder", "srchRrReset", "SRCH_RR_OR_DAILY", "SRCH_VER",
   "BRAND", "BRAND_PLAIN", "SITE_HOST", "newHost", "siteUrl", "hostRedirect", "brandHtml", "M_PRIVACY", "M_PRIVACY_SKIP", "privacyCounts", "M_EVENTS", "statsTap", "AGG_FIELDS", "homeHeart", "homeKey", "homeDedupe",
-  "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeBar", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL", "M_KEEP_DAYS", "HOME_FIRST", "M_PRIVACY_SERVER"];
+  "apiHome", "homeDeals", "homeListHtml", "homeCard", "homeBar", "homeInPage", "homeMoney", "homeDrops", "homeFlyer", "homeDropItem", "homeMemReset", "HOME_TTL", "HOME_FRESH", "HOME_LABEL", "M_KEEP_DAYS", "HOME_FIRST", "M_PRIVACY_SERVER", "M_UI", "uiSplitOn", "M_PRIVACY_UI"];
 
 // PLAN-CACHE: the planner source hash, the same as build.py plan_src_hash (sha256 of the two files' names and bytes, first 8 hex)
 export function planSrcHash(base = root) {

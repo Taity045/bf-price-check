@@ -54,6 +54,9 @@ html = html.replace("/*LAZY*/", "/" + lazy_name)
 # AB-48: the small inline script (saved products, recent searches, For you) runs before the first paint: minified in place.
 m = re.search(r"<script data-i>([\s\S]*?)</script>", html)
 if m: html = html[:m.start()] + "<script data-i>" + esbuild(m.group(1), "js") + "</script>" + html[m.end():]
+# A/B look test: the tiny look picker in <head> (look A or B before the first paint) is minified in place too.
+m = re.search(r"<script data-ui>([\s\S]*?)</script>", html)
+if m: html = html[:m.start()] + "<script data-ui>" + esbuild(m.group(1), "js") + "</script>" + html[m.end():]
 m = re.search(r"<script>([\s\S]*)</script>", html)
 APP_JS = esbuild(m.group(1), "js")
 app_name = "app." + hashlib.sha1(APP_JS.encode()).hexdigest()[:10] + ".js"

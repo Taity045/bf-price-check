@@ -20,7 +20,14 @@ const M_CLICKS = ["share", "share_whatsapp", "share_copy", "share_more", "save",
 // "Check price history" in Ask AI or plan results. plan_share and plan_save are allowed now; the page sends them
 // when the planner gets Share and Save. plan_run is counted by the server (statsTap "plan"), not sent by the page.
 const M_MEASURE = ["plan_run", "route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save"];
-const M_EVENTS = ["favourite_add", "return_visit", ...M_MEASURE.filter((n) => n !== "plan_run")];
+// A/B look test (look A = the normal look, look B = the light card look): one daily count per look for page views,
+// searches or plans started, example chip taps, deal card opens and opens at a shop. The page sends them only while the
+// split is on (UI_SPLIT = "on" in wrangler.toml), and the worker drops them while it is off. The look letter is the only
+// thing in the name: no words, no products, no IDs. The page keeps the look in localStorage, never in a cookie.
+const M_UI_KINDS = ["view", "start", "chip", "deal", "shop"];
+const M_UI = ["a", "b"].flatMap((v) => M_UI_KINDS.map((k) => "ui_" + v + "_" + k));
+const uiSplitOn = (env) => !!env && env.UI_SPLIT === "on";
+const M_EVENTS = ["favourite_add", "return_visit", ...M_MEASURE.filter((n) => n !== "plan_run"), ...M_UI];
 const M_OUTCOMES = ["ok", "noprice", "blocked", "error", "invalid", "rate_limited"];
 const M_BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|slack|skype|headless|lighthouse|pagespeed|pingdom|uptime|monitor|curl|wget|python|node|axios|undici|go-http|java\/|okhttp|scrapy|httpx|libwww|smoke|playwright|puppeteer|phantom/i;
 
@@ -179,6 +186,8 @@ const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searche
   favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"],   // AB-48
   ...Object.fromEntries(M_MEASURE.map((k) => [k, ["event", k]])),   // home audit PR 1: one field per new event
   ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", ["click", k]])) };   // the 12 stored button counts
+// A/B look test: its own block in the answer (ui_test), so the fields above stay the same. One total per look and count.
+const AGG_UI = { view: "views", start: "starts", chip: "example_taps", deal: "deal_opens", shop: "shop_opens" };
 // The day each event count started (the deploy day, South African time). A field with no rows yet says
 // "Tracking on since <day>. None so far.", so a zero reads as a real zero, not as "not working".
 // The new events (M_MEASURE) start on AGG_MEASURE_START, the day this change was merged and deployed. Button counts
@@ -193,6 +202,16 @@ function aggKeyOk(req, env) {
   const key = String(env.AGG_STATS_KEY || ""), auth = req.headers.get("authorization") || "";
   return key.length >= 32 && auth.startsWith("Bearer ") && timingSafeEq(auth.slice(7).trim(), key);
 }
+// ui_test.daily: one row per day with a and b totals; ui_test.totals: the sums for the range.
+function aggUi(by, days) {
+  const zero = () => Object.fromEntries(Object.values(AGG_UI).map((f) => [f, 0])), daily = [], totals = { a: zero(), b: zero() };
+  for (let i = days - 1; i >= 0; i--) {
+    const date = mDay(now() - i * 864e5), row = { date, a: zero(), b: zero() };
+    for (const k of M_UI) { const v = k[3], f = AGG_UI[k.slice(5)], n = Math.max(0, by.get(date + "|event|" + k) || 0); row[v][f] = n; totals[v][f] += n; }
+    daily.push(row);
+  }
+  return { daily, totals };
+}
 let aggRl = { min: 0, n: 0 };
 async function apiAggStats(req, env) {
   const no = () => json({ error: "not found" }, 404);
@@ -204,11 +223,11 @@ async function apiAggStats(req, env) {
   if (aggRl.min !== min) aggRl = { min, n: 0 };
   if (++aggRl.n > AGG_RL_MIN) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60", "cache-control": "no-store" });
   const to = mDay(), from = mDay(now() - (days - 1) * 864e5);
-  const ck = "agg-stats-v3:" + days + ":" + to;
+  const ck = "agg-stats-v4:" + days + ":" + to;
   let out = await cacheGet(env, ck).catch(() => null);
   if (!out) {
     await mTables(env);
-    const evs = Object.values(AGG_FIELDS).filter(([m]) => m === "event").map(([, k]) => k), q = (l) => l.map(() => "?").join(", ");
+    const evs = [...Object.values(AGG_FIELDS).filter(([m]) => m === "event").map(([, k]) => k), ...M_UI], q = (l) => l.map(() => "?").join(", ");
     const r = await env.DB.prepare(`SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})))`).bind(from, to, ...evs, ...M_CLICKS).all();
     const by = new Map();
     for (const x of r.results || []) by.set(x.day + "|" + x.metric + "|" + x.key, Number(x.n) || 0);
@@ -222,6 +241,7 @@ async function apiAggStats(req, env) {
     const firsts = new Map();
     try { for (const x of (await env.DB.prepare(`SELECT metric, key, MIN(day) AS d FROM m_counts WHERE (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})) GROUP BY metric, key`).bind(...evs, ...M_CLICKS).all()).results || []) firsts.set(x.metric === "click" ? "click:" + x.key : x.key, x.d); } catch {}
     const since = (k) => firsts.get(k);
+    const firstUi = M_UI.map(since).filter(Boolean).sort()[0];
     const [askSince, favSince, retSince] = [since("ask_ai"), since("favourite_add"), since("return_visit")];
     out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
       notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: aggNote("ask_ai", askSince),
@@ -229,6 +249,8 @@ async function apiAggStats(req, env) {
         return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser).",
         ...Object.fromEntries(M_MEASURE.map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : k === "plan_share" ? " One count each time someone taps \u201cShare this list\u201d on a plan." : k === "plan_save" ? " One count each time someone saves a plan with \u201cSave this list\u201d. The list stays in the browser. No words are sent." : " A count only. No words, no IDs.")])),
         ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", aggNote("click:" + k, since("click:" + k)) + " Button taps, a count only."])) },
+      ui_test: { split: uiSplitOn(env) ? "on" : "off", ...aggUi(by, days),
+        note: (firstUi ? "Counted since " + firstUi + "." : "None so far.") + " A/B look test: daily totals per look (a = look A, b = look B), sent by the page only while UI_SPLIT is on. A count only. No words, no IDs." },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
   }
@@ -243,6 +265,7 @@ async function statsBeacon(req, env, ctx) {
   if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") return done;
   const name = (await req.text().catch(() => "")).slice(0, 40).trim();
   if (!M_CLICKS.includes(name) && !M_EVENTS.includes(name)) return done;
+  if (M_UI.includes(name) && !uiSplitOn(env)) return done;   // the look test is off: no look counts
   ctx.waitUntil(mTables(env).then(() => mInc(env, mDay(), M_EVENTS.includes(name) ? "event" : "click", name).run()).catch(() => {}));
   return done;
 }
@@ -422,7 +445,8 @@ function statsHtml(d, base = "", phone = false) {
   const OUT = { ok: ["Price read", "o1"], noprice: ["No price found", "o2"], blocked: ["Shop blocked us", "o3"], error: ["Error", "o4"], invalid: ["Bad link", "o5"], rate_limited: ["Rate limited", "o6"] };
   const CLICK = { share: "Share (opened)", share_whatsapp: "Share → WhatsApp", share_copy: "Share → Copy link", share_more: "Share → More apps", save: "Save", compare_open: "Other shop opened (compare)", request_open: "Request a shop (opened)", saved_open: "Saved list opened", shops_open: "Shops list opened", example: "Example link", search_check: "Search → Check price history", search_open: "Search → Open at shop" };
   const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)", ask_ai: "Ask AI answers", favourite_add: "Products saved (heart)", return_visit: "Return visits (browser seen on an earlier day)",
-    plan_run: "Plans made", route_link: "Box → price check (link)", route_goal: "Box → planner (goal)", route_picks: "Box → Ask AI picks", route_search: "Box → search", route_override: "Route changed by the person", example_chip: "Example tapped", deal_open: "Deal card opened", pick_history: "Pick → Check price history", plan_share: "Plan shared", plan_save: "Plan saved" };
+    plan_run: "Plans made", route_link: "Box → price check (link)", route_goal: "Box → planner (goal)", route_picks: "Box → Ask AI picks", route_search: "Box → search", route_override: "Route changed by the person", example_chip: "Example tapped", deal_open: "Deal card opened", pick_history: "Pick → Check price history", plan_share: "Plan shared", plan_save: "Plan saved",
+    ...Object.fromEntries(M_UI.map((k) => [k, "Look " + k[3].toUpperCase() + " test: " + { view: "page views", start: "searches and plans started", chip: "example taps", deal: "deal cards opened", shop: "opened at a shop" }[k.slice(5)]])) };
   const kpi = (label, v, prev, extra = "") => `<div class="kpi"><div class="kl">${label}</div><div class="kv num">${v}</div><div class="ks">${extra}${prev}</div></div>`;
   const updated = new Date(d.generated + M_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
   const range = [7, 30, 90].map((n) => `<a href="${base}/?days=${n}"${n === d.days ? ' aria-current="page"' : ""}>${n} days</a>`).join("");
@@ -472,6 +496,9 @@ ${kpi("Shares", mFmt(shares), "", `${mFmt(d.events.shared_link_open || 0)} share
 // the page can send is missing here (or listed here but not allowed). Counts only: no words, no links, no IDs.
 // example is allowed by the Worker but the page does not send it now, so it is not listed.
 const M_PRIVACY_SKIP = ["example"];
+// A/B look test: the same counts, one line per look, in their own list (M_UI).
+const M_PRIVACY_UI_TEXT = { view: "You open a page", start: "You start a search or a shopping list", chip: "You tap an example under the box", deal: "You tap a deal card", shop: "You open a product at a shop" };
+const M_PRIVACY_UI = M_UI.map((n) => [n, M_PRIVACY_UI_TEXT[n.slice(5)] + " in look " + n[3].toUpperCase() + "."]);
 const M_PRIVACY = [
   ["route_link", "You send a product link in the box."],
   ["route_goal", "You send a goal in the box, and the box makes a shopping list."],
@@ -496,6 +523,7 @@ const M_PRIVACY = [
   ["shops_open", "You open \u201cShops we check\u201d."],
   ["request_open", "You open the form \u201cAsk us to add a shop\u201d."],
   ["return_visit", "You come back on another day. We count one visit a day at most. Your browser keeps the date of your first visit. We do not get it."],
+  ...M_PRIVACY_UI,   // shown in their own list on the page (countsUi)
 ];
 const M_PRIVACY_SERVER = [
   "A page view.",
@@ -506,13 +534,16 @@ const M_PRIVACY_SERVER = [
   "A product search, an Ask AI answer, a shopping list, and a search of other shops. We count each one. We do not save the words.",
   "A shared link that someone opens, and a shop request that someone sends.",
 ];
-function privacyCounts() {
+function privacyCounts(env) {
   const e = escHtml;
   return `<h2>What we count</h2>
 <p>We count taps and visits as numbers for each day. We do not save the words you type, the links you paste, or who you are. A count has no name and no ID. We keep the daily totals for ${M_KEEP_DAYS} days.</p>
 <h3>Counts the page sends when you tap</h3>
-<ul id="countsPage">${M_PRIVACY.map(([n, t]) => `<li data-e="${e(n)}">${e(t)}</li>`).join("")}</ul>
+<ul id="countsPage">${M_PRIVACY.filter(([n]) => !M_UI.includes(n)).map(([n, t]) => `<li data-e="${e(n)}">${e(t)}</li>`).join("")}</ul>
 <h3>Counts the server makes</h3>
 <ul id="countsServer">${M_PRIVACY_SERVER.map((t) => `<li>${e(t)}</li>`).join("")}</ul>
+<h3>Counts while we test 2 looks of the site</h3>
+<p>Sometimes we test 2 looks of the site, A and B. Your browser picks one look at random and keeps it on your phone or computer. It is not a cookie. We do not get an ID. While a test runs, the page sends these counts with the letter of your look. ${uiSplitOn(env) ? "A test runs now." : "No test runs now."}</p>
+<ul id="countsUi">${M_PRIVACY_UI.map(([n, t]) => `<li data-e="${e(n)}">${e(t)}</li>`).join("")}</ul>
 `;
 }

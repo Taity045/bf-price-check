@@ -236,6 +236,17 @@ What `NEW_HOST` does (`src/brand.js`, tested in `tests/unit/home-onebox.test.mjs
 - `WALL`: `on`/`off`. Off hides the wall link and counter, `/wall` goes to `/`, `/api/wall` and `/api/stats` return 404. Turn on when there are at least about 10 real fake-discount catches from ZA/UK shops.
 - `ALERTS`: `on`/`off`. Needs Workers Paid and Email Sending onboarding to email anyone (the Free plan sends only to verified addresses).
 - `SITE_URL` (links in emails), `MAIL_FROM` (sender address).
+- `UI_SPLIT`: `on`/`off` (default `off`). The A/B look test, see [A/B look test](#ab-look-test). Off: every visitor gets look A.
+
+### A/B look test
+
+Look A is the normal look. Look B is the same page with a calm light grey page, white rounded cards with a soft shadow, large clear prices, quiet labels, pill chips and a soft rounded button (home, search results, Ask AI picks, plans, the check view and dialogs, light and dark mode). Look B changes only CSS: the words, the picks, the box, the 3 chips, Saved and the 4 deal cards stay the same. All look B rules are in one block at the end of the `<style>` in `public/index.html`, each under `html.ui-b`, so look A does not change.
+
+- **Preview**: `/?ui=b` shows look B in this browser. The choice is kept in localStorage (`dod:uiv`), so the next pages stay on look B. `/?ui=a` goes back to look A and forgets the preview. The server sends the same page to everyone, so a preview changes nothing for other visitors. A preview is never counted.
+- **The split** (`UI_SPLIT = "on"` in `wrangler.toml`, off today): the worker sets `<meta name="ui-split" content="on">`. A tiny script in `<head>` (`<script data-ui>`, before the first paint) gives a new browser look A or B at random (half each) and keeps the letter in localStorage (`dod:ab`), so a visitor keeps the same look. No cookie, no ID. "Clear my data" removes the letter.
+- **Counts** (only while the split is on; the worker drops them while it is off): the page sends fixed names to `POST /api/m`, one daily `event` row each in `m_counts` (no schema change): `ui_<a|b>_view` (a page opens), `ui_<a|b>_start` (a search, Ask AI picks or a plan starts), `ui_<a|b>_chip` (an example chip), `ui_<a|b>_deal` (a deal card), `ui_<a|b>_shop` (a product opened at a shop from search, picks, a plan or the compare list). No words, no products, no IDs. `/api/agg-stats` returns them in their own block `ui_test` (`split`, `daily` with `a` and `b` per day, `totals`, `note`), so the other fields stay the same (cache key `agg-stats-v4`). The private dashboard shows them under "Other events".
+- **Home weight**: the look B CSS and the picker add about 8 KB to the page for everyone. Look B does not load the mono font (its prices use the system font), so its first view is about 8 KB lighter than look A.
+- Tests: `tests/unit/ab-ui.test.mjs` and the "A/B look" steps in `tests/e2e/ci.e2e.mjs`.
 
 ### Worker secrets (never in the repo)
 
@@ -558,7 +569,7 @@ The first view of the home page must stay at or under **139,264 B** (136 KB, `HO
 2. **e2e page weight** (`tests/e2e/ci.e2e.mjs`, "home … page weight"): the same sum against `wrangler dev` in CI (no deal cards there, so it reads lower).
 3. **Smoke test after deploy** (`tests/smoke.mjs`): the same sum on both live domains. Over the budget, it prints a `::warning::`. It is a warning only. Set `HOME_WEIGHT_FAIL=1` to make it fail.
 
-On 2026-12-07 (PR 6) the live weight unit test gives 107,232 B.
+On 2026-12-07 (PR 6) the live weight unit test gives 107,232 B. On 2026-12-09 (A/B look test) it gives 117,586 B (the page as look A; look B loads no mono font, about 7.9 KB less).
 
 ## Deploy
 
@@ -636,6 +647,6 @@ View it: Cloudflare dashboard → Analytics & Logs → Web Analytics (https://da
 
 `/privacy` is a few short lines for friends and family, not a legal page, and (PR 3) a list "What we count" in simple ASD-STE100 English: one line for each count the page sends (`M_PRIVACY` in `src/stats.js`; `tests/unit/home-onebox.test.mjs` fails when a count name is missing from the list) and one line for each count the server makes. Counts only: no words, no links, no IDs. It is in `/privacy` only (`<!--COUNTS-->`). The page: we save product links and prices for price history; we do not save who you are (no accounts, no names, no tracking cookies), and Cloudflare Web Analytics counts visits without cookies; we keep an email only if someone types it into a form.
 
-AB-48: saved products, saved lists (PR 4), recent searches and your stats stay in the browser (localStorage, `dod:` keys); "Clear my data" removes them. The server gets only counts, never a product, a search or an ID. No cookies. The page counts include a save (`favourite_add`), a return visit, the route the box picked (`route_link`, `route_goal`, `route_picks`, `route_search`), a "Not what you meant?" switch (`route_override`), an example chip (`example_chip`), a deal card (`deal_open`), "Check price history" on a pick (`pick_history`), "Share this list" (`plan_share`) and "Save this list" (`plan_save`). The server counts each plan it gives (`plan_run`). The full list is in `/privacy`.
+AB-48: saved products, saved lists (PR 4), recent searches, your stats and the A/B look letter stay in the browser (localStorage, `dod:` keys); "Clear my data" removes them. The server gets only counts, never a product, a search or an ID. No cookies. The page counts include a save (`favourite_add`), a return visit, the route the box picked (`route_link`, `route_goal`, `route_picks`, `route_search`), a "Not what you meant?" switch (`route_override`), an example chip (`example_chip`), a deal card (`deal_open`), "Check price history" on a pick (`pick_history`), "Share this list" (`plan_share`) and "Save this list" (`plan_save`). The server counts each plan it gives (`plan_run`). While the A/B look test runs (`UI_SPLIT = "on"`), the page also sends the 10 look counts (`ui_a_*`, `ui_b_*`), listed in `/privacy` under "Counts while we test 2 looks of the site" (that list says whether a test runs now). The full list is in `/privacy`.
 
 Full detail of what the code stores: product links that people check and the prices we read; shop requests (shop, link, and an email only if given) with a hash of the IP address; price alerts when they are on; daily stats totals (visits, checks, button names, country, device, referring domain), with visitors counted by a hash that uses a salt deleted every day. Saved products, stats and badges stay in the browser. The site runs on Cloudflare (Web Analytics without cookies; Turnstile when it is set up). Keep the page text in step with this list.
