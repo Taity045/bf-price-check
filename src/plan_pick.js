@@ -208,6 +208,38 @@ function plQty(item, row) {
   const n = plPackN(row.title);
   return n ? Math.min(PL_QTY_MAX, Math.ceil(item.people / n)) : q;
 }
+// QUALITY-2: party cutlery. A pack of one kind only ("Plastic Forks - Pack of 50") is not a mixed set of knives,
+// forks and spoons. It is the pick only when no mixed set fits as well (inside the cap for each person), and then
+// the page says that it is only forks. "forks" | "knives" | "spoons" | null (a set, or not cutlery).
+const PL_CUT_ONE = [["forks", /\bforks?\b/], ["knives", /\bknives\b|\bknife\b/], ["spoons", /\b(?:tea)?spoons?\b/]];
+function plCutleryOnly(title) {
+  const t = plNorm(title);
+  if (/\b(cutlery|utensils?|sets?|combo|assorted|mixed)\b/.test(t)) return null;
+  const k = PL_CUT_ONE.filter(([, re]) => re.test(t)).map(([w]) => w);
+  return k.length === 1 ? k[0] : null;
+}
+// QUALITY-3: a braai for a group (item.grill_people: 10 or more people, set by src/planner.js). Only the size in the
+// name counts, never a guess: "N person" in the name (N at least the group: big enough), or the size in cm (a round
+// kettle braai under PL_GRILL_CM is small for 10 or more people; 57 cm is the usual full-size kettle). 0 = big
+// enough by the name, 1 = no size in the name, 2 = small by the name.
+const PL_GRILL_CM = 57;
+function plGrillSize(item, title) {
+  const n = Number(item && item.grill_people);
+  if (!(n >= 10)) return 0;
+  const t = plNorm(title);
+  const ppl = [...t.matchAll(/\b(\d{1,2}) person\b/g)].map((m) => +m[1]);
+  if (ppl.length) return Math.max(...ppl) >= n ? 0 : 2;
+  const cm = plNums(plToks(title), "cm").filter((x) => x >= 25 && x <= 200);
+  if (cm.length) return Math.max(...cm) >= PL_GRILL_CM ? 0 : 2;
+  return 1;
+}
+// the size the name gives, for the note on the page ("44 cm", "6 person")
+function plGrillSizeText(title) {
+  const t = plNorm(title), ppl = t.match(/\b(\d{1,2}) person\b/);
+  if (ppl) return ppl[1] + " person";
+  const cm = plNums(plToks(title), "cm").filter((x) => x >= 25 && x <= 200);
+  return cm.length ? Math.max(...cm) + " cm" : "";
+}
 // The pick for one item: { pick, closest, matched, inBand, checked, qty }. pick = the cheapest right product inside the
 // price band. closest = when none is inside the band, the right product nearest to it (shown as outside the band).
 const PL_BAND_CAP = 1.5;
@@ -240,16 +272,37 @@ function plPick(item, rows) {
   // CUTLERY-1 and 2: party throwaways for a number of people rank by the cost for each person (price x packs to buy /
   // people), not by the price of one pack. Inside the cap first (a name with a piece count, "50 Forks", first), then
   // over the cap. A pick over the cap is "Pricey per person". The band never grows past the 1.5x cap for this (CUTLERY-4).
+  // QUALITY-3: a braai for a group: big enough by the name first, then no size in the name, then small. When every
+  // braai in the band is small by its name and a bigger one costs at most 1.5 times the top of the band, the band
+  // grows to it (the page shows the band that was used).
+  const grill = Number(item.grill_people) >= 10, gsz = (r) => plGrillSize(item, r.title);
+  if (grill && ok.length) {
+    band.sort((a, b) => gsz(a) - gsz(b) || a.price - b.price);
+    const top0 = Number(item.price_max) > 0 ? Number(item.price_max) * PL_BAND_CAP : Infinity;
+    if (band.length && gsz(band[0]) === 2) {
+      const big = ok.filter((r) => gsz(r) < 2 && r.price >= lo && r.price <= top0).sort((a, b) => gsz(a) - gsz(b) || a.price - b.price);
+      if (big.length) { band = big; hi = Math.max(hi === Infinity ? 0 : hi, ...big.map((r) => r.price)); bandFixed = [Math.round(lo), Math.round(hi)]; }
+    }
+  }
   const cap = item.throwaway && Number(item.people) > 1 ? PL_PP_CAP[item.throwaway] : 0;
   const pp = (r) => (r.price * plQty(item, r)) / Number(item.people);
+  // QUALITY-2: cutlery: inside the cap, a mixed set before a pack of one kind (only forks)
+  const one = (r) => (item.throwaway === "cutlery" && plCutleryOnly(r.title) ? 1 : 0);
   if (cap && band.length > 1) {
-    const key = (r) => { const c = pp(r), fits = c <= cap; return [fits ? 0 : 1, fits && !plPackN(r.title) ? 1 : 0, c]; };
-    band = band.map((r) => ({ r, k: key(r) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.r.price - b.r.price).map((o) => o.r);
+    const key = (r) => { const c = pp(r), fits = c <= cap; return [fits ? 0 : 1, fits ? one(r) : 0, fits && !plPackN(r.title) ? 1 : 0, c]; };
+    band = band.map((r) => ({ r, k: key(r) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.k[3] - b.k[3] || a.r.price - b.r.price).map((o) => o.r);
   }
   const dist = (r) => (r.price < lo ? lo - r.price : r.price > hi ? r.price - hi : 0);
   const closest = band.length ? null : ok.slice().sort((a, b) => dist(a) - dist(b) || a.price - b.price)[0] || null;
   const pick = band[0] || null, shown = pick || closest;
+  // QUALITY-1: is the pick inside the item's own (first) band? A pick from a band that grew is not.
+  const lo0 = Number(item.price_min) > 0 ? Number(item.price_min) : 0, hi0 = Number(item.price_max) > 0 ? Number(item.price_max) : Infinity;
+  const onlyKind = pick && item.throwaway === "cutlery" ? plCutleryOnly(pick.title) : null;
+  const small = pick && grill && gsz(pick) === 2;
   return { pick, closest, matched: ok.length, inBand: band.length, checked: seen.size, alternatives: band.slice(1, 3), qty: plQty(item, shown), bandFixed: pick ? bandFixed : null,
+    inFirstBand: !!(pick && pick.price >= lo0 && pick.price <= hi0),
+    onlyKind, mixedSetFound: !!(onlyKind && ok.some((r) => !plCutleryOnly(r.title))),
+    grillSmall: small ? { size: plGrillSizeText(pick.title), people: Number(item.grill_people) } : null,
     noPickInBudget: !pick && !!closest, budgetTop: Number(item.price_max) > 0 ? Math.round(Number(item.price_max) * PL_BAND_CAP) : null,
     packUnclear: !!(shown && item.per === "pack" && item.people > 1 && !plPackN(shown.title)),
     perPerson: cap && pick ? Math.round(pp(pick) * 100) / 100 : null, perPersonCap: cap || null, priceyPerPerson: !!(cap && pick && pp(pick) > cap) };
@@ -284,6 +337,37 @@ function plTotal(xs, budget) {
   const got = xs.filter((x) => x.res && x.res.pick), total = got.filter((x) => !x.it.optional).reduce((n, x) => n + line(x), 0);
   const optional = got.filter((x) => x.it.optional).reduce((n, x) => n + line(x), 0);
   return { total, optional, withOptional: total + optional, over: budget > 0 && total > budget ? Math.round(total - budget) : 0 };
+}
+// ---------- QUALITY-1: what the page says about the price band and the picks (the page and tests use these) ----------
+// The band shown for an item is the band its pick came from: the item's own band, or the wider band from the shop
+// prices (res.bandFixed). [lo, hi] or null.
+function plBandShown(item, res) {
+  if (res && res.pick && res.bandFixed) return res.bandFixed.slice();
+  return item && (item.price_min || item.price_max) ? [Number(item.price_min) || 0, Number(item.price_max) || 0] : null;
+}
+// The notes above a pick, in simple words. money(v) writes a price.
+function plNotes(item, res, money, x) {
+  const out = [];
+  if (x && x.fixedFrom && x.fixQ) out.push(`We searched again with: \u201c${x.fixQ}\u201d.`);
+  if (!res || !res.pick) return out;
+  if (res.bandFixed) {
+    const first = item.price_min || item.price_max ? `${money(Number(item.price_min) || 0)}\u2013${money(Number(item.price_max) || 0)}` : "";
+    out.push(`The price band is from the shop prices: ${money(res.bandFixed[0])}\u2013${money(res.bandFixed[1])}.` + (first && !res.inFirstBand ? ` This pick is not inside the first band (${first}).` : ""));
+  }
+  if (res.onlyKind) out.push(`This pack has only ${res.onlyKind}. ` + (res.mixedSetFound ? "A mixed set of knives, forks and spoons costs more for each person." : "We found no mixed set of knives, forks and spoons."));
+  if (res.grillSmall) out.push(`The name says ${res.grillSmall.size}. That can be small for ${res.grillSmall.people} people. We found no bigger braai${res.budgetTop ? " up to " + money(res.budgetTop) : ""}.`);
+  return out;
+}
+// The line at the top of a finished plan: how many items have a pick, and how many of the picks are inside their
+// first band. A pick from a wider band is never counted as inside the band.
+function plStatusText(xs) {
+  const got = (xs || []).filter((x) => x.res && x.res.pick), n = (xs || []).length;
+  const first = got.filter((x) => x.res.inFirstBand !== false).length, wider = got.length - first;
+  const notes = got.filter((x) => x.res.onlyKind || x.res.grillSmall).length;
+  let t = `${got.length} of ${n} item${n === 1 ? "" : "s"} ${got.length === 1 ? "has" : "have"} a good match.`;
+  if (got.length) t += wider ? ` ${first === 1 ? "1 of them is" : first + " of them are"} inside the first price band. For ${wider === 1 ? "1 item" : wider + " items"}, we used a wider band from the shop prices.` : got.length === 1 ? " It is inside its price band." : " All of them are inside their price band.";
+  if (notes) t += ` Read the note on ${notes === 1 ? "1 pick" : notes + " picks"} before you buy.`;
+  return t;
 }
 // The searches for a plan, the same on the page (public/result.js) and in tests: each item's first shops, then at most
 // 2 specialist shops for items with no pick, then the self-check and ONE repair search for each item that failed (a

@@ -497,7 +497,7 @@ const srchOtherModel = (words, tw) => !!srchOtherName(words, tw);
 const SRCH_OTHER_ACC = /\b(?:screen|film|protectors?|tempered|glass|cases?|covers?|chargers?|charging|cables?|skins?|straps?|bands?|holders?|mounts?|stands?|adapters?|pouch(?:es)?|lens(?:es)?|wallets?|flip|bumpers?|stylus|pens?|docks?|earphones?|headphones?)\b/;
 // A part or an add-on for the product: a part word just after the main word ("Office Chair Castors", "Tent Pegs").
 // (The main word only after "for", "fits" or "compatible" is srchForOnly, from the search review.)
-const SRCH_PART = new Set(["guy", "rope", "ropes", "arm", "arms", "armrest", "armrests", "castor", "castors", "caster", "casters", "wheel", "wheels", "cushion", "cushions", "pillow", "pad", "pads", "peg", "pegs", "pole", "poles", "cover", "covers", "liner", "liners", "strap", "straps", "mount", "bracket", "holder", "lid", "lids", "refill", "refills", "replacement", "part", "parts", "spare", "spares", "cable", "charger", "filter", "filters", "tube", "tubes", "tyre", "tyres", "tire", "tires", "brake", "brakes", "sheet", "footprint", "groundsheet", "repair", "regulator", "hose", "rocks", "bricks", "grid", "grate", "skewers", "accessory", "accessories", "case", "bag", "bags", "net", "netting", "seat", "base", "mat", "mats", "light", "lights", "hook", "hooks", "clip", "clips", "screws", "bolts", "kit"]);
+const SRCH_PART = new Set(["guy", "rope", "ropes", "arm", "arms", "armrest", "armrests", "castor", "castors", "caster", "casters", "wheel", "wheels", "cushion", "cushions", "pillow", "pad", "pads", "peg", "pegs", "pole", "poles", "cover", "covers", "liner", "liners", "strap", "straps", "mount", "bracket", "holder", "lid", "lids", "refill", "refills", "replacement", "part", "parts", "spare", "spares", "cable", "charger", "filter", "filters", "tube", "tubes", "tyre", "tyres", "tire", "tires", "brake", "brakes", "sheet", "footprint", "groundsheet", "repair", "regulator", "hose", "tarp", "tarps", "tarpaulin", "tarpaulins", "rocks", "bricks", "grid", "grate", "skewers", "accessory", "accessories", "case", "bag", "bags", "net", "netting", "seat", "base", "mat", "mats", "light", "lights", "hook", "hooks", "clip", "clips", "screws", "bolts", "kit"]);
 function srchPartOf(head, tw, q) {
   const qs = new Set(q);
   const at = (w) => w === head || w === head + "s" || w === head + "es" || head === w + "s" || (SRCH_SYN_OF.get(head) || []).includes(w);
@@ -637,13 +637,20 @@ function srchFilter(q, shop, list, info) {
     // a baby sleeping bag is after the sleeping bags for people, unless the search says baby (AB-49)
     if (humanSleepingBag && !row.rank && /\b(?:baby|babies|infant|newborn|toddler)\b|\b\d+ ?- ?\d+ ?months?\b/.test(t) && !/\b(?:baby|babies|infant|newborn|toddler)\b/.test(nq)) row.rank = 2;
     // AB-49: a part word right after the main word ("Tent Pegs", "Office Chair Castors"), and toys (pets: see petLast above)
-    if (!dev && !wantAcc && head && srchPartOf(head, tok.tw, words)) row.rank = Math.max(row.rank || 0, 1);
-    if (!dev && srchToy(q, title)) row.rank = Math.max(row.rank || 0, 2);
+    const part = !dev && !wantAcc && head && srchPartOf(head, tok.tw, words), toy = !dev && srchToy(q, title);
+    if (part) row.rank = Math.max(row.rank || 0, 1);
+    if (toy) row.rank = Math.max(row.rank || 0, 2);
+    // QUALITY-4: a pet item, a part (a tent cover, a tarp, pegs), a toy or a thing made for it
+    const notIt = (petLast && SRCH_PET.test(t)) || srchForOnly(head, title) || part || toy;
     // Loot says itself when a product is a Book (#73): its title may not have a book word
     if (mediaLast && (c.isBook || srchMedia(title))) { if (mediaOut) continue; row.rank = 3; }
     const catMiss = dropCat.length && !dropCat.some((w) => srchHasCore([w], tok)) && !SRCH_OUTDOORISH.test(t) ? 1 : 0;
     const near = srchNear(soft, tok) + (miss ? 2 + miss : 0) + catMiss;
     if (near > 0) row.near = Math.round(near * 100) / 100;
+    // QUALITY-4: a pet item, a part (a cover, a tarp), a toy or a thing made for it that also misses words of the
+    // search is not a close match ("2 person tent": no pet tents, cat tents, dog houses, kids' teepees or tent covers
+    // after the tents). With every word in the name it stays, after the products (rank). Not for device searches.
+    if (!dev && !wantAcc && near > 0 && notIt) { hidden++; continue; }
     if (otherName) { if (!row.rank) others.push({ ...row, near: Math.round((near + 5) * 100) / 100, other: otherName + ": other model" }); continue; }
     out.push(row);
   }

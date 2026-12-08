@@ -6,12 +6,31 @@ const DAY = 864e5;
 const SITE = location.origin, BRAND = window.BRAND;
 let state = null, runId = 0;
 // PR 4: one wording for a saved verdict in search, picks and plans: "Price history: <verdict>", or "Price history: not
-// enough history yet". A plan always shows one of the two. Search and picks show it only when we have a verdict.
+// enough history yet". A plan shows a real verdict on the row of its pick, and the second wording once for the plan
+// (plVerdictNote, with how many picks). Search and picks show it only when we have a verdict.
 // The verdicts come from /api/plan/verdicts (saved checks only, at today's price; no shop is asked).
 // The server saves "Not enough history" as a verdict name when a check had too few older prices (src/features.js). It is not a verdict:
 // it is the same as no verdict, so a plan says "not enough history yet" and search and picks show nothing.
 const realVerdict = (v) => { const t = v && typeof v.verdict === "string" ? v.verdict.trim() : ""; return t && t.toLowerCase() !== "not enough history" ? t : ""; };
 const verdictLine = (v) => (v === undefined ? "" : "Price history: " + (realVerdict(v) || "not enough history yet"));
+// Look fix: a plan says the shops once. The same shops for every item: that one line. Else each shop once, with
+// "for some items" on a problem that was not on every item. The plan's own words (shopLine) are not changed.
+function plShopsLine(items, shopLine) {
+  const done = items.filter((x) => x.planned && x.shops.length && x.shops.every((s) => x.results[s.id]));
+  if (!done.length) return "";
+  const lines = done.map(shopLine);
+  if (lines.every((l) => l === lines[0])) return lines[0];
+  const by = (sts) => { const all = [], each = []; for (const x of done) { const n = x.shops.filter((s) => x.results[s.id] && sts.includes(x.results[s.id].status)).map((s) => s.name); each.push(n); for (const m of n) if (!all.includes(m)) all.push(m); } return { all, every: all.filter((m) => each.every((n) => n.includes(m))) }; };
+  const some = (o) => (o.every.length === o.all.length ? "" : " for some items"), ok = by(["ok", "none"]), bad = by(["error", "busy", "blocked", "slow"]), rb = by(["robots"]);
+  return [ok.all.length ? `Searched: ${ok.all.join(", ")}.${some(ok) ? " Each item was searched at the shops that sell it." : ""}` : "",
+    bad.all.length ? `Couldn't search now${some(bad)}: ${bad.all.join(", ")}.` : "", rb.all.length ? `Not searched${some(rb)}: ${rb.all.join(", ")} (the shop asks tools not to).` : ""].filter(Boolean).join(" ");
+}
+// Look fix: a pick with a real saved verdict shows "Price history: <verdict>" on its row. The others are counted in one line.
+function plVerdictNote(picked) {
+  const asked = picked.filter((x) => x.verdict !== undefined), none = asked.filter((x) => !realVerdict(x.verdict)).length;
+  if (!none) return "";
+  return verdictLine(null) + (none === asked.length ? (none === 1 ? " for this pick." : ` for these ${none} picks.`) : ` for the other ${none} pick${none === 1 ? "" : "s"}.`);
+}
 const vdCache = new Map();
 async function paintVerdicts(ul) {
   const hs = [...ul.querySelectorAll("button.fav")].slice(0, 12).map((b) => ({ b, url: b.dataset.fu, price: +b.dataset.fp })).filter((x) => x.url && x.price > 0), key = (x) => x.url + "|" + x.price;
@@ -1000,7 +1019,7 @@ async function plan(q, c) {
   $("plLab").textContent = "Shopping plan · shops in " + (c === "GB" ? "the UK" : "South Africa");
   $("plTitle").textContent = "“" + q + "”";
   planCur = null; $("plAct").classList.add("hidden");
-  $("plWhat").textContent = ""; $("plList").innerHTML = ""; $("plTotal").classList.add("hidden"); $("plNote").classList.add("hidden");
+  $("plWhat").textContent = ""; $("plList").innerHTML = ""; $("plShops").classList.add("hidden"); $("plVd").classList.add("hidden"); $("plTotal").classList.add("hidden"); $("plNote").classList.add("hidden");
   $("plStatus").innerHTML = '<span class="spin"></span>Working out what you need…';
   // PR2 F5: a finished plan is kept in this tab (sessionStorage, 8 minutes, like search and Ask AI). Back from a price
   // check shows it again with no /api/plan call and no shop search.
@@ -1020,7 +1039,8 @@ async function plan(q, c) {
     d.goal_fit && d.goal_fit.added.length ? "Added from our usual list for this: " + d.goal_fit.added.join(", ") + "." : "", d.goal_fit && d.goal_fit.dropped.length ? "Removed (not for this goal): " + d.goal_fit.dropped.join(", ") + "." : ""].filter(Boolean).join(" ");
   const items = kept && kept.d === d ? kept.items.map((x) => ({ ...x, rows: [], repairing: false, waitSpecial: false })) : (d.items || []).map((it, i) => ({ it, i, shops: [], results: {}, rows: [], planned: false, res: null, verdict: undefined }));
   const secs = () => (kept && kept.d === d ? kept.secs : (Date.now() - t0) / 1000);
-  const band = (it) => (it.price_min || it.price_max ? `${money(it.price_min || 0, cur)}–${money(it.price_max, cur)}` : "");
+  // QUALITY-1: the band shown is the band the pick came from (plBandShown, src/plan_pick.js)
+  const band = (it, res) => { const b = plBandShown(it, res); return b ? `${money(b[0], cur)}–${money(b[1], cur)}` : ""; };
   const shopLine = (x) => {
     const by = (st) => x.shops.filter((s) => x.results[s.id] && st.includes(x.results[s.id].status)).map((s) => s.name);
     return [by(["ok", "none"]).length ? "Searched: " + by(["ok", "none"]).join(", ") + "." : "", by(["error", "busy", "blocked", "slow"]).length ? "Couldn't search now: " + by(["error", "busy", "blocked", "slow"]).join(", ") + "." : "",
@@ -1031,7 +1051,7 @@ async function plan(q, c) {
   // how many to buy: plQty (src/plan_pick.js) reads the pack size in the product name for a number of people
   const qtyOf = (x) => (x.res && x.res.qty) || x.it.qty || 1;
   const product = (x, p, note) => `<div class="pp">${note ? `<p class="small">${esc(note)}</p>` : ""}<div class="st">${esc(p.title)}</div>`
-    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${verdictTxt(x) ? `<span class="vd">${esc(verdictTxt(x))}</span>` : ""}</div>`
+    + `<div class="sm"><span class="sp num">${esc(money(p.price, p.currency || cur))}</span><span class="small">${esc(p.shop)}${qtyOf(x) > 1 ? ` · ${qtyOf(x)} × = ${esc(money(p.price * qtyOf(x), p.currency || cur))}` : ""}</span>${realVerdict(x.verdict) ? `<span class="vd">${esc(verdictTxt(x))}</span>` : ""}</div>`
     + (x.res && x.res.priceyPerPerson ? `<p class="small"><b>Pricey per person.</b> It costs ${esc(money(x.res.perPerson, p.currency || cur))} for each person. We found no cheaper pack.</p>` : "")
     + (x.res && x.res.packUnclear ? `<p class="small">The name does not show how many are in the pack. Make sure that you have enough for ${esc(x.it.people)} people.</p>` : "")
     + `<div class="sa"><button type="button" data-u="${esc(p.url)}">Check price history</button><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">Open at shop ↗</a>${P.heart({ url: p.url, name: p.title, shop: p.shop, p: p.price, cur: p.currency || cur, cc: c }, false, fk)}</div></div>`;
@@ -1043,9 +1063,9 @@ async function plan(q, c) {
     fk = P.favKeys();
     $("plList").innerHTML = items.map((x) => {
       const it = x.it, done = isDone(x);
-      const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it) ? "Price band " + band(it) : ""].filter(Boolean).join(" · ");
+      const specs = [it.per && it.people > 1 ? `For ${it.people} people` : "", (it.required_attributes || []).length ? "Needs: " + it.required_attributes.join(", ") : "", (it.nice_to_have || []).length ? "Good to have: " + it.nice_to_have.join(", ") : "", band(it, x.res) ? "Price band " + band(it, x.res) : ""].filter(Boolean).join(" · ");
       let body;
-      const notes = [x.fixedFrom && x.fixQ ? `We searched again with: “${x.fixQ}”.` : "", x.res && x.res.bandFixed ? `The price band is from the shop prices: ${money(x.res.bandFixed[0], cur)}–${money(x.res.bandFixed[1], cur)}.` : ""].filter(Boolean).join(" ");
+      const notes = plNotes(it, x.res, (v) => money(v, cur), x).join(" ");
       if (x.res && x.res.pick) body = product(x, x.res.pick, notes);
       else if (!done) body = `<div class="pp small"><span class="spin"></span>Searching${x.shops.length ? ` ${x.shops.length} shop${x.shops.length === 1 ? "" : "s"}` : ""}…</div>`;
       // OPTIONAL-1: the band grows to 1.5 times its top at most; past that: no pick, the closest is shown and not counted
@@ -1055,14 +1075,14 @@ async function plan(q, c) {
       const miss = done && !(x.res && x.res.pick);
       return `<li class="${miss ? "miss" : ""}"><div class="pi"><span class="pn">${esc(it.optional ? "Optional" : PL_PRI[it.priority] || "")}</span><span class="st">${esc(it.item)}${qtyOf(x) > 1 ? ` × ${qtyOf(x)}` : ""}</span></div>`
         + (it.why ? `<p class="why">${esc(it.why)}</p>` : "") + (it.optional ? `<p class="small">Optional. It is not in the total.</p>` : "") + (specs ? `<p class="small sh2">${esc(specs)}</p>` : "") + body
-        + (done ? `<p class="small sshops">${esc(shopLine(x))}</p>` : "") + "</li>";
+        + "</li>";
     }).join("");
     const allDone = items.every(isDone);
     const got = items.filter((x) => x.res && x.res.pick);
     if (!allDone) { $("plStatus").innerHTML = `<span class="spin"></span>Finding the best price for ${items.length} item${items.length === 1 ? "" : "s"}… ${items.filter(isDone).length} done.`; return; }
     // OPTIONAL-2: optional items (seating for a party) are not in the total (plTotal, src/plan_pick.js)
     const tt = plTotal(got, 0), total = tt.total, must = got.filter((x) => x.it.priority === 1 && !x.it.optional).reduce((n, x) => n + x.res.pick.price * qtyOf(x), 0);
-    $("plStatus").textContent = `${got.length} of ${items.length} items have a good match inside their price band. Prices come from each shop now (${secs().toFixed(1)} s).`;
+    $("plStatus").textContent = `${plStatusText(items)} Prices come from each shop now (${secs().toFixed(1)} s).`;
     $("plTotal").textContent = got.length ? `Total: ${money(total, cur)}` + (must && must !== total ? ` (must-haves ${money(must, cur)})` : "") + (f.budget ? ` · your budget ${money(f.budget, cur)}` : "") + (f.budget && total > f.budget ? ` · ${money(total - f.budget, cur)} over your budget` : "") + (tt.optional ? ` · Total with optional items: ${money(tt.withOptional, cur)}` : "") : "";
     $("plTotal").classList.toggle("hidden", !got.length);
     const missing = items.filter((x) => !(x.res && x.res.pick)).map((x) => x.it.item);
@@ -1070,6 +1090,11 @@ async function plan(q, c) {
     $("plNote").classList.toggle("hidden", !missing.length);
     planCur = got.length ? { q, c, n: got.length, tot: total, cur } : null;
     $("plAct").classList.toggle("hidden", !planCur); paintPlSave();
+    // Look fix: the shops and the "no history yet" line once for the plan, not under each item
+    const sl = plShopsLine(items, shopLine);
+    $("plShops").textContent = sl; $("plShops").classList.toggle("hidden", !sl);
+    const vt = plVerdictNote(items.filter((x) => x.res && (x.res.pick || x.res.closest)));
+    $("plVd").textContent = vt; $("plVd").classList.toggle("hidden", !vt);
   };
   render();
   if (kept && kept.d === d) { finish(); return; }
