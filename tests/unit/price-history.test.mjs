@@ -1,8 +1,9 @@
 // Price history end-to-end: day merge across sources, URL key forms, empty/single-point,
 // outlier filter without a live price, calendar-day "older" rule, and API history joins.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { W } from "../helpers/load-worker.mjs";
+import { W, worker } from "../helpers/load-worker.mjs";
 import { testDb } from "../helpers/db.mjs";
 
 const DAY = 864e5;
@@ -79,6 +80,26 @@ describe("archivePoints: spread without a live price", () => {
     const pts = W.archivePoints(rows, ago(365), null);
     assert.deepEqual(pts.map((p) => p.price), [100, 100, 100]);
   });
+  test("n=2 with [100, 1000] and no live price keeps both (cannot tell which is the outlier)", () => {
+    const rows = [
+      { price: 100, currency: "GBP", url: "u", crawl: "CC-MAIN-2026-1", captured_at: ago(90), last_seen: ago(90), was: null },
+      { price: 1000, currency: "GBP", url: "u", crawl: "CC-MAIN-2026-2", captured_at: ago(30), last_seen: ago(30), was: null },
+    ];
+    assert.deepEqual(W.archivePoints(rows, ago(365), null).map((p) => p.price).sort((a, b) => a - b), [100, 1000]);
+  });
+  test("mixed currencies without a live price do not corrupt each other's median", () => {
+    const rows = [
+      { price: 100, currency: "GBP", url: "u", crawl: "CC-MAIN-2026-1", captured_at: ago(90), last_seen: ago(90), was: null },
+      { price: 100, currency: "GBP", url: "u", crawl: "CC-MAIN-2026-2", captured_at: ago(60), last_seen: ago(60), was: null },
+      { price: 100, currency: "GBP", url: "u", crawl: "CC-MAIN-2026-3", captured_at: ago(30), last_seen: ago(30), was: null },
+      { price: 2000, currency: "ZAR", url: "u", crawl: "CC-MAIN-2026-4", captured_at: ago(90), last_seen: ago(90), was: null },
+      { price: 2000, currency: "ZAR", url: "u", crawl: "CC-MAIN-2026-5", captured_at: ago(60), last_seen: ago(60), was: null },
+      { price: 10, currency: "ZAR", url: "u", crawl: "CC-MAIN-2026-6", captured_at: ago(30), last_seen: ago(30), was: null },
+    ];
+    const pts = W.archivePoints(rows, ago(365), null);
+    assert.deepEqual(pts.filter((p) => p.currency === "GBP").map((p) => p.price), [100, 100, 100]);
+    assert.deepEqual(pts.filter((p) => p.currency === "ZAR").map((p) => p.price), [2000, 2000], "ZAR outlier 10 dropped against ZAR median only");
+  });
   test("with a live price the 3x rule still uses today", () => {
     const rows = [
       { price: 400, currency: "GBP", url: "https://www.dunelm.com/product/x", crawl: "CC-MAIN-2026-25", captured_at: ago(50), last_seen: ago(50), was: null },
@@ -123,6 +144,21 @@ describe("URL keys: www, trailing slash, SKU lookup", () => {
   test("canonicalize lowercases the host and drops a trailing slash", () => {
     assert.equal(W.canonicalize(new URL("https://WWW.Dunelm.com/product/X/")).canon, "https://www.dunelm.com/product/X");
   });
+  test("historyUrlKeys keeps an http:// canonical URL so storedHistory finds the row", async (t) => {
+    const { env } = testDb(t);
+    const httpCanon = "http://shop.co.za/product/http-legacy-1";
+    assert.ok(W.historyUrlKeys(httpCanon).includes(httpCanon));
+    assert.equal(await W.recordCheck(env, httpCanon, { status: "ok", checked_at: ago(5), price: 99, was: null, currency: "ZAR", source: "json-ld", title: "X" }), true);
+    const h = await W.storedHistory(env, httpCanon);
+    assert.equal(h.checks.length, 1);
+    assert.equal(h.checks[0].price, 99);
+  });
+  test("archiveLookupKeys does not look up the shop homepage for ?p= on /", () => {
+    const k = W.archiveLookupKeys("https://shop.co.za/?p=12345");
+    assert.ok(!k.includes("https://shop.co.za/"));
+    assert.ok(!k.includes("https://www.shop.co.za/"));
+    assert.ok(!k.includes("https://shop.co.za"));
+  });
 });
 
 describe("archived fallback without live price: outliers do not skew", () => {
@@ -159,5 +195,96 @@ describe("deal score inherits day-deduped history", () => {
     const d = W.publicDeal(j);
     assert.ok(d);
     assert.equal(typeof d.score, "number");
+  });
+});
+
+describe("chartSeries: live check already in history.checks does not double-count", () => {
+  const src = readFileSync(new URL("../../public/result.js", import.meta.url), "utf8");
+  const m = src.match(/function chartSeries\([\s\S]*?\n\}/);
+  assert.ok(m, "chartSeries found in public/result.js");
+  const chartSeries = new Function(m[0] + "; return chartSeries;")();
+  test("when cur is shown, today's history point is omitted from the series count", () => {
+    const nowMs = Date.UTC(2026, 2, 20, 15, 0, 0);
+    const todayMorning = Date.UTC(2026, 2, 20, 0, 1, 0);
+    const older = Date.UTC(2026, 2, 10, 12, 0, 0);
+    const pts = [
+      { t: older, price: 100, kind: "check" },
+      { t: todayMorning, price: 90, kind: "check" }, // already saved by apiCheck before render
+    ];
+    const all = chartSeries(pts, { price: 90, was: null }, nowMs);
+    assert.equal(all.length, 2, "older + now only (not older + today-check + now)");
+    assert.equal(all.filter((p) => p.kind === "now").length, 1);
+    assert.ok(!all.some((p) => p.kind === "check" && p.t === todayMorning));
+    assert.equal(`${all.length} price${all.length === 1 ? "" : "s"}`, "2 prices");
+  });
+  test("without cur, today's history point stays", () => {
+    const nowMs = Date.UTC(2026, 2, 20, 15, 0, 0);
+    const todayMorning = Date.UTC(2026, 2, 20, 0, 1, 0);
+    const all = chartSeries([{ t: todayMorning, price: 90, kind: "check" }], null, nowMs);
+    assert.equal(all.length, 1);
+  });
+});
+
+describe("apiCheck: UTC-day cache staleness and bad checked_at", () => {
+  const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+  const DOH = new Set(["1.1.1.1", "dns.google", "cloudflare-dns.com"]);
+  function fakeCaches(t) {
+    const store = new Map();
+    const url = (k) => (typeof k === "string" ? k : k.url);
+    const real = globalThis.caches;
+    globalThis.caches = { default: {
+      match: async (k) => { const e = store.get(url(k)); return e ? new Response(e.body, { headers: e.headers }) : undefined; },
+      put: async (k, r) => { store.set(url(k), { body: await r.text(), headers: Object.fromEntries(r.headers) }); },
+      delete: async (k) => store.delete(url(k)),
+    } };
+    t.after(() => { if (real === undefined) delete globalThis.caches; else globalThis.caches = real; });
+    return store;
+  }
+  function net(t, price = 499) {
+    t.mock.method(globalThis, "fetch", async (raw) => {
+      const u = new URL(typeof raw === "string" ? raw : raw.url);
+      if (DOH.has(u.hostname)) return Response.json({ Status: 0, Answer: u.searchParams.get("type") === "A" ? [{ type: 1, data: "1.1.1.1" }] : [] });
+      if (u.hostname === "shop.co.za") {
+        return new Response(`<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Kettle", offers: { "@type": "Offer", price, priceCurrency: "ZAR" } })}</script></head><body>Kettle</body></html>`, { headers: { "content-type": "text/html" } });
+      }
+      return new Response("", { status: 404 });
+    });
+  }
+  const check = (env, waits, url = "https://shop.co.za/p-day") =>
+    worker.fetch(new Request("https://site.test/api/check?url=" + encodeURIComponent(url), { headers: { "user-agent": UA, "cf-connecting-ip": "203.0.113.77" } }), env, { waitUntil: (p) => waits.push(p) });
+
+  test("a 6h cache entry from yesterday UTC (23:55) is treated as stale after midnight", async (t) => {
+    const { env } = testDb(t);
+    fakeCaches(t);
+    net(t, 555);
+    W.memCacheReset();
+    const y = new Date(); y.setUTCHours(0, 0, 0, 0);
+    const yesterday2355 = y.getTime() - 5 * 60e3; // 23:55 previous UTC day
+    const canon = "https://shop.co.za/p-day";
+    await W.cachePut(env, W.LIVE_CACHE_PREFIX + canon, {
+      status: "ok", checked_at: yesterday2355, price: 111, was: null, currency: "ZAR", source: "json-ld", title: "Old",
+    }, 6 * 3600e3);
+    const waits = [];
+    const j = await (await check(env, waits, canon)).json();
+    await Promise.all(waits);
+    assert.equal(j.cached, false, "yesterday's cache must be ignored after UTC midnight");
+    assert.equal(j.current.price, 555);
+  });
+  test("malformed checked_at does not throw and is treated as stale", async (t) => {
+    const { env } = testDb(t);
+    fakeCaches(t);
+    net(t, 777);
+    W.memCacheReset();
+    const canon = "https://shop.co.za/p-bad-ts";
+    await W.cachePut(env, W.LIVE_CACHE_PREFIX + canon, {
+      status: "ok", checked_at: "not-a-number", price: 1, was: null, currency: "ZAR", source: "json-ld", title: "Bad",
+    }, 6 * 3600e3);
+    const waits = [];
+    const r = await check(env, waits, canon);
+    const j = await r.json();
+    await Promise.all(waits);
+    assert.equal(r.status, 200);
+    assert.equal(j.cached, false);
+    assert.equal(j.current.price, 777);
   });
 });
