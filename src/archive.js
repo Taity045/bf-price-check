@@ -26,6 +26,7 @@ function archiveKey(raw) {
 // When the pasted link still has size/colour/SKU parameters (archiveKey is null for writes), look up
 // the path-only key too: Common Crawl rows are stored under the clean product URL, and showing those
 // older prices is better than an empty chart. The live check and saved checks stay on the full URL.
+// Never fall back to the shop homepage (`/` with a query like ?p=12345).
 function archiveLookupKeys(canon, origUrl) {
   const out = new Set();
   const addForms = (k) => {
@@ -40,11 +41,11 @@ function archiveLookupKeys(canon, origUrl) {
     addForms(archiveKey(raw));
     try {
       const u = new URL(String(raw).replace(/^http:/i, "https:"));
-      if ([...u.searchParams.keys()].length) {
-        for (const k of [...u.searchParams.keys()]) if (ARCHIVE_JUNK.test(k)) u.searchParams.delete(k);
-        u.search = "";
-        addForms(archiveKey(u));
-      }
+      if (![...u.searchParams.keys()].length) continue;
+      const path = (u.pathname.replace(/\/+$/, "") || "/");
+      if (path === "/") continue;   // homepage + query is not a product path
+      u.search = "";
+      addForms(archiveKey(u));
     } catch {}
   }
   return [...out].slice(0, 8);
@@ -84,7 +85,8 @@ function archiveRowsFor(url, rows) {
 const ccIndexLink = (crawl, url) => crawl && /^CC-MAIN-\d{4}-\d{2}$/.test(crawl) ? `https://index.commoncrawl.org/${crawl}-index?url=${encodeURIComponent(url)}&output=json` : "https://commoncrawl.org/";
 
 // Points for the chart and verdicts: the first and the last copy of each run of the same price.
-// Prices far away from today's price (or, with no live price, the median archive price) are left out.
+// Prices far away from today's price are left out. With no live price, apply a per-currency median
+// spread only when that currency has at least 3 points (n=2 cannot tell which side is the outlier).
 const ccDay = (t) => new Date(t).toISOString().slice(0, 10);
 function archivePoints(rows, since, price) {
   const raw = [];
@@ -96,13 +98,17 @@ function archivePoints(rows, since, price) {
     // evidence (and a first and last time a few milliseconds apart are the same copy)
     if (ccDay(r.last_seen) !== ccDay(r.captured_at) && r.last_seen >= since) raw.push({ ...base, t: r.last_seen, crawl: r.last_crawl || r.crawl, link: ccIndexLink(r.last_crawl || r.crawl, r.url) });
   }
-  let ref = price > 0 ? price : null;
-  if (!(ref > 0) && raw.length) {
-    const s = raw.map((p) => p.price).sort((a, b) => a - b);
-    ref = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+  if (price > 0) return raw.filter((p) => p.price <= price * ARCHIVE_SPREAD && p.price >= price / ARCHIVE_SPREAD);
+  const byCur = new Map();
+  for (const p of raw) { const xs = byCur.get(p.currency) || []; xs.push(p); byCur.set(p.currency, xs); }
+  const out = [];
+  for (const pts of byCur.values()) {
+    if (pts.length < 3) { out.push(...pts); continue; }
+    const s = pts.map((p) => p.price).sort((a, b) => a - b);
+    const ref = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+    out.push(...pts.filter((p) => p.price <= ref * ARCHIVE_SPREAD && p.price >= ref / ARCHIVE_SPREAD));
   }
-  if (!(ref > 0)) return raw;
-  return raw.filter((p) => p.price <= ref * ARCHIVE_SPREAD && p.price >= ref / ARCHIVE_SPREAD);
+  return out;
 }
 
 let archiveTablesReady = false;

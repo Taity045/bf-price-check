@@ -448,14 +448,25 @@ function renderDeal() {
   const h = el.getBoundingClientRect().height; if (h > (state.dealH || 0)) { state.dealH = h; el.style.minHeight = h + "px"; }
 }
 
+// Chart series: when today's live price is drawn as "now", drop any history point from today's UTC day
+// (apiCheck already saved today's check into history.checks, which would otherwise double-count).
+function chartSeries(pts, cur, nowMs = Date.now()) {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  let all = pts.map((p) => ({ ...p }));
+  if (cur) {
+    all = all.filter((p) => day(p.t) !== today);
+    all.push({ t: nowMs, price: cur.price, kind: "now", was: cur.was });
+  }
+  return all;
+}
 function renderChart() {
   const { pts, ccy } = points(); const current = curPrice();
   const cur = current?.currency && current.currency === ccy ? current : null;
   const W = Math.max(300, Math.round($("chart").clientWidth || 600)), H = W < 520 ? 220 : 280, R = 12, T = 16, B = 28;
   const axMoney = (v) => { try { return new Intl.NumberFormat(LOC[ccy] || "en-GB", { style: "currency", currency: ccy, maximumFractionDigits: 0 }).format(v); } catch { return String(Math.round(v)); } };
   const t1 = Date.now(), t0 = t1 - 365 * DAY;
-  const all = pts.map((p) => ({ ...p }));
-  if (cur) all.push({ t: t1, price: cur.price, kind: "now", was: cur.was });
+  const all = chartSeries(pts, cur, t1);
   // Count every drawn point (older history + today's price when shown). Clear a stale tip from a prior draw.
   $("cnt").textContent = `${all.length} price${all.length === 1 ? "" : "s"}`;
   const tip = $("tip"); if (tip) tip.textContent = "";

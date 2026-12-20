@@ -74,7 +74,10 @@ describe("verdict", () => {
     assert.ok(j.verdict);
   });
   test("prices from today (UTC) do not count as older history", () => {
-    const h = { checks: [{ ts: Date.now() - 3600e3, price: 80, currency: "ZAR" }, ...hist([130, 130]).checks], snaps: [] };
+    // Pin to today's UTC morning so Date.now()-1h is never yesterday during 00:00–00:59 UTC.
+    const now = new Date();
+    const todayMorning = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 1);
+    const h = { checks: [{ ts: todayMorning, price: 80, currency: "ZAR" }, ...hist([130, 130]).checks], snaps: [] };
     assert.equal(W.judge(live(100), h).verdict, "Not enough history");
   });
   test("a price from yesterday UTC counts even if it is under 24 hours old", () => {

@@ -512,6 +512,17 @@ function plContext(items, facts, goal, country, q) {
       it.fit = n;
       // Always align shop words with fit (overwrite a wrong "6 person tent" or rules "2" for solo).
       it.search_query = n + " person tent";
+      // Drop avoid/match_any that fight the new size (AI often leaves "avoid: 1 person" with "2 person tent").
+      const fitRe = new RegExp(`^${n}\\s*-?\\s*person$`);
+      it.avoid = (it.avoid || []).filter((w) => !fitRe.test(plNorm(w)));
+      it.match_any = (it.match_any || []).filter((m) => {
+        const cap = plNorm(m).match(/^(\d+)\s*-?\s*person(?:\s+tent)?$/);
+        return !cap || Number(cap[1]) === n;
+      });
+      for (const need of [n + " person tent", "tent"]) {
+        if (!it.match_any.some((m) => plNorm(m) === plNorm(need))) it.match_any.push(need);
+      }
+      it.match_any = it.match_any.slice(0, 5);
     }
     if (plIsFood(it.item) || plIsFood(it.search_query)) {
       const fs = plFoodShops(country).map((s) => s.id);
@@ -711,11 +722,16 @@ async function apiPlanShop(req, env, ctx) {
   }
   finally { clearTimeout(timer); }
   if (status === "slow") {
-    const pending = srchCachePut(key, { ...base, status: "pending", items: [], checked_at: now() }, 20);
-    const fill = run.then((l) => { const items = srchFilter(v.q, shop, l, {}); return srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL); })
-      .catch(() => srchCachePut(key, { ...base, status: "error", items: [], checked_at: now() }, 60));
-    if (ctx && ctx.waitUntil) ctx.waitUntil(Promise.all([pending, fill]).then(() => {}));
-    else { pending.catch(() => {}); fill.catch(() => {}); }
+    // pending then fill (same order as /api/search/shop): never let pending overwrite a settled result.
+    const fill = (async () => {
+      await srchCachePut(key, { ...base, status: "pending", items: [], checked_at: now() }, 20);
+      try {
+        const l = await run;
+        const items = srchFilter(v.q, shop, l, {});
+        await srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL);
+      } catch { await srchCachePut(key, { ...base, status: "error", items: [], checked_at: now() }, 60); }
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(fill); else fill.catch(() => {});
     return json({ ...base, status: "slow", items: [] });
   }
   if (status !== "ok") return json({ ...base, status, items: [], ...(http ? { http } : {}) });
@@ -727,7 +743,7 @@ async function apiPlanShop(req, env, ctx) {
   if (more && Date.now() - t0 < SRCH_TIMEOUT - 3000) {
     let t2 = null;
     try {
-      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
+      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q).catch(() => []), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
       items = srchFilter(v.q, shop, list.concat(l2 || []), Object.assign(info, { loose: more.loose }));
     } catch {} finally { clearTimeout(t2); }
   }

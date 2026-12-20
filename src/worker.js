@@ -207,15 +207,20 @@ function canonicalize(u) {
 // Keys that may hold the same product's saved checks / Wayback copies: with and without www and a
 // trailing slash. Used when reading history so older rows written before slash/www normalisation
 // still join today's check. Query string is kept (a size/SKU choice can be another price).
+// Always includes the exact `canon` string first so an `http://` stored key is never dropped when
+// the https/www/slash variants are generated.
 function historyUrlKeys(canon) {
   const out = new Set();
+  if (canon) out.add(String(canon));
   try {
-    const u = new URL(String(canon).replace(/^http:/i, "https:"));
+    const raw = String(canon);
+    const u = new URL(raw.replace(/^http:/i, "https:"));
     const paths = u.pathname.length > 1 ? [u.pathname.replace(/\/+$/, ""), u.pathname.replace(/\/+$/, "") + "/"] : [u.pathname || "/"];
     const h = stripWww(u.hostname.toLowerCase());
     const q = u.search || "";
-    for (const host of [h, "www." + h]) for (const p of paths) out.add(`https://${host}${p}${q}`);
-  } catch { if (canon) out.add(String(canon)); }
+    const schemes = /^http:/i.test(raw) ? ["http", "https"] : ["https"];
+    for (const scheme of schemes) for (const host of [h, "www." + h]) for (const p of paths) out.add(`${scheme}://${host}${p}${q}`);
+  } catch {}
   return [...out].slice(0, 8);
 }
 
@@ -1151,9 +1156,12 @@ async function apiCheck(req, env, ctx) {
   const ckey = LIVE_CACHE_PREFIX + canonInfo.canon;
   let current = fresh ? null : await cacheGet(env, ckey);
   // A 6 h cache can still hold yesterday's price after UTC midnight; treat that as stale so "today"
-  // and the same-day check save stay honest.
+  // and the same-day check save stay honest. Non-finite checked_at is also stale (never throw).
   const todayUtc = new Date(now()).toISOString().slice(0, 10);
-  if (current && current.checked_at && new Date(current.checked_at).toISOString().slice(0, 10) !== todayUtc) current = null;
+  if (current) {
+    const at = Number(current.checked_at);
+    if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== todayUtc) current = null;
+  }
   let cached = !!current;
   if (!current) {
     current = await getCurrent(canonInfo, v.url.toString(), host);
