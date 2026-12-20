@@ -73,6 +73,21 @@ describe("AGENTIC-1: the number of people goes into the tent search and the pick
     const d = await (await plan(env, "solo camping 2-3 nights near Hermanus")).json();
     assert.equal(d.items[0].fit, 1); assert.equal(d.items[0].search_query, "1 person tent");
   });
+  test("rules-only solo camping uses 1 person tent (not 2)", () => {
+    const { items } = W.plRules("solo camping 2 nights", "ZA");
+    const tent = items.find((x) => /tent/i.test(x.item));
+    assert.ok(tent);
+    assert.equal(tent.search_query, "1 person tent");
+    W.plContext([tent], { people: 1 }, "camping", "ZA", "solo camping 2 nights");
+    assert.equal(tent.fit, 1);
+    assert.equal(tent.search_query, "1 person tent");
+  });
+  test("a wrong AI people count in the tent search is overwritten from facts", () => {
+    const items = [{ item: "tent", search_query: "6 person tent", match_any: ["tent"] }];
+    W.plContext(items, { people: 1 }, "camping", "ZA", "solo camping");
+    assert.equal(items[0].fit, 1);
+    assert.equal(items[0].search_query, "1 person tent");
+  });
 });
 
 describe("AGENTIC-4 and 5: food from food shops, shop words from the goal", () => {

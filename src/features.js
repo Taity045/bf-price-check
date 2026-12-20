@@ -29,20 +29,26 @@ async function ensureFeatureTables(env) {
 function median(a) { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; }
 function historyPoints(hist, ccy, price) {
   const since = now() - HISTORY_DAYS * DAY_MS;
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
   const wb = hist.snaps.filter((s) => s.status === "ok" && s.price).map((s) => ({ t: tsToMs(s.snap_ts), price: s.price, was: s.was, currency: s.currency, kind: "archive" }));
   // Common Crawl copies (src/archive.js): first and last copy of each run of the same price.
-  // The Internet Archive also holds copies of Common Crawl's crawls, so a Common Crawl price on the
-  // same day as an Internet Archive price that matches is the same evidence: count it once.
-  const day = (t) => new Date(t).toISOString().slice(0, 10);
-  const wbSeen = new Set(wb.map((x) => day(x.t) + "|" + x.currency + "|" + x.price));
-  const arch = wb.concat(archivePoints(hist.cc || [], since, price)
-    .filter((p) => !wbSeen.has(day(p.t) + "|" + p.currency + "|" + p.price))
-    .map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, kind: "cc", link: p.link })));
-  const byDay = new Map();
-  for (const c of hist.checks) if (c.price) byDay.set(new Date(c.ts).toISOString().slice(0, 10), { t: c.ts, price: c.price, was: c.was, currency: c.currency, kind: "check" });
-  const all = arch.concat([...byDay.values()]).filter((x) => x.t >= since);
+  const all = wb.concat(
+    archivePoints(hist.cc || [], since, price).map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, kind: "cc", link: p.link })),
+    hist.checks.filter((c) => c.price).map((c) => ({ t: c.ts, price: c.price, was: c.was, currency: c.currency, kind: "check" })),
+  ).filter((x) => x.t >= since);
   const pick = ccy || (all.find((x) => x.currency) || {}).currency;
-  return { pts: all.filter((x) => pick && x.currency === pick).sort((a, b) => a.t - b.t), ccy: pick };
+  // One UTC day is one piece of evidence across sources (same rule as computeShopHistory): prefer a
+  // saved check over an Internet Archive copy over Common Crawl, so a person check + archive copy
+  // on the same day cannot invent a full 3-point verdict.
+  const KIND_RANK = { check: 3, archive: 2, cc: 1 };
+  const byDay = new Map();
+  for (const x of all.filter((p) => pick && p.currency === pick)) {
+    const k = day(x.t);
+    const prev = byDay.get(k);
+    if (!prev || (KIND_RANK[x.kind] || 0) > (KIND_RANK[prev.kind] || 0) || ((KIND_RANK[x.kind] || 0) === (KIND_RANK[prev.kind] || 0) && x.t >= prev.t))
+      byDay.set(k, x);
+  }
+  return { pts: [...byDay.values()].sort((a, b) => a.t - b.t), ccy: pick };
 }
 // With only 1 or 2 older prices we still show real evidence: one older price from the last 6 months
 // that is clearly under the shop's "was" price, or at or under today's price. Never a guess.
@@ -71,7 +77,10 @@ function sparseEvidence(P, W, h, C) {
 function judge(current, hist) {
   let cur = current && current.status === "ok" && current.price && current.currency ? { price: current.price, was: current.was, currency: current.currency } : null;
   const { pts, ccy } = historyPoints(hist, cur && cur.currency, cur && cur.price);
-  let h = pts.filter((x) => x.t < now() - DAY_MS), archived = 0;
+  // "Older" means a previous UTC calendar day (not a rolling 24 h window). Matches same-day check
+  // dedupe and the daily saver's one-check-per-calendar-day design.
+  const today = new Date(now()).toISOString().slice(0, 10);
+  let h = pts.filter((x) => new Date(x.t).toISOString().slice(0, 10) < today), archived = 0;
   if (!cur && ccy && h.length >= 4) { const last = h[h.length - 1]; cur = { price: last.price, was: last.was, currency: ccy }; h = h.slice(0, -1); archived = 1; }
   const out = { verdict: null, n: h.length, pts, archived };
   if (!cur) return out;

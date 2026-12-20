@@ -175,11 +175,13 @@ describe("recordCheck: durable price history", () => {
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checks").get().n, 5);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checks WHERE via IS NULL").get().n, 5, "a person's check (not the daily check)");
   });
-  test("the daily check's statement is not changed", async (t) => {
+  test("the daily check uses the same same-day dedupe as a person check", async (t) => {
     const { env, db } = testDb(t);
     const d = Date.UTC(2026, 10, 27, 8);
-    await W.checkStmt(env, U, cur(d, 499), "daily").run();
-    await W.checkStmt(env, U, cur(d + 60e3, 499), "daily").run();
+    assert.equal((await W.checkStmt(env, U, cur(d, 499), "daily").run()).meta.changes, 1);
+    assert.equal((await W.checkStmt(env, U, cur(d + 60e3, 499), "daily").run()).meta.changes, 0, "same price same day");
+    assert.equal((await W.checkStmt(env, U, cur(d + 120e3, 449), "daily").run()).meta.changes, 1, "new price same day");
+    assert.equal(await W.recordCheck(env, U, cur(d + 180e3, 449)), false, "person check after daily: same price skipped");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checks WHERE via = 'daily'").get().n, 2);
   });
 });

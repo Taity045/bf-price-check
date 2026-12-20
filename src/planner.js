@@ -206,7 +206,8 @@ function plRules(q, country) {
       const people = f.people || 2;
       // one of each per person; with no number of people in the request, one (never a guess that doubles the total)
       const qty = typeof ex.qty === "function" ? ex.qty(f) : ex.qty === "people" ? Math.min(f.people || 1, 6) : ex.qty || 1;
-      return { item, why, search_query: sq.replace("{people}", String(Math.min(Math.max(people, 1) === 1 ? 2 : people, 6))), match_any: any, avoid, required_attributes: [], nice_to_have: ex.nice ? ex.nice(f) : [],
+      // Use the real people count (solo → "1 person tent"). plContext also sets it.fit so plFit ranks the right size.
+      return { item, why, search_query: sq.replace("{people}", String(Math.min(Math.max(people, 1), 6))), match_any: any, avoid, required_attributes: [], nice_to_have: ex.nice ? ex.nice(f) : [],
         price_min: lo, price_max: hi, priority: pri, qty, _takes: ex.takes || [], ...(ex.req ? { required_attributes: ex.req.slice() } : {}) };
     });
   } else {
@@ -509,7 +510,8 @@ function plContext(items, facts, goal, country, q) {
     if (goal === "camping" && /\b(camping mug|camping plate|camping cutlery set)$/.test(plNorm(it.search_query))) it.avoid = [...new Set([...(it.avoid || []), ...PL_NOT_CAMP])];
     if (PL_TENT.test(name) && Number.isInteger(n) && n >= 1 && n <= 12) {
       it.fit = n;
-      if (!/\bperson\b/.test(plNorm(it.search_query))) it.search_query = n + " person tent";
+      // Always align shop words with fit (overwrite a wrong "6 person tent" or rules "2" for solo).
+      it.search_query = n + " person tent";
     }
     if (plIsFood(it.item) || plIsFood(it.search_query)) {
       const fs = plFoodShops(country).map((s) => s.id);
@@ -691,13 +693,14 @@ async function apiPlanShop(req, env, ctx) {
   const base = { shop: shop.id, name: shop.name };
   const key = srchCacheUrl(shop.id, country, v.q);
   const hit = await srchCacheGet(key);
-  if (hit) return json({ ...hit, cached: true });
+  if (hit) return json(hit.status === "pending" ? { ...base, status: "slow", items: [], cached: true } : { ...hit, cached: true });
   if (!isE2E(req, env) && await cmpIpLimited(env, srchIp(req))) return json({ ...base, status: "busy", items: [] }, 429);
   const rb = await cmpRobotsOk(env, shop);
   if (rb === false) { const out = { ...base, status: "robots", items: [], checked_at: now() }; await srchCachePut(key, out, 6 * 3600); return json(out); }
   if (rb === "retry") return json({ ...base, status: "error", items: [] });
   if (await overLimit(env, shop.slow ? "plslow" : "plshop", shop.id, shop.slow ? PL_SLOW_PER_MIN : PL_SHOP_PER_MIN)) return json({ ...base, status: "busy", items: [] });
   let list, status = "ok", timer = null, http = 0;
+  const t0 = Date.now();
   const run = CMP_SEARCH[shop.kind](shop, srchShopQ(v.q));
   try {
     list = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new CmpError("timeout", "slow")), SRCH_TIMEOUT); })]);
@@ -707,11 +710,27 @@ async function apiPlanShop(req, env, ctx) {
     if (status === "blocked") { http = Number((String(e.message || "").match(/\b(403|429|503)\b/) || [])[1]) || 0; console.log(JSON.stringify({ plan_shop_blocked: { shop: shop.id, http } })); }
   }
   finally { clearTimeout(timer); }
-  if (status === "slow" && ctx && ctx.waitUntil) ctx.waitUntil(run.then((l) => { const items = srchFilter(v.q, shop, l, {}); return srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL); }).catch(() => {}));
-  else if (status === "slow") run.catch(() => {});
+  if (status === "slow") {
+    const pending = srchCachePut(key, { ...base, status: "pending", items: [], checked_at: now() }, 20);
+    const fill = run.then((l) => { const items = srchFilter(v.q, shop, l, {}); return srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL); })
+      .catch(() => srchCachePut(key, { ...base, status: "error", items: [], checked_at: now() }, 60));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(Promise.all([pending, fill]).then(() => {}));
+    else { pending.catch(() => {}); fill.catch(() => {}); }
+    return json({ ...base, status: "slow", items: [] });
+  }
   if (status !== "ok") return json({ ...base, status, items: [], ...(http ? { http } : {}) });
   const info = {};
-  const items = srchFilter(v.q, shop, list, info);
+  let items = srchFilter(v.q, shop, list, info);
+  // Same AB-49 recovery as /api/search/shop, so a plan does not cache a thin result that later poisons search.
+  // No second rate-limit tick: this request already counted once above.
+  const more = shop.slow ? null : srchMoreQ(v.q, items);
+  if (more && Date.now() - t0 < SRCH_TIMEOUT - 3000) {
+    let t2 = null;
+    try {
+      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
+      items = srchFilter(v.q, shop, list.concat(l2 || []), Object.assign(info, { loose: more.loose }));
+    } catch {} finally { clearTimeout(t2); }
+  }
   const out = { ...base, status: items.length ? "ok" : "none", items, checked_at: now() };
   if (info.hidden) out.hidden = info.hidden;
   const put = srchCachePut(key, out, SRCH_TTL);
