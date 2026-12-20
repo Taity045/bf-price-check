@@ -18,7 +18,7 @@ const DUNELM = "https://www.dunelm.com/product/teddy-bear-throw-1000162540";
 describe("archive product keys", () => {
   test("same key as the live check; junk link parameters removed", () => {
     assert.equal(W.archiveKey(DUNELM), W.canonicalize(new URL(DUNELM)).canon);
-    assert.equal(W.archiveKey("https://www.lookfantastic.com/p/x-box/11140463/?rctxt=default&affil=thgemail"), "https://www.lookfantastic.com/p/x-box/11140463/");
+    assert.equal(W.archiveKey("https://www.lookfantastic.com/p/x-box/11140463/?rctxt=default&affil=thgemail"), "https://www.lookfantastic.com/p/x-box/11140463");
     assert.equal(W.archiveKey("http://www.wickes.co.uk/Loft-Panels/p/116420?utm_source=x&gclid=1"), "https://www.wickes.co.uk/Loft-Panels/p/116420");
   });
   test("links that pick a size, colour or SKU get no key (their price can differ)", () => {
@@ -33,6 +33,11 @@ describe("archive product keys", () => {
     assert.ok(k.includes("https://www.cyclelab.com/product/3002315-trainer"));
     assert.ok(k.includes("https://cyclelab.com/product/3002315-trainer/"));
     assert.ok(k.length <= 8);
+  });
+  test("SKU / colour links still look up the clean product key for Common Crawl rows", () => {
+    const k = W.archiveLookupKeys(DUNELM + "?defaultSkuId=30808982");
+    assert.ok(k.includes(DUNELM));
+    assert.ok(k.includes("https://dunelm.com/product/teddy-bear-throw-1000162540/"));
   });
   test("the loader uses the worker's key", () => {
     assert.equal(productKey(W, DUNELM + "?utm_source=a"), W.archiveKey(DUNELM));
@@ -200,8 +205,9 @@ describe("archive rows in the history and verdicts", () => {
     const ts = (ms) => new Date(ms).toISOString().replace(/\D/g, "").slice(0, 14);
     const snap = (price) => ({ status: "ok", price, was: null, currency: "GBP", snap_ts: ts(t0) });
     assert.deepEqual(W.historyPoints({ ...h, snaps: [snap(50)] }, "GBP", 75).pts.map((p) => p.kind), ["archive"]);
-    // a different price on the same day is a separate reading: both stay
-    assert.deepEqual(W.historyPoints({ ...h, snaps: [snap(55)] }, "GBP", 75).pts.map((p) => p.kind).sort(), ["archive", "cc"]);
+    // a different price on the same UTC day is still one piece of evidence (prefer Internet Archive)
+    assert.deepEqual(W.historyPoints({ ...h, snaps: [snap(55)] }, "GBP", 75).pts.map((p) => p.kind), ["archive"]);
+    assert.equal(W.historyPoints({ ...h, snaps: [snap(55)] }, "GBP", 75).pts[0].price, 55);
   });
   test("points link to Common Crawl's public index record", () => {
     const p = W.archivePoints([{ ...row(), product_key: DUNELM }], ago(365), 85);

@@ -174,11 +174,34 @@ describe("AB-49: the second shop search", () => {
     assert.deepEqual(d.items.map((x) => x.title), ["Campground Tunnel Tent Grey 6 Person", "Campground Explorer Dome Tent 4 Person", "Campground Kids Play Tent Grey"]);
     assert.equal(d.items[1].near, 1); assert.equal(d.items[2].rank, 2);
   });
+  test("a pending cache entry is returned as slow without starting another shop fetch", async (t) => {
+    const { env } = testDb(t);
+    const store = new Map();
+    const realCaches = globalThis.caches;
+    globalThis.caches = { default: { match: async (k) => (store.has(String(k)) ? new Response(store.get(String(k))) : undefined), put: async (k, r) => { store.set(String(k), await r.text()); } } };
+    t.after(() => { if (realCaches === undefined) delete globalThis.caches; else globalThis.caches = realCaches; });
+    let searches = 0;
+    const real = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (/robots\.txt$/.test(url)) return new Response("User-agent: *\nAllow: /\n", { status: 200 });
+      if (/searches\/products/.test(url)) { searches++; return new Response(JSON.stringify({ sections: { products: { results: [] } } }), { headers: { "content-type": "application/json" } }); }
+      return new Response("not mocked", { status: 599 });
+    };
+    t.after(() => { globalThis.fetch = real; });
+    await W.srchCachePut(W.srchCacheUrl("takealot", "ZA", "kettle"), { shop: "takealot", name: "Takealot", status: "pending", items: [], checked_at: Date.now() }, 20);
+    const r = await worker.fetch(new Request("https://site.test/api/search/shop?q=kettle&c=ZA&shop=takealot", { headers: { "cf-connecting-ip": "198.51.100.13" } }), env, { waitUntil() {} });
+    const d = await r.json();
+    assert.equal(d.status, "slow");
+    assert.equal(d.cached, true);
+    assert.equal(searches, 0);
+  });
 });
 
 describe("AB-49: Loot and Takealot links", () => {
   test("Loot waits longer in the background and reads more products", () => {
     assert.equal(W.cmpShopById("loot").timeout, 25000);
+    assert.equal(W.cmpShopById("loot").slow, true, "Loot robots Crawl-delay: use the slow-shop rate");
     const src = readFileSync(new URL("../../src/compare.js", import.meta.url), "utf8");
     assert.match(src, /timeout: shop\.timeout \|\| 15000/);
   });

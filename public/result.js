@@ -297,27 +297,31 @@ function srcLink(p, short) {
   if (p.kind === "cc") return `<a href="${esc(p.link || "https://commoncrawl.org/")}" target="_blank" rel="noopener" title="Common Crawl's index record for the archived copy of this page">${short ? "Common Crawl" : "web archive copy (Common Crawl)"}</a>`;
   return "our saved check";
 }
-// keep the last check of each day
-function dedupeDays(list) { const m = new Map(); for (const c of list) m.set(new Date(c.t).toISOString().slice(0, 10), c); return [...m.values()]; }
-
+// One UTC day is one piece of evidence across sources (same rule as the Worker historyPoints).
+const KIND_RANK = { check: 3, archive: 2, cc: 1 };
 function points() {
   const cur = curPrice(); const ccy = cur ? cur.currency : null;
-  const dk = (x) => new Date(x.t).toISOString().slice(0, 10) + "|" + x.currency + "|" + x.price;
-  const wbSeen = new Set(state.archive.map(dk));
+  const since = Date.now() - 365 * DAY;
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
   const all = [
     ...state.archive.map((a) => ({ ...a, kind: "archive" })),
-    ...(state.cc || []).filter((a) => !wbSeen.has(dk(a))).map((a) => ({ ...a, kind: "cc" })),
+    ...(state.cc || []).map((a) => ({ ...a, kind: "cc" })),
     ...state.history.checks.map((c) => ({ ...c, kind: "check" })),
-  ].filter((x) => x.price && x.t >= Date.now() - 365 * DAY);
-  // keep one currency only
+  ].filter((x) => x.price && x.t >= since);
   const pick = ccy || all.find((x) => x.currency)?.currency;
   const same = all.filter((x) => pick && x.currency === pick);
-  const pts = same.filter((x) => x.kind === "archive" || x.kind === "cc").concat(dedupeDays(same.filter((x) => x.kind === "check")));
-  pts.sort((a, b) => a.t - b.t);
+  const byDay = new Map();
+  for (const x of same) {
+    const k = day(x.t);
+    const prev = byDay.get(k);
+    if (!prev || (KIND_RANK[x.kind] || 0) > (KIND_RANK[prev.kind] || 0) || ((KIND_RANK[x.kind] || 0) === (KIND_RANK[prev.kind] || 0) && x.t >= prev.t))
+      byDay.set(k, x);
+  }
+  const pts = [...byDay.values()].sort((a, b) => a.t - b.t);
   return { pts, other: all.length - same.length, ccy: pick };
 }
 
-function renderAll() { if (!curPrice()) renderPrices(); renderChart(); renderArchiveNote(); renderVerdict(); renderTable(); renderShareLab(); }
+function renderAll() { if (!curPrice()) renderPrices(); renderChart(); renderArchiveNote(); renderVerdict(); renderTable(); renderShareLab(); if (state) updateSaved(state); }
 
 function setVerdict(cls, big, html) {
   const el = $("verdict");
@@ -357,7 +361,9 @@ function sparseEvidence(P, W, h, C) {
 }
 function renderVerdict() {
   let cur = curPrice(); const { pts, other, ccy } = points();
-  let hist = pts.filter((x) => x.t < Date.now() - DAY);
+  // Older = previous UTC calendar day (matches the Worker judge and same-day check dedupe).
+  const today = new Date().toISOString().slice(0, 10);
+  let hist = pts.filter((x) => new Date(x.t).toISOString().slice(0, 10) < today);
   let archivedAt = null;
   if (!cur?.currency && !state.manual && ccy && hist.length >= 4) {
     const last = hist[hist.length - 1];
@@ -450,7 +456,9 @@ function renderChart() {
   const t1 = Date.now(), t0 = t1 - 365 * DAY;
   const all = pts.map((p) => ({ ...p }));
   if (cur) all.push({ t: t1, price: cur.price, kind: "now", was: cur.was });
-  $("cnt").textContent = `${pts.length} price${pts.length === 1 ? "" : "s"}`;
+  // Count every drawn point (older history + today's price when shown). Clear a stale tip from a prior draw.
+  $("cnt").textContent = `${all.length} price${all.length === 1 ? "" : "s"}`;
+  const tip = $("tip"); if (tip) tip.textContent = "";
   const ys = all.map((p) => p.price); if (cur && cur.was) ys.push(cur.was);
   if (!ys.length) { $("chart").innerHTML = `<div class="small" style="padding:36px 0;text-align:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">No prices to draw yet.</div>`; return; }
   let lo = Math.min(...ys), hi = Math.max(...ys); if (hi === lo) { hi *= 1.1; lo *= 0.9; }
@@ -668,7 +676,13 @@ function renderSaveBtn() {
   $("saveLab").textContent = on ? "Saved" : "Save"; $("save").setAttribute("aria-pressed", on ? "true" : "false");
 }
 // A check of a saved product: its real price is the last checked price on the Saved page.
-function updateSaved(st) { const p = realPrice(); P.noteCheck(st.url, st.canonical, p && p.price, p && p.currency, st.verdict && st.verdict.med); renderSavedCount(); }
+function updateSaved(st) {
+  const p = realPrice();
+  // Prefer the client verdict's usual price (updates as archive copies load) over the initial /api/check med.
+  const med = (st.v && st.v.med != null) ? st.v.med : (st.verdict && st.verdict.med);
+  P.noteCheck(st.url, st.canonical, p && p.price, p && p.currency, med);
+  renderSavedCount();
+}
 $("save").addEventListener("click", () => {
   if (!state) return;
   const p = realPrice(), c = state.current || {};

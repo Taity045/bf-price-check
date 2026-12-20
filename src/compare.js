@@ -28,7 +28,8 @@ const CMP_MAX_DETAILS = 3;            // product-detail reads per shop per produ
 // Shops we can search. kind = how we search; sells = kinds of products (see cmpCategory); brands = brand-only shops.
 const CMP_SHOPS = [
   { id: "takealot", name: "Takealot", cur: "ZAR", hosts: ["takealot.com"], kind: "takealot", sells: ["*"] },
-  { id: "loot", name: "Loot", cur: "ZAR", hosts: ["loot.co.za"], kind: "loot", base: "https://www.loot.co.za", timeout: 25000, sells: ["*"] },   // AB-49: often slower than 15 s (it goes on in the background)
+  // Crawl-delay: 10 in robots.txt — use the slow-shop rate (CMP_SLOW_PER_MIN) so we do not stampede Loot.
+  { id: "loot", name: "Loot", cur: "ZAR", hosts: ["loot.co.za"], kind: "loot", base: "https://www.loot.co.za", timeout: 25000, slow: true, sells: ["*"] },   // AB-49: often slower than 15 s (it goes on in the background)
   { id: "evetech", name: "Evetech", cur: "ZAR", hosts: ["evetech.co.za"], kind: "evetech", base: "https://www.evetech.co.za", sells: ["computer", "electronics"] },
   { id: "computermania", name: "Computer Mania", cur: "ZAR", hosts: ["computermania.co.za"], kind: "shopify", base: "https://computermania.co.za", sells: ["computer", "electronics", "appliances"] },
   { id: "matrix", name: "Matrix Warehouse", cur: "ZAR", hosts: ["matrixwarehouse.co.za"], kind: "shopify", base: "https://matrixwarehouse.co.za", sells: ["computer", "electronics"] },
