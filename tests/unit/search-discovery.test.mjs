@@ -29,7 +29,8 @@ test("unrecognised names use the general marketplaces only (the #72 rule; #73 al
   for (const q of ["2 person tent", "sleeping bags", "tarp", "camping chair", "cooler box 30l"]) {
     const p = W.srchPlan(q, "ZA");
     assert.equal(p.category, "camping", q);
-    assert.deepEqual(p.shops.map(s => s.id), ["takealot", "loot", "bash", "ow", "swh"]);   // ow, swh: the outdoor shop index
+    // Loot is slow (Crawl-delay): fast shops first, then Loot. ow/swh: outdoor shop index.
+    assert.deepEqual(p.shops.map(s => s.id), ["takealot", "bash", "ow", "swh", "loot"]);
     for (const name of ["Game", "Makro"]) {
       assert.ok(p.notSearched.some(s => s.name === name), name);
     }

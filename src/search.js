@@ -718,7 +718,8 @@ async function apiSearchShop(req, env, ctx) {
   const base = { shop: shop.id, name: shop.name };
   const key = srchCacheUrl(shop.id, country, v.q);
   const hit = await srchCacheGet(key);
-  if (hit) return json({ ...hit, cached: true });
+  // A short "pending" entry means another visitor already started this shop: treat it as slow so we do not stampede.
+  if (hit) return json(hit.status === "pending" ? { ...base, status: "slow", items: [], cached: true } : { ...hit, cached: true });
   if (!isE2E(req, env) && await cmpIpLimited(env, srchIp(req))) return json({ ...base, status: "busy", items: [] }, 429);
   const rb = await cmpRobotsOk(env, shop);
   if (rb === false) { const out = { ...base, status: "robots", items: [], checked_at: now() }; await srchCachePut(key, out, 6 * 3600); return json(out); }
@@ -733,9 +734,20 @@ async function apiSearchShop(req, env, ctx) {
     list = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new CmpError("timeout", "slow")), SRCH_TIMEOUT); })]);
   } catch (e) { status = e instanceof CmpError && e.kind === "blocked" ? "blocked" : e instanceof CmpError && e.kind === "slow" ? "slow" : "error"; }
   finally { clearTimeout(timer); }
-  if (status === "slow" && ctx && ctx.waitUntil) {
-    ctx.waitUntil(run.then((l) => { const items = srchFilter(v.q, shop, l, {}); return srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL); }).catch(() => {}));
-  } else if (status === "slow") run.catch(() => {});
+  if (status === "slow") {
+    // Write pending first, then fill: a concurrent Promise.all let fill finish before pending and
+    // overwrite ok/none/error with pending for 20 s when run settled just after the timeout.
+    const fill = (async () => {
+      await srchCachePut(key, { ...base, status: "pending", items: [], checked_at: now() }, 20);
+      try {
+        const l = await run;
+        const items = srchFilter(v.q, shop, l, {});
+        await srchCachePut(key, { ...base, status: items.length ? "ok" : "none", items, checked_at: now() }, SRCH_TTL);
+      } catch { await srchCachePut(key, { ...base, status: "error", items: [], checked_at: now() }, 60); }
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(fill); else fill.catch(() => {});
+    return json({ ...base, status: "slow", items: [] });
+  }
   if (status !== "ok") return json({ ...base, status, items: [] });
   const info = {};
   let items = srchFilter(v.q, shop, list, info);
@@ -745,7 +757,7 @@ async function apiSearchShop(req, env, ctx) {
   if (more && Date.now() - t0 < SRCH_TIMEOUT - 3000 && !(await cmpShopBusy(env, shop))) {
     let t2 = null;
     try {
-      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
+      const l2 = await Promise.race([CMP_SEARCH[shop.kind](shop, more.q).catch(() => []), new Promise((_, no) => { t2 = setTimeout(() => no(new CmpError("timeout", "slow")), Math.max(1000, SRCH_TIMEOUT - (Date.now() - t0))); })]);
       items = srchFilter(v.q, shop, list.concat(l2 || []), Object.assign(info, { loose: more.loose }));
     } catch {} finally { clearTimeout(t2); }
   }

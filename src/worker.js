@@ -176,7 +176,8 @@ const TRACKING = /^(utm_.*|gclid|gclsrc|dclid|fbclid|msclkid|mc_cid|mc_eid|srslt
 function canonicalize(u) {
   const c = new URL(u.toString());
   c.hash = "";
-  const host = c.hostname.toLowerCase();
+  c.hostname = c.hostname.toLowerCase();
+  const host = c.hostname;
   // Amazon: the ASIN identifies the product (variants have their own ASIN), so the query is dropped.
   if (/(^|\.)amazon\./.test(host)) {
     const m = c.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/asin)\/([A-Z0-9]{10})(?:\/|$)/i);
@@ -197,9 +198,30 @@ function canonicalize(u) {
     const m = c.pathname.match(/\/_\/(A-[0-9A-Za-z]+)/);
     if (m) return { canon: `https://www.woolworths.co.za/prod/_/${m[1]}${c.search}`, kind: "woolworths" };
   }
+  // Drop a trailing slash (except "/") so the same page is not stored under two keys.
+  if (c.pathname.length > 1) c.pathname = c.pathname.replace(/\/+$/, "");
   let s = c.toString();
   if (s.endsWith("?")) s = s.slice(0, -1);
   return { canon: s, kind: "generic" };
+}
+// Keys that may hold the same product's saved checks / Wayback copies: with and without www and a
+// trailing slash. Used when reading history so older rows written before slash/www normalisation
+// still join today's check. Query string is kept (a size/SKU choice can be another price).
+// Always includes the exact `canon` string first so an `http://` stored key is never dropped when
+// the https/www/slash variants are generated.
+function historyUrlKeys(canon) {
+  const out = new Set();
+  if (canon) out.add(String(canon));
+  try {
+    const raw = String(canon);
+    const u = new URL(raw.replace(/^http:/i, "https:"));
+    const paths = u.pathname.length > 1 ? [u.pathname.replace(/\/+$/, ""), u.pathname.replace(/\/+$/, "") + "/"] : [u.pathname || "/"];
+    const h = stripWww(u.hostname.toLowerCase());
+    const q = u.search || "";
+    const schemes = /^http:/i.test(raw) ? ["http", "https"] : ["https"];
+    for (const scheme of schemes) for (const host of [h, "www." + h]) for (const p of paths) out.add(`${scheme}://${host}${p}${q}`);
+  } catch {}
+  return [...out].slice(0, 8);
 }
 
 // ---------- page parsing ----------
@@ -984,16 +1006,19 @@ async function softWrite(what, fn, fallback = undefined) {
   }
 }
 // via: null for a check a person asked for, "daily" for the scheduled check.
-const checkStmt = (env, canon, cur, via = null) => env.DB.prepare("INSERT INTO checks (url, ts, price, was, currency, source, title, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(canon, cur.checked_at, cur.price, cur.was || null, cur.currency || null, cur.source || null, cur.title || null, via);
-// A person's check (or a compare match) saves a price row, but not when the same price (same was price
-// and currency) is already saved for this page on the same UTC day: one row a day says the same thing,
-// and a busy day must not spend D1 rows written on copies. A new price is always saved.
+// Same-day dedupe for both: one row a day for the same price/was/currency is enough evidence, and a
+// busy day (person check then daily, or a daily retry) must not spend D1 rows on copies. A new price
+// the same day is always saved.
+const checkStmt = (env, canon, cur, via = null) => {
+  const day0 = Math.floor(cur.checked_at / 864e5) * 864e5;
+  return env.DB.prepare(`INSERT INTO checks (url, ts, price, was, currency, source, title, via)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM checks WHERE url = ? AND ts >= ? AND ts < ? AND price = ? AND was IS ? AND currency IS ?)`)
+    .bind(canon, cur.checked_at, cur.price, cur.was || null, cur.currency || null, cur.source || null, cur.title || null, via, canon, day0, day0 + 864e5, cur.price, cur.was || null, cur.currency || null);
+};
+// A person's check (or a compare match) saves a price row with the same same-day rule as checkStmt.
 async function recordCheck(env, canon, cur) {
   if (!cur.price) return false;
-  const day0 = Math.floor(cur.checked_at / 864e5) * 864e5;
-  const r = await env.DB.prepare(`INSERT INTO checks (url, ts, price, was, currency, source, title, via)
-    SELECT ?, ?, ?, ?, ?, ?, ?, NULL WHERE NOT EXISTS (SELECT 1 FROM checks WHERE url = ? AND ts >= ? AND ts < ? AND price = ? AND was IS ? AND currency IS ?)`)
-    .bind(canon, cur.checked_at, cur.price, cur.was || null, cur.currency || null, cur.source || null, cur.title || null, canon, day0, day0 + 864e5, cur.price, cur.was || null, cur.currency || null).run();
+  const r = await checkStmt(env, canon, cur, null).run();
   return !!(r && r.meta && r.meta.changes);
 }
 // A product someone checked: it joins the daily price saving (seed = 0, before the seed list).
@@ -1027,9 +1052,12 @@ async function storedHistory(env, canon) {
   const since = now() - HISTORY_DAYS * 864e5;
   // Old page-data rows did not retain the unit, so their amounts cannot be rescaled reliably.
   // Saved checks, Wayback copies and Common Crawl rows (src/archive.js), read from D1 at the same time.
+  // checks / snaps: look up www and trailing-slash forms so history written under an older key still joins.
+  const keys = historyUrlKeys(canon);
+  const ph = keys.map(() => "?").join(", ");
   const [checks, snaps, cc] = await Promise.all([
-    env.DB.prepare("SELECT ts, price, was, currency FROM checks WHERE url = ? AND ts >= ? AND source IS NOT 'page-data' ORDER BY ts").bind(canon, since).all(),
-    env.DB.prepare("SELECT snap_ts, orig, price, was, currency, status FROM product_snaps WHERE url = ? AND snap_ts >= ? AND status NOT IN ('pending', 'retry')").bind(canon, ymd(new Date(since))).all(),
+    env.DB.prepare(`SELECT ts, price, was, currency FROM checks WHERE url IN (${ph}) AND ts >= ? AND source IS NOT 'page-data' ORDER BY ts`).bind(...keys, since).all(),
+    env.DB.prepare(`SELECT snap_ts, orig, price, was, currency, status FROM product_snaps WHERE url IN (${ph}) AND snap_ts >= ? AND status NOT IN ('pending', 'retry')`).bind(...keys, ymd(new Date(since))).all(),
     archiveRows(env, archiveLookupKeys(canon), since),
   ]);
   return { checks: checks.results || [], snaps: snaps.results || [], cc };
@@ -1127,6 +1155,13 @@ async function apiCheck(req, env, ctx) {
   const fresh = params.get("fresh") === "1";
   const ckey = LIVE_CACHE_PREFIX + canonInfo.canon;
   let current = fresh ? null : await cacheGet(env, ckey);
+  // A 6 h cache can still hold yesterday's price after UTC midnight; treat that as stale so "today"
+  // and the same-day check save stay honest. Non-finite checked_at is also stale (never throw).
+  const todayUtc = new Date(now()).toISOString().slice(0, 10);
+  if (current) {
+    const at = Number(current.checked_at);
+    if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== todayUtc) current = null;
+  }
   let cached = !!current;
   if (!current) {
     current = await getCurrent(canonInfo, v.url.toString(), host);
