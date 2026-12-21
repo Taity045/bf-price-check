@@ -73,9 +73,20 @@ describe("verdict", () => {
     assert.equal(j.archived, 1);
     assert.ok(j.verdict);
   });
-  test("prices from the last 24 hours do not count as history", () => {
-    const h = { checks: [{ ts: Date.now() - 3600e3, price: 80, currency: "ZAR" }, ...hist([130, 130]).checks], snaps: [] };
+  test("prices from today (UTC) do not count as older history", () => {
+    // Pin to today's UTC morning so Date.now()-1h is never yesterday during 00:00–00:59 UTC.
+    const now = new Date();
+    const todayMorning = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 1);
+    const h = { checks: [{ ts: todayMorning, price: 80, currency: "ZAR" }, ...hist([130, 130]).checks], snaps: [] };
     assert.equal(W.judge(live(100), h).verdict, "Not enough history");
+  });
+  test("a price from yesterday UTC counts even if it is under 24 hours old", () => {
+    // 23 h ago can still be the previous UTC calendar day near midnight; that day is older evidence.
+    const y = new Date(); y.setUTCHours(0, 0, 0, 0);
+    const yesterday = y.getTime() - 3600e3; // 23:00 previous UTC day
+    const h = { checks: [{ ts: yesterday, price: 100, currency: "ZAR" }, { ts: ago(10), price: 100, currency: "ZAR" }, { ts: ago(20), price: 100, currency: "ZAR" }], snaps: [] };
+    assert.equal(W.judge(live(100), h).n, 3);
+    assert.equal(W.judge(live(100), h).verdict, "Same old price");
   });
   test("several checks on the same day count once", () => {
     const t = ago(5);

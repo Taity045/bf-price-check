@@ -73,6 +73,38 @@ describe("AGENTIC-1: the number of people goes into the tent search and the pick
     const d = await (await plan(env, "solo camping 2-3 nights near Hermanus")).json();
     assert.equal(d.items[0].fit, 1); assert.equal(d.items[0].search_query, "1 person tent");
   });
+  test("rules-only solo camping uses 1 person tent (not 2)", () => {
+    const { items } = W.plRules("solo camping 2 nights", "ZA");
+    const tent = items.find((x) => /tent/i.test(x.item));
+    assert.ok(tent);
+    assert.equal(tent.search_query, "1 person tent");
+    W.plContext([tent], { people: 1 }, "camping", "ZA", "solo camping 2 nights");
+    assert.equal(tent.fit, 1);
+    assert.equal(tent.search_query, "1 person tent");
+  });
+  test("a wrong AI people count in the tent search is overwritten from facts", () => {
+    const items = [{ item: "tent", search_query: "6 person tent", match_any: ["tent"] }];
+    W.plContext(items, { people: 1 }, "camping", "ZA", "solo camping");
+    assert.equal(items[0].fit, 1);
+    assert.equal(items[0].search_query, "1 person tent");
+  });
+  test("AI tent with conflicting avoid/match_any is cleaned for the real people count", () => {
+    const items = [{
+      item: "2 person tent",
+      search_query: "2 person tent",
+      match_any: ["2 person tent", "2-person tent"],
+      avoid: ["1 person", "3 person", "pegs"],
+    }];
+    W.plContext(items, { people: 1 }, "camping", "ZA", "solo camping 2 nights");
+    assert.equal(items[0].fit, 1);
+    assert.equal(items[0].search_query, "1 person tent");
+    assert.ok(!items[0].avoid.some((w) => /1\s*-?\s*person/i.test(w)), "1 person removed from avoid: " + items[0].avoid);
+    assert.ok(items[0].avoid.includes("pegs"));
+    assert.ok(items[0].avoid.includes("3 person"));
+    assert.ok(!items[0].match_any.some((m) => /^2\s*-?\s*person/i.test(m)), "2 person phrases dropped from match_any");
+    assert.ok(items[0].match_any.some((m) => W.plNorm(m) === "tent" || W.plNorm(m) === "1 person tent"), String(items[0].match_any));
+    assert.ok(W.plMatch(items[0], row("Ultralight Tent 1 Person", 1200)).ok, "a 1 person tent must match after the clean-up");
+  });
 });
 
 describe("AGENTIC-4 and 5: food from food shops, shop words from the goal", () => {

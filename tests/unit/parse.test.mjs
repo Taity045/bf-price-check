@@ -209,6 +209,10 @@ describe("canonical product links", () => {
   test("tracking parameters are dropped and the rest sorted", () => {
     assert.equal(canon("https://shop.co.uk/p?size=9&utm_campaign=bf&colour=red#reviews").canon, "https://shop.co.uk/p?colour=red&size=9");
   });
+  test("trailing slash is dropped so history keys do not split", () => {
+    assert.equal(canon("https://www.dunelm.com/product/duvet-1/").canon, "https://www.dunelm.com/product/duvet-1");
+    assert.equal(canon("https://WWW.Dunelm.com/product/duvet-1").canon, "https://www.dunelm.com/product/duvet-1");
+  });
 });
 
 describe("shop list", () => {

@@ -139,4 +139,29 @@ describe("planner: /api/plan/shop", () => {
     assert.match(rj, /await plRun\(items, \{/);
     assert.match(pp, /if \(!\(x\.res && x\.res\.pick\)\) for \(const shop of \(x\.it\.shops \|\| \{\}\)\.special \|\| \[\]\)/);
   });
+  test("a run that settles just after timeout never ends as pending in the plan-shop cache", async (t) => {
+    const { env } = setup(t);
+    const store = new Map();
+    const realCaches = globalThis.caches;
+    globalThis.caches = { default: { match: async (k) => (store.has(String(k)) ? new Response(store.get(String(k))) : undefined), put: async (k, r) => { store.set(String(k), await r.text()); } } };
+    t.after(() => { if (realCaches === undefined) delete globalThis.caches; else globalThis.caches = realCaches; });
+    const real = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (/\/robots\.txt$/.test(url)) return new Response("User-agent: *\nAllow: /\n", { status: 200 });
+      if (/searches\/products/.test(url)) {
+        await new Promise((r) => setTimeout(r, W.SRCH_TIMEOUT + 30));
+        return Response.json(take([["Adult Road Bike Helmet", 599]]));
+      }
+      return new Response("not mocked", { status: 599 });
+    };
+    t.after(() => { globalThis.fetch = real; });
+    const waits = [];
+    const r = await worker.fetch(new Request("https://eish.veldwire.com/api/plan/shop?q=bike+helmet&c=ZA&shop=takealot", { headers: { "cf-connecting-ip": "203.0.113.51" } }), env, { waitUntil: (p) => waits.push(p) });
+    assert.equal((await r.json()).status, "slow");
+    await Promise.all(waits);
+    const cached = JSON.parse(store.get(W.srchCacheUrl("takealot", "ZA", "bike helmet")));
+    assert.notEqual(cached.status, "pending");
+    assert.ok(cached.status === "ok" || cached.status === "none", cached.status);
+  });
 });
