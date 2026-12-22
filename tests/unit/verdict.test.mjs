@@ -134,7 +134,8 @@ describe("90-day 'was' price rule", () => {
 describe("public verdict", () => {
   test("only public fields", () => {
     const p = W.publicVerdict(W.judge(live(100), hist([120, 110, 100])));
-    assert.deepEqual(Object.keys(p).sort(), ["currency", "low", "low_t", "med", "n", "price", "verdict", "was"]);
+    assert.deepEqual(Object.keys(p).sort(), ["currency", "low", "low90", "low90_status", "low90_t", "low_t", "med", "n", "price", "signals", "verdict", "was"]);
+    assert.ok(p.signals && p.signals.low90 && p.signals.fake_special);
     assert.equal(W.publicVerdict({ verdict: null }), null);
   });
   test("median", () => {

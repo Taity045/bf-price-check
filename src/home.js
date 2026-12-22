@@ -13,6 +13,7 @@ const HOME_FLYER = 12;                  // flyer deals in the answer (at most)
 const HOME_PER_SHOP = 8;                // flyer deals per shop (so one shop does not fill the list)
 const HOME_CACHE_URL = "https://home-deals.cache/v2";
 const HOME_LABEL = { "Real deal": "Lowest price we found", "Decent deal": "Lower than usual" };
+const HOME_LOW90 = "Verified 90-day low";
 let HOME_MEM = null;                    // { at, exp, val }
 
 const homeCc = (cur) => (cur === "ZAR" ? "ZA" : cur === "GBP" ? "GB" : null);
@@ -23,7 +24,7 @@ async function homeDrops(env, t = now()) {
   if (!env || !env.DB) return [];
   try {
     const r = await env.DB.prepare(`SELECT v.url AS url, v.host AS host, v.title AS title, v.verdict AS verdict, v.price AS price, v.currency AS currency,
-        v.low AS low, v.med AS med, v.n AS n, tr.last_checked AS checked
+        v.low AS low, v.med AS med, v.n AS n, tr.last_checked AS checked, v.low90_status AS low90_status, v.low90 AS low90, v.low90_t AS low90_t, v.fake_special AS fake_special
       FROM verdicts v JOIN tracked tr ON tr.url = v.url
       WHERE v.verdict IN ('Real deal', 'Decent deal') AND COALESCE(v.archived, 0) = 0 AND v.price > 0 AND v.med > v.price
         AND v.currency IN ('ZAR', 'GBP') AND v.title IS NOT NULL AND v.title != ''
@@ -38,8 +39,11 @@ function homeDropItem(x) {
   if (!cc || !label || !(x.price > 0) || !(x.med > x.price)) return null;
   let shop = x.host;
   try { shop = shopName(x.host); } catch {}
+  const low90 = x.low90_status === "verified";
   return { kind: "drop", cc, shop, title: String(x.title).slice(0, 140), price: x.price, currency: x.currency, label,
-    good: x.verdict === "Real deal", usual: homeRound(x.med), saving: homeRound(x.med - x.price), pct: Math.round(((x.med - x.price) / x.med) * 100),
+    low90, low90_price: low90 ? x.low90 : null, low90_t: low90 ? x.low90_t : null,
+    fake_special: x.fake_special === "suspected",
+    good: x.verdict === "Real deal" || low90, usual: homeRound(x.med), saving: homeRound(x.med - x.price), pct: Math.round(((x.med - x.price) / x.med) * 100),
     n: x.n || 0, checked: x.checked, url: x.url, href: "/?u=" + encodeURIComponent(x.url) };
 }
 
@@ -139,9 +143,11 @@ function homeBar(x) {
 }
 function homeCard(x, t) {
   const e = escHtml, m = (v) => e(homeMoney(v, x.currency));
-  const meta = `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}`;
+  const low90tag = x.low90 ? `<span class="dtag ok">${e(HOME_LOW90)}</span>` : "";
+  const when90 = x.low90 && x.low90_t ? ` · 90-day low since ${new Date(x.low90_t).toISOString().slice(0, 10)}` : "";
+  const meta = `Usual price ${m(x.usual)} · <b>Save ${m(x.saving)}</b><br>From ${x.n} older prices · ${homeAgo(x.checked, t)}${when90}`;
   return `<a class="dcard" href="${e(x.href)}" data-kind="${x.kind}"><span class="dshop">${e(x.shop)}${x.cc === "GB" ? " · UK" : ""}</span>`
-    + `<span class="dtag">${e(x.label)}</span><b class="dtitle">${e(x.title)}</b>${homeBar(x)}<span class="dprice num">${m(x.price)}</span><span class="dmeta">${meta}</span></a>`;
+    + `<span class="dtag">${e(x.label)}</span>${low90tag}<b class="dtitle">${e(x.title)}</b>${homeBar(x)}<span class="dprice num">${m(x.price)}</span><span class="dmeta">${meta}</span></a>`;
 }
 // AB-48: a heart (Save) on a price-drop card: the page keeps the product in this browser only (localStorage).
 // Flyer deals have no product page to check again, so they have no heart. The page sets the pressed state.

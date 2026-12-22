@@ -610,6 +610,7 @@ html.sv #savedView{display:block!important}
       <li>We save product links and prices to show price history.</li>
       <li>We do not save who you are: no accounts, no names, no tracking cookies. Cloudflare Web Analytics counts visits without cookies. Saved products, saved lists and recent searches stay on your phone or computer.</li>
       <li>We keep an email only if you type it into a form yourself.</li>
+      <li>We separate likely bots and scrapers from real browsers using the request’s user-agent, normal browser headers, and Cloudflare bot signals when Cloudflare sends them. We keep daily totals only. This is not a profile of you.</li>
     </ul>
 <!--COUNTS-->
   </section>
@@ -925,6 +926,8 @@ $("f").addEventListener("submit", (e) => {
 });
 
 function mCount(n) { try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", n); } catch {} }
+// One cookieless beacon when the page script runs: separates HTML scrapers from real browsers.
+try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", "js_alive"); } catch {}
 function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.remove("hidden"); }
 
 // The result view lives in /result.*.js (public/result.js). It loads when someone starts to type or
