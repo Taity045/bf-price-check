@@ -321,7 +321,7 @@ async function verifyTurnstile(env, token, ip) {
     return !!d.success;
   } catch { return false; }
 }
-const BAD_UA = /bot\b|bot\/|crawl|spider|slurp|scrapy|python-requests|python-urllib|aiohttp|httpx|go-http-client|wget|libwww|java\/|okhttp|headless|puppeteer|playwright|phantom|curl\/|wget/i;
+const BAD_UA = /bot\b|bot\/|crawl|spider|slurp|scrapy|python-requests|python-urllib|aiohttp|httpx|go-http-client|wget|libwww|java\/|okhttp/i;
 // Light checks for the API: no empty or scraper user agents, and no calls from other websites' pages.
 function apiGuard(req) {
   const ua = req.headers.get("user-agent") || "";

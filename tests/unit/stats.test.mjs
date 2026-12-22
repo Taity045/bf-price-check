@@ -66,8 +66,8 @@ describe("stats helpers", () => {
     assert.equal(cls({ "accept-language": "en-ZA" }).tier, "human");
     assert.equal(cls({}).tier, "suspect");
     assert.equal(cls({ "accept-language": "en" }, { botManagement: { verifiedBot: true, score: 99 } }).tier, "bot");
-    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 10 } }).tier, "bot");
-    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 40 } }).tier, "suspect");
+    // wrangler dev reports score 1 for every request; do not treat that as a bot.
+    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 1, verifiedBot: false } }).tier, "human");
     assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 90 } }).tier, "human");
   });
   test("Access team name accepts the short name or the full domain only", () => {
@@ -116,6 +116,10 @@ describe("counting page views (cookieless)", () => {
     assert.equal(c["hit:"], 2);
     assert.equal(c["pv:"], undefined);
     assert.equal(c["visitors:"], undefined);
+  });
+  test("apiGuard still allows HeadlessChrome so CI and in-app browsers are not 403ed", () => {
+    const r = W.apiGuard(new Request("https://eish.veldwire.com/api/request", { method: "POST", headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.6099.0 Safari/537.36", origin: "https://eish.veldwire.com" } }));
+    assert.equal(r, null);
   });
   test("Mozilla UA without Accept-Language is suspect, not a visitor", async (t) => {
     const { db, env } = testDb(t);
