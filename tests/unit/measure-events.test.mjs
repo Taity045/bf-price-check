@@ -8,13 +8,14 @@ import { testDb } from "../helpers/db.mjs";
 
 const KEY = "m".repeat(20) + "0123456789abcdef0123";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const HUMAN = { "user-agent": UA, "accept-language": "en-ZA,en;q=0.9" };
 const PAGE_EVENTS = ["route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save"];
 function setup(t, extra = {}) {
   const { db, env } = testDb(t);
   Object.assign(env, { AGG_STATS_KEY: KEY }, extra);
   W.memCacheReset(); t.after(() => W.memCacheReset());
   const waits = [], ctx = { waitUntil: (p) => waits.push(p) };
-  const call = async (path, { headers = {}, method = "GET", body } = {}) => { const r = await worker.fetch(new Request("https://eish.veldwire.com" + path, { method, body, headers: { "user-agent": UA, ...headers } }), env, ctx); await Promise.all(waits.splice(0)); return r; };
+  const call = async (path, { headers = {}, method = "GET", body } = {}) => { const r = await worker.fetch(new Request("https://eish.veldwire.com" + path, { method, body, headers: { ...HUMAN, ...headers } }), env, ctx); await Promise.all(waits.splice(0)); return r; };
   const beacon = (name, headers = {}) => call("/api/m", { method: "POST", body: name, headers: { origin: "https://eish.veldwire.com", ...headers } });
   const n = (metric, key) => (db.prepare("SELECT SUM(n) AS n FROM m_counts WHERE metric = ? AND key = ?").get(metric, key) || {}).n || 0;
   return { db, env, ctx, waits, call, beacon, n };
@@ -22,12 +23,14 @@ function setup(t, extra = {}) {
 
 describe("measure: the allowlist", () => {
   test("every new page event is allowed and stored as one daily event count; plan_run is server-only", async (t) => {
-    assert.deepEqual(W.M_MEASURE, ["plan_run", ...PAGE_EVENTS]);
-    for (const k of PAGE_EVENTS) assert.ok(W.M_EVENTS.includes(k) && !W.M_CLICKS.includes(k), k);
+    assert.deepEqual(W.M_MEASURE, ["plan_run", ...PAGE_EVENTS, "js_alive"]);
+    for (const k of [...PAGE_EVENTS, "js_alive"]) assert.ok(W.M_EVENTS.includes(k) && !W.M_CLICKS.includes(k), k);
     assert.ok(!W.M_EVENTS.includes("plan_run"), "the page cannot send plan_run");
     const { beacon, n } = setup(t);
     for (const k of PAGE_EVENTS) assert.equal((await beacon(k)).status, 204);
+    assert.equal((await beacon("js_alive")).status, 204);
     for (const k of PAGE_EVENTS) assert.equal(n("event", k), 1, k);
+    assert.equal(n("event", "js_alive"), 1);
     for (const b of ["plan_run", "route_search iphone 16", "route_searchx", "deal_open https://x", "example_chip 2"]) assert.equal((await beacon(b)).status, 204);
     assert.equal(n("event", "plan_run"), 0); assert.equal(n("event", "route_search"), 1); assert.equal(n("event", "deal_open"), 1); assert.equal(n("event", "example_chip"), 1);
     assert.equal((await beacon("route_goal", { "user-agent": "curl/8.0" })).status, 204);
@@ -35,10 +38,10 @@ describe("measure: the allowlist", () => {
   });
   test("every count name in the page script is allowed by the worker, and the page sends no words with it", () => {
     const html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
-    const sent = new Set([...html.matchAll(/"((?:route|example|deal|pick|plan)_[a-z]+)"/g)].map((m) => m[1]));
-    for (const k of ["route_link", "route_override", "example_chip", "deal_open", "pick_history"]) assert.ok(sent.has(k), k);
+    const sent = new Set([...html.matchAll(/"((?:route|example|deal|pick|plan|js)_[a-z]+)"/g)].map((m) => m[1]));
+    for (const k of ["route_link", "route_override", "example_chip", "deal_open", "pick_history", "js_alive"]) assert.ok(sent.has(k), k);
     assert.ok(/mCount\("route_" \+ routeOf\(v\)\)/.test(html) && ["goal", "picks", "search"].every((r) => html.includes(`"${r}"`)));
-    for (const k of sent) if (/^(route|example|deal|pick)_/.test(k)) assert.ok(W.M_EVENTS.includes(k), k);
+    for (const k of sent) if (/^(route|example|deal|pick|js)_/.test(k)) assert.ok(W.M_EVENTS.includes(k), k);
     assert.ok(!/mCount\([^)"]*\+ *(v|q)\b/.test(html) && !/sendBeacon\("\/api\/m", *[^")]*\+/.test(html), "only fixed names go to /api/m");
   });
 });
@@ -46,7 +49,7 @@ describe("measure: the allowlist", () => {
 describe("measure: plan_run (server count)", () => {
   test("one count per plan answer (200, made or cached); not for errors, bots or test runs", async (t) => {
     const { db, env, ctx, waits, n } = setup(t);
-    const tap = async (res, ua = UA, h = {}) => { W.statsTap(new Request("https://eish.veldwire.com/api/plan?q=x", { headers: { "user-agent": ua, ...h } }), env, ctx, "plan", res); await Promise.all(waits.splice(0)); };
+    const tap = async (res, ua = UA, h = {}) => { W.statsTap(new Request("https://eish.veldwire.com/api/plan?q=x", { headers: { "user-agent": ua, "accept-language": "en-ZA", ...h } }), env, ctx, "plan", res); await Promise.all(waits.splice(0)); };
     await tap(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     await tap(new Response(JSON.stringify({ items: [], cached: true }), { status: 200 }));
     await tap(new Response("{}", { status: 400 })); await tap(new Response("{}", { status: 429 }));
@@ -85,13 +88,16 @@ describe("measure: agg-stats fields", () => {
     assert.ok(!JSON.stringify(d).includes("not_a_button") && !("compare_search" in d.totals));
     for (const k of W.M_MEASURE) assert.match(d.notes[k], new RegExp("^Counted since " + yday + "\\."), k);
     assert.match(d.notes.share_clicks, new RegExp("^Counted since " + today + "\\."));
-    assert.equal(Object.keys(d.daily[0]).length, 8 + 11 + 12);
+    // 8 legacy fields + bots/suspects/raw_hits + M_MEASURE + 12 clicks + human_clicks
+    assert.equal(Object.keys(d.daily[0]).length, 8 + 3 + W.M_MEASURE.length + 12 + 1);
   });
   test("no rows: 'Tracking on since <start>. None so far.' (new events: the merge day; buttons: 25 or 26 Nov)", async (t) => {
     const { call } = setup(t);
     const d = await (await call("/api/agg-stats", { headers: auth })).json();
     assert.equal(W.AGG_MEASURE_START, "2026-12-07");
-    for (const k of W.M_MEASURE) { assert.ok(d.notes[k].startsWith("Tracking on since 2026-12-07. None so far. "), k); assert.equal(d.totals[k], 0); }
+    assert.equal(W.AGG_BOT_START, "2026-12-22");
+    for (const k of W.M_MEASURE.filter((n) => n !== "js_alive")) { assert.ok(d.notes[k].startsWith("Tracking on since 2026-12-07. None so far. "), k); assert.equal(d.totals[k], 0); }
+    assert.ok(d.notes.js_alive.startsWith("Tracking on since 2026-12-22. None so far."));
     // PR 4: the page sends both now (Share this list, Save this list), so the notes no longer say "not sent yet"
     assert.match(d.notes.plan_share, /One count each time someone taps .Share this list. on a plan\./); assert.match(d.notes.plan_save, /One count each time someone saves a plan with .Save this list./);
     for (const k of ["plan_share", "plan_save"]) assert.ok(!/not send this yet|starts when/.test(d.notes[k]), k);

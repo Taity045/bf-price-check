@@ -925,6 +925,8 @@ $("f").addEventListener("submit", (e) => {
 });
 
 function mCount(n) { try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", n); } catch {} }
+// One cookieless beacon when the page script runs: separates HTML scrapers from real browsers.
+try { if (navigator.sendBeacon) navigator.sendBeacon("/api/m", "js_alive"); } catch {}
 function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.remove("hidden"); }
 
 // The result view lives in /result.*.js (public/result.js). It loads when someone starts to type or

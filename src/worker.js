@@ -1313,7 +1313,7 @@ export default {
       if (url.pathname === "/api/check") return statsTap(req, env, ctx, "check", await apiCheck(req, env, ctx));
       if (url.pathname === "/api/daily-status") return await apiDailyStatus(env);
       if (url.pathname === "/api/archive-stats") return await apiArchiveStats(env);
-      if (url.pathname === "/api/config") return json({ wall: env.WALL === "on", alerts: alertsOn(env), min_judged: WALL_MIN_JUDGED, turnstile: turnstileOn(env) ? env.TURNSTILE_SITEKEY : null, country: srchVisitorCc(req) === "GB" ? "GB" : "" }, 200, { "cache-control": "private, max-age=300", vary: "cf-ipcountry" });
+      if (url.pathname === "/api/config") return json({ wall: env.WALL === "on", alerts: alertsOn(env), min_judged: WALL_MIN_JUDGED, turnstile: turnstileOn(env) ? turnstileSiteKey(env) : null, country: srchVisitorCc(req) === "GB" ? "GB" : "" }, 200, { "cache-control": "private, max-age=300", vary: "cf-ipcountry" });
       if (url.pathname === "/api/verdict") return await apiVerdict(req, env);
       if (url.pathname === "/api/compare") return statsTap(req, env, ctx, "compare", await apiCompare(req, env));
       if (url.pathname === "/api/compare/shop") return statsTap(req, env, ctx, "compare_shop", await apiCompareShop(req, env, ctx));

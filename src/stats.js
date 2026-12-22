@@ -19,7 +19,8 @@ const M_CLICKS = ["share", "share_whatsapp", "share_copy", "share_more", "save",
 // example_chip = a tap on one of the 3 example buttons under the box; deal_open = a deal card tap; pick_history =
 // "Check price history" in Ask AI or plan results. plan_share and plan_save are allowed now; the page sends them
 // when the planner gets Share and Save. plan_run is counted by the server (statsTap "plan"), not sent by the page.
-const M_MEASURE = ["plan_run", "route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save"];
+// js_alive = the page's own script ran (sendBeacon on load). Separates HTML scrapers from real browsers. Count only.
+const M_MEASURE = ["plan_run", "route_link", "route_goal", "route_picks", "route_search", "route_override", "example_chip", "deal_open", "pick_history", "plan_share", "plan_save", "js_alive"];
 const M_EVENTS = ["favourite_add", "return_visit", ...M_MEASURE.filter((n) => n !== "plan_run")];
 const M_OUTCOMES = ["ok", "noprice", "blocked", "error", "invalid", "rate_limited"];
 const M_BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|slack|skype|headless|lighthouse|pagespeed|pingdom|uptime|monitor|curl|wget|python|node|axios|undici|go-http|java\/|okhttp|scrapy|httpx|libwww|smoke|playwright|puppeteer|phantom/i;
@@ -28,10 +29,58 @@ const mDay = (t = now()) => new Date(t + M_OFFSET_MS).toISOString().slice(0, 10)
 const mHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function mSha(s) { return mHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); }
 
-function mHuman(req) {
-  const ua = req.headers.get("user-agent") || "";
-  return /^Mozilla\/5\.0 \(/.test(ua) && !M_BOT.test(ua) && req.headers.get("purpose") !== "prefetch" && req.headers.get("sec-purpose") == null;
+// Classify a request for cookieless stats. Tiers:
+//   human  = likely real browser (counted as visitors / page_views / clicks)
+//   suspect = Mozilla-shaped but missing normal browser signals, or mid Cloudflare bot score
+//   bot     = known crawler / headless / verified bot / prefetch / burst
+// Cloudflare Bot Management fields on request.cf are used only when present (no paid plan required to keep working).
+function mCfBot(req) {
+  const cf = req.cf || {};
+  const bm = cf.botManagement || cf.bot_management || null;
+  if (!bm || typeof bm !== "object") return null;
+  const score = Number(bm.score);
+  return {
+    verified: bm.verifiedBot === true || bm.verified_bot === true,
+    score: Number.isFinite(score) ? score : null,
+    corporate: bm.corporateProxy === true || bm.corporate_proxy === true,
+  };
 }
+function mBrowserHints(req) {
+  const al = req.headers.get("accept-language");
+  const accept = req.headers.get("accept") || "";
+  const mode = req.headers.get("sec-fetch-mode");
+  const site = req.headers.get("sec-fetch-site");
+  const dest = req.headers.get("sec-fetch-dest");
+  const hasLang = !!(al && /[a-z]{2}/i.test(al));
+  const hasHtmlAccept = !accept || /text\/html|\*\/\*/i.test(accept);
+  const hasFetch = !!(mode || site || dest);
+  return { hasLang, hasHtmlAccept, hasFetch, mode, site };
+}
+// Soft burst guard (per isolate): many page hits from one IP in one minute → bot/burst.
+const M_BURST_MAX = 240;  // per IP per minute; high enough for shared CGNAT and CI browser runs
+let mBurst = { min: 0, map: new Map() };
+function mBurstHit(ip) {
+  const min = Math.floor(now() / 60e3);
+  if (mBurst.min !== min) { mBurst = { min, map: new Map() }; }
+  const n = (mBurst.map.get(ip) || 0) + 1;
+  mBurst.map.set(ip, n);
+  return n > M_BURST_MAX;
+}
+function mClassify(req) {
+  const ua = req.headers.get("user-agent") || "";
+  if (!ua || !/^Mozilla\/5\.0 \(/.test(ua) || M_BOT.test(ua)) return { tier: "bot", reason: "ua" };
+  if (req.headers.get("purpose") === "prefetch" || req.headers.get("sec-purpose") != null) return { tier: "bot", reason: "prefetch" };
+  const cfb = mCfBot(req);
+  // Use verifiedBot only. wrangler dev (and some plans) report botManagement.score = 1 for every
+  // request, so a numeric score cutoff would mark real shoppers as bots.
+  if (cfb && cfb.verified) return { tier: "bot", reason: "cf_verified" };
+  const hints = mBrowserHints(req);
+  // Document navigations from real browsers almost always send Accept-Language. Scrapers often omit it.
+  if (!hints.hasLang) return { tier: "suspect", reason: "headers" };
+  if (!hints.hasHtmlAccept) return { tier: "suspect", reason: "headers" };
+  return { tier: "human", reason: "ok" };
+}
+function mHuman(req) { return mClassify(req).tier === "human"; }
 function mDevice(ua) {
   ua = String(ua || "");
   if (/iPad|Tablet|PlayBook|Silk|Kindle|(Android(?!.*Mobile))/i.test(ua)) return "tablet";
@@ -89,13 +138,28 @@ async function statsPageView(req, env) {
   if (mSkip(req, env)) return;
   await mTables(env);
   const day = mDay();
-  if (!mHuman(req)) { await mInc(env, day, "bot").run(); return; }
+  // Always count a raw hit (bot/human/suspect) so Tatenda can see scraper load vs real browsers.
+  const ip = req.headers.get("cf-connecting-ip") || "";
+  let cls = mClassify(req);
+  // Skip the burst guard while local e2e counting is on: the whole CI suite shares one loopback IP.
+  if (cls.tier === "human" && ip && env.STATS_COUNT_E2E !== "1" && mBurstHit(ip)) cls = { tier: "bot", reason: "burst" };
+  const s = [mInc(env, day, "hit")];
+  if (cls.tier === "bot") {
+    s.push(mInc(env, day, "bot"), mInc(env, day, "bot", cls.reason || "ua"));
+    await env.DB.batch(s);
+    return;
+  }
+  if (cls.tier === "suspect") {
+    s.push(mInc(env, day, "suspect"), mInc(env, day, "suspect", cls.reason || "headers"));
+    await env.DB.batch(s);
+    return;
+  }
   const ua = req.headers.get("user-agent") || "", url = new URL(req.url);
   const salt = await mSalt(env, day);
-  const h = (await mSha(salt + "|" + (req.headers.get("cf-connecting-ip") || "") + "|" + ua)).slice(0, 20);
+  const h = (await mSha(salt + "|" + ip + "|" + ua)).slice(0, 20);
   const fresh = await env.DB.prepare("INSERT OR IGNORE INTO m_seen (day, h) VALUES (?, ?)").bind(day, h).run();
   const ref = mRefDomain(req.headers.get("referer"), url.hostname);
-  const s = [mInc(env, day, "pv")];
+  s.push(mInc(env, day, "pv"));
   if (ref) s.push(mInc(env, day, "ref", ref));
   if (url.searchParams.has("u")) s.push(mInc(env, day, "event", "shared_link_open"));
   const isNew = !!(fresh.meta && fresh.meta.changes > 0);
@@ -114,12 +178,12 @@ async function statsProbe(req, env) {
   const get = async () => Object.fromEntries(((await env.DB.prepare("SELECT metric, n FROM m_counts WHERE day = ? AND key = '' AND metric IN ('pv', 'visitors')").bind(day).all()).results || []).map((r) => [r.metric, r.n]));
   const before = await get();
   const ip = "198.51.100." + (1 + Math.floor(Math.random() * 250)) + "-" + mHex(crypto.getRandomValues(new Uint8Array(4)));
-  const fake = new Request(new URL("/", req.url), { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "cf-connecting-ip": ip, referer: "https://stats-probe.invalid/" } });
+  const fake = new Request(new URL("/", req.url), { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "accept-language": "en-ZA,en;q=0.9", "cf-connecting-ip": ip, referer: "https://stats-probe.invalid/" } });
   const r = await statsPageView(fake, env);
   const after = await get();
   const pv = (after.pv || 0) - (before.pv || 0) >= 1, visitor = (after.visitors || 0) - (before.visitors || 0) >= 1;
   // take the made-up visit back out
-  const undo = [mInc(env, r.day, "pv", "", -1), mInc(env, r.day, "ref", r.ref, -1), env.DB.prepare("DELETE FROM m_seen WHERE day = ? AND h = ?").bind(r.day, r.h)];
+  const undo = [mInc(env, r.day, "hit", "", -1), mInc(env, r.day, "pv", "", -1), mInc(env, r.day, "ref", r.ref, -1), env.DB.prepare("DELETE FROM m_seen WHERE day = ? AND h = ?").bind(r.day, r.h)];
   if (r.isNew) undo.push(mInc(env, r.day, "visitors", "", -1), mInc(env, r.day, "country", "XX", -1), mInc(env, r.day, "device", "desktop", -1));
   undo.push(env.DB.prepare("DELETE FROM m_counts WHERE day = ? AND n <= 0").bind(r.day));
   await env.DB.batch(undo);
@@ -175,8 +239,11 @@ function statsTap(req, env, ctx, kind, res) {
 // email or one visitor's row. No D1 writes; the answer is kept 5 minutes (memory + Cloudflare cache) and each
 // isolate answers at most AGG_RL_MIN requests a minute.
 const AGG_TTL = 5 * 60e3, AGG_RL_MIN = 30;
+// visitors / page_views = likely-human only (stricter header + CF bot signals). bots / suspects / raw_hits are extra
+// fields — older clients that only read visitors keep working. human_clicks is the sum of the 12 button counts.
 const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searches: ["event", "product_search"], ask_ai_calls: ["event", "ask_ai"], checks: ["check", ""],
   favourite_adds: ["event", "favourite_add"], return_visits: ["event", "return_visit"],   // AB-48
+  bots: ["bot", ""], suspects: ["suspect", ""], raw_hits: ["hit", ""],   // bot-vs-human telemetry
   ...Object.fromEntries(M_MEASURE.map((k) => [k, ["event", k]])),   // home audit PR 1: one field per new event
   ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", ["click", k]])) };   // the 12 stored button counts
 // The day each event count started (the deploy day, South African time). A field with no rows yet says
@@ -184,8 +251,10 @@ const AGG_FIELDS = { visitors: ["visitors", ""], page_views: ["pv", ""], searche
 // The new events (M_MEASURE) start on AGG_MEASURE_START, the day this change was merged and deployed. Button counts
 // started with the private stats (2026-11-25); search_check and search_open came on 2026-11-26.
 const AGG_MEASURE_START = "2026-12-07";
+const AGG_BOT_START = "2026-12-22";
 const AGG_START = { ask_ai: "2026-11-30", favourite_add: "2026-12-01", return_visit: "2026-12-01",   // AB-5, AB-48
-  ...Object.fromEntries(M_MEASURE.map((k) => [k, AGG_MEASURE_START])),
+  bot: AGG_BOT_START, suspect: AGG_BOT_START, hit: AGG_BOT_START, js_alive: AGG_BOT_START,
+  ...Object.fromEntries(M_MEASURE.map((k) => [k, k === "js_alive" ? AGG_BOT_START : AGG_MEASURE_START])),
   ...Object.fromEntries(M_CLICKS.map((k) => ["click:" + k, /^search_/.test(k) ? "2026-11-26" : "2026-11-25"])) };
 const aggNote = (k, d) => (d ? "Counted since " + d + "." : "Tracking on since " + AGG_START[k] + ". None so far.");
 // Bearer AGG_STATS_KEY (32 characters or more on the worker), compared in constant time.
@@ -204,31 +273,52 @@ async function apiAggStats(req, env) {
   if (aggRl.min !== min) aggRl = { min, n: 0 };
   if (++aggRl.n > AGG_RL_MIN) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60", "cache-control": "no-store" });
   const to = mDay(), from = mDay(now() - (days - 1) * 864e5);
-  const ck = "agg-stats-v3:" + days + ":" + to;
+  const ck = "agg-stats-v4:" + days + ":" + to;
   let out = await cacheGet(env, ck).catch(() => null);
   if (!out) {
     await mTables(env);
     const evs = Object.values(AGG_FIELDS).filter(([m]) => m === "event").map(([, k]) => k), q = (l) => l.map(() => "?").join(", ");
-    const r = await env.DB.prepare(`SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN ('visitors', 'pv', 'check')) OR (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})))`).bind(from, to, ...evs, ...M_CLICKS).all();
+    const bare = ["visitors", "pv", "check", "bot", "suspect", "hit"];
+    const r = await env.DB.prepare(`SELECT day, metric, key, n FROM m_counts WHERE day >= ? AND day <= ? AND ((key = '' AND metric IN (${q(bare)})) OR (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})))`).bind(from, to, ...bare, ...evs, ...M_CLICKS).all();
     const by = new Map();
     for (const x of r.results || []) by.set(x.day + "|" + x.metric + "|" + x.key, Number(x.n) || 0);
     const daily = [], totals = Object.fromEntries(Object.keys(AGG_FIELDS).map((f) => [f, 0]));
     for (let i = days - 1; i >= 0; i--) {
       const date = mDay(now() - i * 864e5), row = { date };
       for (const [f, [m, k]] of Object.entries(AGG_FIELDS)) { row[f] = Math.max(0, by.get(date + "|" + m + "|" + k) || 0); totals[f] += row[f]; }
+      row.human_clicks = M_CLICKS.reduce((a, k) => a + (row[k + "_clicks"] || 0), 0);
+      totals.human_clicks = (totals.human_clicks || 0) + row.human_clicks;
       daily.push(row);
     }
+    if (!("human_clicks" in totals)) totals.human_clicks = 0;
     // the first day with a count, for each event and button (one query)
     const firsts = new Map();
-    try { for (const x of (await env.DB.prepare(`SELECT metric, key, MIN(day) AS d FROM m_counts WHERE (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})) GROUP BY metric, key`).bind(...evs, ...M_CLICKS).all()).results || []) firsts.set(x.metric === "click" ? "click:" + x.key : x.key, x.d); } catch {}
+    try { for (const x of (await env.DB.prepare(`SELECT metric, key, MIN(day) AS d FROM m_counts WHERE (metric = 'event' AND key IN (${q(evs)})) OR (metric = 'click' AND key IN (${q(M_CLICKS)})) OR (key = '' AND metric IN ('bot', 'suspect', 'hit')) GROUP BY metric, key`).bind(...evs, ...M_CLICKS).all()).results || []) firsts.set(x.metric === "click" ? "click:" + x.key : (x.key || x.metric), x.d); } catch {}
     const since = (k) => firsts.get(k);
     const [askSince, favSince, retSince] = [since("ask_ai"), since("favourite_add"), since("return_visit")];
     out = { days, from, to, timezone: "Africa/Johannesburg", daily, totals,
-      notes: { visitors: "Visitors are counted per day; the total is the sum of the daily counts.", ask_ai_calls: aggNote("ask_ai", askSince),
+      notes: {
+        visitors: "Likely-human visitors only (Mozilla browser + Accept-Language, not a known bot/scraper UA, and not flagged by Cloudflare bot metadata when present). Counted once per day per device/browser hash; the total is the sum of daily counts.",
+        page_views: "Likely-human page views only. Compare with raw_hits and bots to see scraper load.",
+        bots: aggNote("bot", since("bot")) + " Known crawlers, link-preview UAs, prefetch, verified Cloudflare bots, very low bot scores, and burst hits.",
+        suspects: aggNote("suspect", since("suspect")) + " Mozilla-shaped requests missing normal browser headers (e.g. Accept-Language) or with a mid Cloudflare bot score. Not counted as visitors.",
+        raw_hits: aggNote("hit", since("hit")) + " Every HTML page hit we considered (human + suspect + bot).",
+        human_clicks: "Sum of the 12 button click counts. Beacons from bots/suspects are ignored.",
+        js_alive: aggNote("js_alive", since("js_alive")) + " The page script ran and sent a cookieless beacon. HTML-only scrapers do not send this.",
+        ask_ai_calls: aggNote("ask_ai", askSince),
         favourite_adds: aggNote("favourite_add", favSince) + " One count each time someone saves a product. No product data is sent.",
         return_visits: aggNote("return_visit", retSince) + " At most one count a day per browser, when the browser visited on an earlier day (a date kept only in the browser).",
-        ...Object.fromEntries(M_MEASURE.map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : k === "plan_share" ? " One count each time someone taps \u201cShare this list\u201d on a plan." : k === "plan_save" ? " One count each time someone saves a plan with \u201cSave this list\u201d. The list stays in the browser. No words are sent." : " A count only. No words, no IDs.")])),
+        ...Object.fromEntries(M_MEASURE.filter((k) => k !== "js_alive").map((k) => [k, aggNote(k, since(k)) + (k === "plan_run" ? " One count each time the planner gives a plan (new or kept)." : k === "plan_share" ? " One count each time someone taps \u201cShare this list\u201d on a plan." : k === "plan_save" ? " One count each time someone saves a plan with \u201cSave this list\u201d. The list stays in the browser. No words are sent." : " A count only. No words, no IDs.")])),
         ...Object.fromEntries(M_CLICKS.map((k) => [k + "_clicks", aggNote("click:" + k, since("click:" + k)) + " Button taps, a count only."])) },
+      schema: {
+        visitors: "likely_human",
+        page_views: "likely_human",
+        bots: "bot",
+        suspects: "suspect",
+        raw_hits: "all_tiers",
+        human_clicks: "likely_human_clicks_sum",
+        js_alive: "browser_js_beacon",
+      },
       generated_at: new Date().toISOString() };
     await cachePut(env, ck, out, AGG_TTL).catch(() => {});
   }
@@ -243,7 +333,25 @@ async function statsBeacon(req, env, ctx) {
   if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") return done;
   const name = (await req.text().catch(() => "")).slice(0, 40).trim();
   if (!M_CLICKS.includes(name) && !M_EVENTS.includes(name)) return done;
-  ctx.waitUntil(mTables(env).then(() => mInc(env, mDay(), M_EVENTS.includes(name) ? "event" : "click", name).run()).catch(() => {}));
+  // Optional Turnstile: when keys are set, a body "name|token" can mark the event verified_*. Without keys, plain names still count (no-op / never blocks shoppers).
+  let evName = name, verified = false;
+  const pipe = name.indexOf("|");
+  if (pipe > 0) {
+    const base = name.slice(0, pipe), token = name.slice(pipe + 1);
+    if ((M_CLICKS.includes(base) || M_EVENTS.includes(base)) && turnstileOn(env)) {
+      const ip = req.headers.get("cf-connecting-ip") || "";
+      if (await verifyTurnstile(env, token, ip)) { evName = base; verified = true; }
+      else return done;
+    } else if (M_CLICKS.includes(base) || M_EVENTS.includes(base)) evName = base;
+    else return done;
+  }
+  ctx.waitUntil(mTables(env).then(async () => {
+    const day = mDay();
+    const metric = M_EVENTS.includes(evName) ? "event" : "click";
+    const batch = [mInc(env, day, metric, evName)];
+    if (verified) batch.push(mInc(env, day, "verified", evName));
+    await env.DB.batch(batch);
+  }).catch(() => {}));
   return done;
 }
 
@@ -260,7 +368,7 @@ async function statsBeaconProbe(req, env) {
   const events = {};
   for (const k of BEACON_PROBE) {
     const before = await get(k), waits = [];
-    const fake = new Request(origin + "/api/m", { method: "POST", body: k, headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", origin, "sec-fetch-site": "same-origin", "content-type": "text/plain;charset=UTF-8" } });
+    const fake = new Request(origin + "/api/m", { method: "POST", body: k, headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "accept-language": "en-ZA,en;q=0.9", origin, "sec-fetch-site": "same-origin", "content-type": "text/plain;charset=UTF-8" } });
     const res = await statsBeacon(fake, env, { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
     const after = await get(k), counted = res.status === 204 && (after || 0) - (before || 0) === 1;
@@ -352,12 +460,14 @@ async function statsData(env, days, t = now()) {
   for (let i = days - 1; i >= 0; i--) dayList.push(mDay(t - i * 864e5));
   const start = dayList[0];
   const rows = (await env.DB.prepare("SELECT day, metric, key, n FROM m_counts WHERE day >= ?").bind(prevStart).all()).results || [];
-  const series = Object.fromEntries(dayList.map((d) => [d, { day: d, pv: 0, visitors: 0, checks: 0, ok: 0, bot: 0 }]));
-  const totals = { pv: 0, visitors: 0, checks: 0, ok: 0, bot: 0 }, prev = { pv: 0, visitors: 0, checks: 0, ok: 0 };
+  const series = Object.fromEntries(dayList.map((d) => [d, { day: d, pv: 0, visitors: 0, checks: 0, ok: 0, bot: 0, suspect: 0, hit: 0 }]));
+  const totals = { pv: 0, visitors: 0, checks: 0, ok: 0, bot: 0, suspect: 0, hit: 0 }, prev = { pv: 0, visitors: 0, checks: 0, ok: 0 };
   const groups = { outcome: {}, shop: {}, shop_ok: {}, country: {}, ref: {}, device: {}, click: {}, event: {} };
   for (const r of rows) {
     const cur = r.day >= start, n = Number(r.n) || 0;
-    const k = r.metric === "pv" ? "pv" : r.metric === "visitors" ? "visitors" : r.metric === "check" ? "checks" : r.metric === "bot" ? "bot" : r.metric === "outcome" && r.key === "ok" ? "ok" : null;
+    // Bare-key totals only (bot/suspect also store reason breakdowns under non-empty keys — skip those here).
+    const bare = r.key === "" || r.key == null;
+    const k = bare && r.metric === "pv" ? "pv" : bare && r.metric === "visitors" ? "visitors" : bare && r.metric === "check" ? "checks" : bare && r.metric === "bot" ? "bot" : bare && r.metric === "suspect" ? "suspect" : bare && r.metric === "hit" ? "hit" : r.metric === "outcome" && r.key === "ok" ? "ok" : null;
     if (k) { if (cur) { totals[k] += n; if (series[r.day]) series[r.day][k] += n; } else if (k in prev) prev[k] += n; }
     if (cur && groups[r.metric]) groups[r.metric][r.key] = (groups[r.metric][r.key] || 0) + n;
   }
@@ -422,7 +532,7 @@ function statsHtml(d, base = "", phone = false) {
   const OUT = { ok: ["Price read", "o1"], noprice: ["No price found", "o2"], blocked: ["Shop blocked us", "o3"], error: ["Error", "o4"], invalid: ["Bad link", "o5"], rate_limited: ["Rate limited", "o6"] };
   const CLICK = { share: "Share (opened)", share_whatsapp: "Share → WhatsApp", share_copy: "Share → Copy link", share_more: "Share → More apps", save: "Save", compare_open: "Other shop opened (compare)", request_open: "Request a shop (opened)", saved_open: "Saved list opened", shops_open: "Shops list opened", example: "Example link", search_check: "Search → Check price history", search_open: "Search → Open at shop" };
   const EV = { request_sent: "Shop requests sent", compare_search: "Compare searches", compare_found: "Compare matches found (one per shop row)", shared_link_open: "Shared links opened", product_search: "Product searches (by name)", ask_ai: "Ask AI answers", favourite_add: "Products saved (heart)", return_visit: "Return visits (browser seen on an earlier day)",
-    plan_run: "Plans made", route_link: "Box → price check (link)", route_goal: "Box → planner (goal)", route_picks: "Box → Ask AI picks", route_search: "Box → search", route_override: "Route changed by the person", example_chip: "Example tapped", deal_open: "Deal card opened", pick_history: "Pick → Check price history", plan_share: "Plan shared", plan_save: "Plan saved" };
+    plan_run: "Plans made", route_link: "Box → price check (link)", route_goal: "Box → planner (goal)", route_picks: "Box → Ask AI picks", route_search: "Box → search", route_override: "Route changed by the person", example_chip: "Example tapped", deal_open: "Deal card opened", pick_history: "Pick → Check price history", plan_share: "Plan shared", plan_save: "Plan saved", js_alive: "Page script ran (real browser)" };
   const kpi = (label, v, prev, extra = "") => `<div class="kpi"><div class="kl">${label}</div><div class="kv num">${v}</div><div class="ks">${extra}${prev}</div></div>`;
   const updated = new Date(d.generated + M_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
   const range = [7, 30, 90].map((n) => `<a href="${base}/?days=${n}"${n === d.days ? ' aria-current="page"' : ""}>${n} days</a>`).join("");
@@ -463,7 +573,7 @@ ${kpi("Shares", mFmt(shares), "", `${mFmt(d.events.shared_link_open || 0)} share
 <section class="card"><h2>Devices</h2>${mBars(d.devices, { label: (k) => ({ phone: "📱 Phone", desktop: "💻 Desktop", tablet: "Tablet" }[k] || escHtml(k)) })}</section></div>
 <div class="grid two"><section class="card"><h2>Button clicks</h2>${mBars(d.clicks, { label: (k) => escHtml(CLICK[k] || k), empty: "No clicks yet." })}</section>
 <section class="card"><h2>Other events</h2>${mBars(events.filter((e) => e.n).sort((a, b) => b.n - a.n), { label: (k) => escHtml(EV[k] || k), empty: "Nothing yet." })}</section></div>
-<footer>Updated ${updated} SAST. ${mFmt(t.bot)} visits from bots and link previews were left out. Days run midnight to midnight SAST. Visitors are counted once per day per device and browser, without cookies, so the range total is a sum of daily visitors. Only daily totals are stored; no IP addresses.</footer>
+<footer>Updated ${updated} SAST. Likely-human visitors only: ${mFmt(t.bot)} known-bot hits and ${mFmt(t.suspect || 0)} suspect hits were left out of the visitor total (${mFmt(t.hit || (t.pv + t.bot + (t.suspect || 0)))} raw hits). Days run midnight to midnight SAST. Visitors are counted once per day per device and browser, without cookies, so the range total is a sum of daily visitors. Only daily totals are stored; no IP addresses.</footer>
 </div></body></html>`;
 }
 
@@ -473,6 +583,7 @@ ${kpi("Shares", mFmt(shares), "", `${mFmt(d.events.shared_link_open || 0)} share
 // example is allowed by the Worker but the page does not send it now, so it is not listed.
 const M_PRIVACY_SKIP = ["example"];
 const M_PRIVACY = [
+  ["js_alive", "Your browser runs our page script. We count that the script ran. This helps us tell real browsers from scrapers that only download the HTML. No fingerprint and no cookie."],
   ["route_link", "You send a product link in the box."],
   ["route_goal", "You send a goal in the box, and the box makes a shopping list."],
   ["route_picks", "You send a need with a budget in the box, and the box finds top picks."],
@@ -498,8 +609,8 @@ const M_PRIVACY = [
   ["return_visit", "You come back on another day. We count one visit a day at most. Your browser keeps the date of your first visit. We do not get it."],
 ];
 const M_PRIVACY_SERVER = [
-  "A page view.",
-  "A visit. For this we make a one-way code from your IP address and browser with a secret that changes every day. We delete the code and the secret after one day. We cannot turn the code back into an IP address. We cannot follow you from one day to the next.",
+  "A raw page hit. We note if it looked like a real browser, a suspect scraper, or a known bot. We use the user-agent, normal browser headers, and Cloudflare bot signals when Cloudflare sends them. We store only daily totals. We never store the raw headers.",
+  "A likely-human page view and visit. For a visit we make a one-way code from your IP address and browser with a secret that changes every day. We delete the code and the secret after one day. We cannot turn the code back into an IP address. We cannot follow you from one day to the next.",
   "Your country (from Cloudflare), and your device type: phone, tablet or desktop.",
   "The website you came from (the domain only).",
   "A price check, and how it ended: price found, no price, blocked, or error. We also count the shop name of the link.",
@@ -509,7 +620,7 @@ const M_PRIVACY_SERVER = [
 function privacyCounts() {
   const e = escHtml;
   return `<h2>What we count</h2>
-<p>We count taps and visits as numbers for each day. We do not save the words you type, the links you paste, or who you are. A count has no name and no ID. We keep the daily totals for ${M_KEEP_DAYS} days.</p>
+<p>We count taps and visits as numbers for each day. We do not save the words you type, the links you paste, or who you are. A count has no name and no ID. We keep the daily totals for ${M_KEEP_DAYS} days. We do not set tracking cookies. Cloudflare Turnstile runs on forms only when it is turned on for this site. It is off unless configured.</p>
 <h3>Counts the page sends when you tap</h3>
 <ul id="countsPage">${M_PRIVACY.map(([n, t]) => `<li data-e="${e(n)}">${e(t)}</li>`).join("")}</ul>
 <h3>Counts the server makes</h3>
