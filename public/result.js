@@ -3,6 +3,7 @@
 __dod(({ $, store, esc, money, toast, showError, openRequest, tsPrepare, tsToken, LOC, getSaved, renderSavedCount, boxMode, setCc, visitorCc, P, afterFav }) => {
 const DAY = 864e5;
 /*DEAL_SCORE*/
+/*PRICE_SIGNALS*/
 const SITE = location.origin, BRAND = window.BRAND;
 let state = null, runId = 0;
 // PR 4: one wording for a saved verdict in search, picks and plans: "Price history: <verdict>", or "Price history: not
@@ -405,8 +406,11 @@ function renderVerdict() {
   const inflated = W && W > high90 * 1.03;
   const neverSeen = W && W > high * 1.03;
   const mv = bigMove(med, P, C), cheaper = mv && P < med, dearer = mv && P > med;
+  const sig = typeof priceSignals === "function" ? priceSignals(hist, { price: P, was: W, currency: C }) : null;
+  const fakeSp = sig && sig.fake_special && sig.fake_special.status === "suspected";
+  const low90 = sig && sig.low90;
   if (P <= low * 1.005 && cheaper) { cls = "good"; big = "Real deal"; body = `This is the lowest price we found in twelve months, ${pct(vsMed)} below the usual ${money(med, C)}.`; }
-  else if (inflated && !cheaper) { cls = "bad"; big = "Fake discount"; body = `The "was" price looks inflated. Today's price is about what it usually costs (${money(med, C)}).`; }
+  else if ((inflated || fakeSp) && !cheaper) { cls = "bad"; big = "Fake discount"; body = fakeSp ? sig.fake_special.explain : `The "was" price looks inflated. Today's price is about what it usually costs (${money(med, C)}).`; }
   else if (dearer) { cls = "bad"; big = "Pricier than usual"; body = `It usually costs ${money(med, C)}. Today's price is ${pct(vsMed)} higher. Wait if you can.`; }
   else if (cheaper) { cls = "good"; big = "Decent deal"; body = `${pct(vsMed)} below the usual ${money(med, C)}, but it has been cheaper: ${money(low, C)}.`; }
   else { cls = "meh"; big = "Same old price"; body = `Close to the usual ${money(med, C)}. Not a special deal.`; }
@@ -416,13 +420,25 @@ function renderVerdict() {
     else if (pr.includes(W)) flags += `<div class="flag ok">We previously saw the "was" price of ${esc(money(W, C))}.</div>`;
     else flags += `<p class="note">We haven't observed the exact "was" price of ${esc(money(W, C))}.</p>`;
   }
+  if (fakeSp && !inflated) flags += `<div class="flag">${esc(sig.fake_special.explain)}</div>`;
+  let low90Html = "";
+  if (low90 && low90.status === "verified") {
+    low90Html = `<div class="flag ok"><b>Verified 90-day low.</b> ${esc(low90.explain)}</div>`;
+  } else if (low90 && low90.status === "shallow") {
+    low90Html = `<p class="note">${esc(low90.explain)}</p>`;
+  } else if (low90 && low90.status === "no_change" && low90.today_is_low) {
+    low90Html = `<p class="note">${esc(low90.explain)}</p>`;
+  }
   const bf = lastBlackFriday(), bfLo = bf - 4 * DAY, bfHi = bf + 4 * DAY;
   const bfPts = hist.filter((x) => x.t >= bfLo && x.t < bfHi);
   const bfLine = bfPts.length ? (() => { const b = bfPts.reduce((m, x) => (x.price < m.price ? x : m)); return `<p class="note">Last Black Friday (late Nov ${new Date(bf).getUTCFullYear()}): ${esc(money(b.price, C))} on ${esc(fmtDate(b.t))}${P < b.price ? ", so today is cheaper." : P > b.price ? `, so today is ${esc(pct((P - b.price) / b.price))} higher.` : ", the same as today."}</p>`; })() : "";
-  state.v = { big, P, W, C, high90, med, low };
+  state.v = { big, P, W, C, high90, med, low, low90, fakeSpecial: fakeSp ? sig.fake_special : null };
   const claimed = W ? `<p class="note">The shop claims ${Math.round((W - P) / W * 100)}% off ${esc(money(W, C))}. Real saving against the usual price: ${esc(money(Math.max(0, med - P), C))}.</p>` : "";
-  setVerdict(cls, big, `<p class="vbody">${esc(body)}</p>${flags}
-    <div class="stats num"><div class="stat"><b>${esc(money(low, C))}</b><span class="lab">Lowest we found</span></div><div class="stat"><b>${esc(money(med, C))}</b><span class="lab">Usual price</span></div><div class="stat"><b>${esc(money(high, C))}</b><span class="lab">Highest we found</span></div></div>
+  const low90Stat = low90 && low90.price != null
+    ? `<div class="stat"><b>${esc(money(low90.price, C))}</b><span class="lab">${low90.status === "verified" && low90.today_is_low ? "90-day low ✓" : "90-day low"}</span></div>`
+    : `<div class="stat"><b>—</b><span class="lab">90-day low</span></div>`;
+  setVerdict(cls, big, `<p class="vbody">${esc(body)}</p>${flags}${low90Html}
+    <div class="stats num"><div class="stat"><b>${esc(money(low, C))}</b><span class="lab">Lowest we found</span></div><div class="stat"><b>${esc(money(med, C))}</b><span class="lab">Usual price</span></div><div class="stat"><b>${esc(money(high, C))}</b><span class="lab">Highest we found</span></div>${low90Stat}</div>
     ${bestLine(P, C)}${bfLine}${claimed}
     ${archivedAt ? `<p class="note">Compared using the latest archived price (${esc(fmtDate(archivedAt))}).</p>` : ""}<p class="note">Based on ${pr.length} older price${pr.length === 1 ? "" : "s"}${cur.manual ? " and the price you entered" : ""}.${other ? ` ${other} point(s) with a different or unknown currency were left out.` : ""}</p>`);
   state.verdictText = big;

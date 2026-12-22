@@ -6,6 +6,7 @@ import { testDb } from "../helpers/db.mjs";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const HUMAN_HDRS = { "user-agent": UA, "accept-language": "en-ZA,en;q=0.9", accept: "text/html,application/xhtml+xml" };
 
 function setup(t, extraEnv = {}) {
   const { db, env } = testDb(t);
@@ -13,7 +14,7 @@ function setup(t, extraEnv = {}) {
   const waits = [];
   const ctx = { waitUntil: (p) => waits.push(p) };
   const call = async (url, { headers = {}, method = "GET", body, cf } = {}) => {
-    const req = new Request(url, { method, headers: { "user-agent": UA, ...headers }, body });
+    const req = new Request(url, { method, headers: { ...HUMAN_HDRS, ...headers }, body });
     if (cf) Object.defineProperty(req, "cf", { value: cf });
     const r = await worker.fetch(req, env, ctx);
     await Promise.all(waits.splice(0));
@@ -49,12 +50,25 @@ describe("stats helpers", () => {
     assert.equal(W.mRefDomain("not a url", "x"), "other");
   });
   test("bots, link previews, scripts and prefetch are not people", () => {
-    const h = (ua, extra = {}) => W.mHuman(new Request("https://x.test/", { headers: { "user-agent": ua, ...extra } }));
+    const h = (ua, extra = {}) => W.mHuman(new Request("https://x.test/", { headers: { "user-agent": ua, "accept-language": "en-ZA", ...extra } }));
     assert.equal(h(UA), true);
     assert.equal(h(PHONE), true);
     for (const ua of ["", "curl/8.0", "node", "WhatsApp/2.23.20.0 A", "facebookexternalhit/1.1", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
       "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0 Safari/537.36", UA + " bf-smoke"]) assert.equal(h(ua), false, ua);
     assert.equal(h(UA, { "sec-purpose": "prefetch" }), false);
+  });
+  test("mClassify: missing Accept-Language is suspect; CF verified bot is bot; score bands work", () => {
+    const cls = (headers, cf) => {
+      const req = new Request("https://x.test/", { headers: { "user-agent": UA, ...headers } });
+      if (cf) Object.defineProperty(req, "cf", { value: cf });
+      return W.mClassify(req);
+    };
+    assert.equal(cls({ "accept-language": "en-ZA" }).tier, "human");
+    assert.equal(cls({}).tier, "suspect");
+    assert.equal(cls({ "accept-language": "en" }, { botManagement: { verifiedBot: true, score: 99 } }).tier, "bot");
+    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 10 } }).tier, "bot");
+    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 40 } }).tier, "suspect");
+    assert.equal(cls({ "accept-language": "en" }, { botManagement: { score: 90 } }).tier, "human");
   });
   test("Access team name accepts the short name or the full domain only", () => {
     assert.equal(W.mTeam({ ACCESS_TEAM_DOMAIN: "veldwire" }), "veldwire.cloudflareaccess.com");
@@ -99,8 +113,20 @@ describe("counting page views (cookieless)", () => {
     await call("https://eish.veldwire.com/api/shops");
     const c = counts();
     assert.equal(c["bot:"], 2);
+    assert.equal(c["hit:"], 2);
     assert.equal(c["pv:"], undefined);
     assert.equal(c["visitors:"], undefined);
+  });
+  test("Mozilla UA without Accept-Language is suspect, not a visitor", async (t) => {
+    const { db, env } = testDb(t);
+    const waits = [];
+    const req = new Request("https://eish.veldwire.com/", { headers: { "user-agent": UA, "cf-connecting-ip": "203.0.113.88" } });
+    await worker.fetch(req, env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    const c = Object.fromEntries(db.prepare("SELECT metric || ':' || key AS k, n FROM m_counts").all().map((r) => [r.k, r.n]));
+    assert.ok((c["suspect:"] || 0) >= 1, JSON.stringify(c));
+    assert.equal(c["visitors:"], undefined);
+    assert.equal(c["pv:"], undefined);
   });
   test("browser-test traffic (x-e2e-key) is skipped unless STATS_COUNT_E2E=1", async (t) => {
     const key = "k".repeat(20);
@@ -164,7 +190,7 @@ describe("counting checks and clicks", () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response(JSON.stringify({ Status: 0, Answer: [{ type: 1, data: "104.16.0.1" }] }), { headers: { "content-type": "application/dns-json" } });
     t.after(() => { globalThis.fetch = origFetch; });
-    const r = await worker.fetch(new Request("https://eish.veldwire.com/api/check?url=" + encodeURIComponent(canon), { headers: { "user-agent": UA, "cf-connecting-ip": "203.0.113.61" } }), env, { waitUntil: (p) => waits.push(p) });
+    const r = await worker.fetch(new Request("https://eish.veldwire.com/api/check?url=" + encodeURIComponent(canon), { headers: { ...HUMAN_HDRS, "cf-connecting-ip": "203.0.113.61" } }), env, { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
     const c = counts();
     assert.equal(r.status, 200, await r.clone().text());

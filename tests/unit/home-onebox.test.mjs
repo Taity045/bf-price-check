@@ -249,6 +249,6 @@ describe("PR 3: the Privacy page lists what we count", () => {
   });
   test("the server counts are listed: views, visits, country, device, source site, checks, shop, searches, plans", () => {
     const t = W.M_PRIVACY_SERVER.join(" ");
-    for (const w of ["page view", "visit", "country", "device", "domain", "price check", "shop name", "product search", "shopping list"]) assert.ok(t.includes(w), w);
+    for (const w of ["page view", "visit", "country", "device", "domain", "price check", "shop name", "product search", "shopping list", "raw page hit"]) assert.ok(t.includes(w), w);
   });
 });

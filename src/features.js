@@ -17,11 +17,15 @@ let featureTablesReady = false;
 async function ensureFeatureTables(env) {
   if (featureTablesReady) return;
   await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS verdicts (url TEXT PRIMARY KEY, host TEXT, title TEXT, verdict TEXT, price REAL, was REAL, currency TEXT, low REAL, med REAL, high REAL, high90 REAL, n INTEGER, gap REAL, archived INTEGER DEFAULT 0, low_t INTEGER, updated_at INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS verdicts (url TEXT PRIMARY KEY, host TEXT, title TEXT, verdict TEXT, price REAL, was REAL, currency TEXT, low REAL, med REAL, high REAL, high90 REAL, n INTEGER, gap REAL, archived INTEGER DEFAULT 0, low_t INTEGER, updated_at INTEGER, low90 REAL, low90_t INTEGER, low90_status TEXT, fake_special TEXT)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_verdicts_v ON verdicts(verdict, gap)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, orig_url TEXT, title TEXT, email TEXT NOT NULL, target REAL NOT NULL, currency TEXT, token TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER, last_price REAL, test INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_alerts_url ON alerts(url, status)"),
   ]);
+  // Existing D1 DBs created before these columns: add them quietly (same pattern as daily.js).
+  for (const [name, type] of [["low90", "REAL"], ["low90_t", "INTEGER"], ["low90_status", "TEXT"], ["fake_special", "TEXT"]]) {
+    try { await env.DB.prepare(`ALTER TABLE verdicts ADD COLUMN ${name} ${type}`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) {/* ignore older sqlite wording */} }
+  }
   featureTablesReady = true;
 }
 
@@ -86,9 +90,10 @@ function judge(current, hist) {
   if (!cur) return out;
   Object.assign(out, { price: cur.price, was: cur.was || null, currency: cur.currency });
   if (h.length < 3) {
+    const signals = priceSignals(h, { price: cur.price, was: cur.was, currency: cur.currency }, now());
     const ev = sparseEvidence(cur.price, cur.was, h, cur.currency);
-    if (!ev) { out.verdict = "Not enough history"; return out; }
-    return Object.assign(out, { verdict: ev.verdict, low: ev.pt.price, low_t: ev.pt.t, evidence: { price: ev.pt.price, t: ev.pt.t, kind: ev.pt.kind } });
+    if (!ev) { out.verdict = "Not enough history"; out.signals = signals; out.low90_status = signals.low90.status; return out; }
+    return Object.assign(out, { verdict: ev.verdict, low: ev.pt.price, low_t: ev.pt.t, evidence: { price: ev.pt.price, t: ev.pt.t, kind: ev.pt.kind }, signals, low90_status: signals.low90.status });
   }
   const pr = h.map((x) => x.price), p90 = h.filter((x) => x.t >= now() - 90 * DAY_MS).map((x) => x.price);
   const low = Math.min(...pr), high = Math.max(...pr), med = median(pr), high90 = p90.length >= 2 ? Math.max(...p90) : high;
@@ -101,7 +106,17 @@ function judge(current, hist) {
   else if (cheaper) v = "Decent deal";
   else v = "Same old price";
   const lowPt = h.reduce((m, x) => (x.price < m.price ? x : m));
-  return Object.assign(out, { verdict: v, low, med, high, high90, gap: v === "Fake discount" ? (W - high90) / high90 : null, low_t: lowPt.t });
+  const signals = priceSignals(h, { price: P, was: W, currency: cur.currency }, now());
+  // Prefer the dedicated pre-sale hike detector when history is deep enough; keep classic Fake discount otherwise.
+  if (signals.fake_special.status === "suspected" && v !== "Real deal") v = "Fake discount";
+  const low90 = signals.low90;
+  return Object.assign(out, {
+    verdict: v, low, med, high, high90,
+    gap: v === "Fake discount" ? (W && high90 ? (W - high90) / high90 : (signals.fake_special.peak && signals.fake_special.hike_from ? (signals.fake_special.peak - signals.fake_special.hike_from) / signals.fake_special.hike_from : null)) : null,
+    low_t: lowPt.t,
+    low90: low90.price, low90_t: low90.at, low90_status: low90.status,
+    signals,
+  });
 }
 async function saveVerdict(env, canon, title, j) {
   if (!j.verdict) return;
@@ -110,13 +125,18 @@ async function saveVerdict(env, canon, title, j) {
 }
 function verdictStmt(env, canon, title, j) {
   const host = stripWww(new URL(canon).hostname.toLowerCase());
-  return env.DB.prepare(`INSERT INTO verdicts (url, host, title, verdict, price, was, currency, low, med, high, high90, n, gap, archived, low_t, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(url) DO UPDATE SET host = excluded.host, title = COALESCE(excluded.title, verdicts.title), verdict = excluded.verdict, price = excluded.price, was = excluded.was, currency = excluded.currency, low = excluded.low, med = excluded.med, high = excluded.high, high90 = excluded.high90, n = excluded.n, gap = excluded.gap, archived = excluded.archived, low_t = excluded.low_t, updated_at = excluded.updated_at
+  const low90 = j.low90 ?? (j.signals && j.signals.low90 && j.signals.low90.price) ?? null;
+  const low90_t = j.low90_t ?? (j.signals && j.signals.low90 && j.signals.low90.at) ?? null;
+  const low90_status = j.low90_status ?? (j.signals && j.signals.low90 && j.signals.low90.status) ?? null;
+  const fake_special = (j.signals && j.signals.fake_special && j.signals.fake_special.status) || null;
+  return env.DB.prepare(`INSERT INTO verdicts (url, host, title, verdict, price, was, currency, low, med, high, high90, n, gap, archived, low_t, updated_at, low90, low90_t, low90_status, fake_special) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(url) DO UPDATE SET host = excluded.host, title = COALESCE(excluded.title, verdicts.title), verdict = excluded.verdict, price = excluded.price, was = excluded.was, currency = excluded.currency, low = excluded.low, med = excluded.med, high = excluded.high, high90 = excluded.high90, n = excluded.n, gap = excluded.gap, archived = excluded.archived, low_t = excluded.low_t, updated_at = excluded.updated_at, low90 = excluded.low90, low90_t = excluded.low90_t, low90_status = excluded.low90_status, fake_special = excluded.fake_special
     WHERE verdicts.verdict IS NOT excluded.verdict OR verdicts.price IS NOT excluded.price OR verdicts.was IS NOT excluded.was OR verdicts.currency IS NOT excluded.currency
       OR verdicts.low IS NOT excluded.low OR verdicts.med IS NOT excluded.med OR verdicts.high IS NOT excluded.high OR verdicts.high90 IS NOT excluded.high90
       OR verdicts.n IS NOT excluded.n OR verdicts.gap IS NOT excluded.gap OR verdicts.archived IS NOT excluded.archived OR verdicts.low_t IS NOT excluded.low_t
+      OR verdicts.low90 IS NOT excluded.low90 OR verdicts.low90_t IS NOT excluded.low90_t OR verdicts.low90_status IS NOT excluded.low90_status OR verdicts.fake_special IS NOT excluded.fake_special
       OR verdicts.host IS NOT excluded.host OR (excluded.title IS NOT NULL AND verdicts.title IS NOT excluded.title)`)
-    .bind(canon, host, title || null, j.verdict, j.price ?? null, j.was ?? null, j.currency ?? null, j.low ?? null, j.med ?? null, j.high ?? null, j.high90 ?? null, j.n, j.gap ?? null, j.archived, j.low_t ?? null, now());
+    .bind(canon, host, title || null, j.verdict, j.price ?? null, j.was ?? null, j.currency ?? null, j.low ?? null, j.med ?? null, j.high ?? null, j.high90 ?? null, j.n, j.gap ?? null, j.archived, j.low_t ?? null, now(), low90, low90_t, low90_status, fake_special);
 }
 async function latestCurrent(env, canon) {
   const c = await cacheGet(env, LIVE_CACHE_PREFIX + canon);
@@ -140,7 +160,15 @@ const publicDeal = (j) => {
   const d = dealScore({ P: j.price, W: j.was, C: j.currency, pts: j.pts, now: now() });
   return { score: d.score, action: d.action, reasons: d.reasons };
 };
-const publicVerdict = (j) => j && j.verdict ? { verdict: j.verdict, price: j.price, was: j.was, currency: j.currency, n: j.n, low: j.low ?? null, low_t: j.low_t ?? null, med: j.med ?? null } : null;
+const publicVerdict = (j) => j && j.verdict ? {
+  verdict: j.verdict, price: j.price, was: j.was, currency: j.currency, n: j.n,
+  low: j.low ?? null, low_t: j.low_t ?? null, med: j.med ?? null,
+  // Backwards-compatible extras: clients that ignore unknown fields keep working.
+  low90: j.low90 ?? (j.signals && j.signals.low90 && j.signals.low90.price) ?? null,
+  low90_t: j.low90_t ?? (j.signals && j.signals.low90 && j.signals.low90.at) ?? null,
+  low90_status: j.low90_status ?? (j.signals && j.signals.low90 && j.signals.low90.status) ?? null,
+  signals: publicPriceSignals(j.signals),
+} : null;
 
 async function apiVerdict(req, env) {
   const ip = req.headers.get("cf-connecting-ip") || "0";
@@ -278,18 +306,22 @@ async function apiE2ECleanup(req, env) {
 }
 
 // ---------- bot protection ----------
-const turnstileOn = (env) => !!(env.TURNSTILE_SITEKEY && env.TURNSTILE_SECRET);
+// Turnstile is optional. Prefer the names already used in production (TURNSTILE_SITEKEY / TURNSTILE_SECRET);
+// also accept TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY. When unset, verifyTurnstile is a no-op (forms still work).
+const turnstileSiteKey = (env) => String(env.TURNSTILE_SITEKEY || env.TURNSTILE_SITE_KEY || "").trim();
+const turnstileSecretKey = (env) => String(env.TURNSTILE_SECRET || env.TURNSTILE_SECRET_KEY || "").trim();
+const turnstileOn = (env) => !!(turnstileSiteKey(env) && turnstileSecretKey(env));
 async function verifyTurnstile(env, token, ip) {
   if (!turnstileOn(env)) return true;
   if (!token || typeof token !== "string" || token.length > 2048) return false;
   try {
-    const body = new FormData(); body.append("secret", env.TURNSTILE_SECRET); body.append("response", token); body.append("remoteip", ip);
+    const body = new FormData(); body.append("secret", turnstileSecretKey(env)); body.append("response", token); body.append("remoteip", ip);
     const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) });
     const d = await r.json();
     return !!d.success;
   } catch { return false; }
 }
-const BAD_UA = /bot\b|bot\/|crawl|spider|slurp|scrapy|python-requests|python-urllib|aiohttp|httpx|go-http-client|wget|libwww|java\/|okhttp/i;
+const BAD_UA = /bot\b|bot\/|crawl|spider|slurp|scrapy|python-requests|python-urllib|aiohttp|httpx|go-http-client|wget|libwww|java\/|okhttp|headless|puppeteer|playwright|phantom|curl\/|wget/i;
 // Light checks for the API: no empty or scraper user agents, and no calls from other websites' pages.
 function apiGuard(req) {
   const ua = req.headers.get("user-agent") || "";
