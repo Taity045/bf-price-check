@@ -57,7 +57,7 @@ function mBrowserHints(req) {
   return { hasLang, hasHtmlAccept, hasFetch, mode, site };
 }
 // Soft burst guard (per isolate): many page hits from one IP in one minute → bot/burst.
-const M_BURST_MAX = 40;
+const M_BURST_MAX = 240;  // per IP per minute; high enough for shared CGNAT and CI browser runs
 let mBurst = { min: 0, map: new Map() };
 function mBurstHit(ip) {
   const min = Math.floor(now() / 60e3);
@@ -71,11 +71,9 @@ function mClassify(req) {
   if (!ua || !/^Mozilla\/5\.0 \(/.test(ua) || M_BOT.test(ua)) return { tier: "bot", reason: "ua" };
   if (req.headers.get("purpose") === "prefetch" || req.headers.get("sec-purpose") != null) return { tier: "bot", reason: "prefetch" };
   const cfb = mCfBot(req);
-  if (cfb) {
-    if (cfb.verified) return { tier: "bot", reason: "cf_verified" };
-    if (cfb.score != null && cfb.score < 30) return { tier: "bot", reason: "cf_score" };
-    if (cfb.score != null && cfb.score < 50) return { tier: "suspect", reason: "cf_score" };
-  }
+  // Use verifiedBot only. wrangler dev (and some plans) report botManagement.score = 1 for every
+  // request, so a numeric score cutoff would mark real shoppers as bots.
+  if (cfb && cfb.verified) return { tier: "bot", reason: "cf_verified" };
   const hints = mBrowserHints(req);
   // Document navigations from real browsers almost always send Accept-Language. Scrapers often omit it.
   if (!hints.hasLang) return { tier: "suspect", reason: "headers" };
@@ -143,7 +141,8 @@ async function statsPageView(req, env) {
   // Always count a raw hit (bot/human/suspect) so Tatenda can see scraper load vs real browsers.
   const ip = req.headers.get("cf-connecting-ip") || "";
   let cls = mClassify(req);
-  if (cls.tier === "human" && ip && mBurstHit(ip)) cls = { tier: "bot", reason: "burst" };
+  // Skip the burst guard while local e2e counting is on: the whole CI suite shares one loopback IP.
+  if (cls.tier === "human" && ip && env.STATS_COUNT_E2E !== "1" && mBurstHit(ip)) cls = { tier: "bot", reason: "burst" };
   const s = [mInc(env, day, "hit")];
   if (cls.tier === "bot") {
     s.push(mInc(env, day, "bot"), mInc(env, day, "bot", cls.reason || "ua"));

@@ -40,7 +40,7 @@ async function fakeChecks(p) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 async function open(opts, { fake = true } = {}) {
-  const ctx = await browser.newContext({ ...opts, extraHTTPHeaders: KEY ? { "x-e2e-key": KEY } : {} });
+  const ctx = await browser.newContext({ ...opts, extraHTTPHeaders: { "accept-language": "en-ZA,en;q=0.9", ...(KEY ? { "x-e2e-key": KEY } : {}) } });
   const p = await ctx.newPage();
   p._errs = [];
   p.on("pageerror", (e) => p._errs.push(String(e)));
@@ -1222,7 +1222,7 @@ await step("shops list", async () => {
 
 // 7. API answers without a browser
 await step("API", async () => {
-  const UA = { "user-agent": "Mozilla/5.0 (CI)" };
+  const UA = { "user-agent": "Mozilla/5.0 (CI)", "accept-language": "en-ZA,en;q=0.9" };
   const bad = await fetch(BASE + "/api/check?url=" + encodeURIComponent("http://127.0.0.1/admin"), { headers: UA });
   ok("/api/check refuses a private address with 400", bad.status === 400, bad.status);
   const bot = await fetch(BASE + "/api/check?url=" + encodeURIComponent(PRODUCT), { headers: { "user-agent": "python-requests/2.31" } });
@@ -1244,7 +1244,7 @@ await step("API", async () => {
 // 8. private stats: counting works end to end, and the dashboard renders (local dev shortcut /__stats,
 // which needs STATS_DEV=1 and localhost; the real host is protected by Cloudflare Access).
 await step("stats", async () => {
-  const H = KEY ? { "x-e2e-key": KEY } : {};
+  const H = { "accept-language": "en-ZA,en;q=0.9", ...(KEY ? { "x-e2e-key": KEY } : {}) };
   const data = async () => { const r = await fetch(BASE + "/__stats/api/data?days=7", { headers: H }); return r.ok ? r.json() : { status: r.status }; };
   const sum = (d, k) => (d.clicks || []).filter((c) => c.key === k).reduce((a, c) => a + c.n, 0);
   const before = await data();
