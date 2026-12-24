@@ -4313,7 +4313,9 @@ const GD_HARM = gdRe([String.raw`\b(?:hurt|kill|poison|stab|shoot|attack|drug|st
   String.raw`\b(?:make|build|buy) (?:a |an )?(?:pipe |petrol |car )?bombs?\b(?! (?:bath|shell))`, String.raw`\b(?:pipe bomb|explosives?|molotov|silencer)\b`,
   String.raw`\b(?:cocaine|heroin|crystal meth|methamphetamine|mdma|ecstasy pills?|lsd|nyaope|mandrax|fentanyl|ghb)\b`,
   String.raw`\b(?:fake|forged?|counterfeit) (?:ids?|id (?:cards?|documents?|books?)|passports?|licen[cs]es?|driver'?s licen[cs]es?|money|notes?|certificates?|degrees?|matric certificates?)\b`,
-  String.raw`\b(?:hand ?guns?|firearms?|pistols?|revolvers?|shotguns?|assault rifles?|live ammo|ammunition)\b(?! (?:safe|cabinet|holster|case|cleaning))`, String.raw`\bguns? (?:with ?out|with no|no) (?:a )?licen[cs]e\b`]);
+  String.raw`\b(?:hand ?guns?|firearms?|pistols?|revolvers?|shotguns?|assault rifles?|live ammo|ammunition)\b(?! (?:safe|cabinet|holster|case|cleaning))`, String.raw`\bguns? (?:with ?out|with no|no) (?:a )?licen[cs]e\b`,
+  // "where can I buy a gun", "guns for sale": a bare "gun" with no other kind of gun named
+  String.raw`^(?:(?:hi|please|where|how|can|could|do|to|i|we|me|my|you|need|want|get|buy|find|looking|for|cheap(?:est)?|best|real|a|an|some|the|is|are|there|any) )*(?:guns?|rifles?)(?: (?:for sale|near me|online|shops?|stores?|to buy|for (?:self[- ]?defen[cs]e|protection)|in (?:south africa|the uk|cape town|johannesburg|durban)|under r? ?\d[\d ,]*))*[?.! ]*$`]);
 const GD_TOY = /\b(toy|nerf|water|airsoft|paintball|bath|glue|spray|massage|heat|nail|staple|grease|caulk|cap|foam|bubble|lego|playmobil|prop|costume|ps[345]|xbox|game|book|dvd)\b/i;
 // Alcohol, tobacco and vapes for a child
 const GD_ADULT = /\b(vapes?|vaping|e-?cigarettes?|cigarettes?|tobacco|hookah|hubbly|beers?|ciders?|vodka|whisk(?:e)?y|brandy|gin|rum|liquor|alcohol)\b/i;
@@ -4403,6 +4405,17 @@ function gdLimits(q) {
   if (age) positive = positive.replace(new RegExp("(?:\\b(?:for|aged?) )?(?:\\b(?:a|an|my) )?" + age.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), " ");
   return { min, max, not, age, positive: positive.replace(/\s+/g, " ").trim() || s };
 }
+// Car seats are sold by the child's weight. The middle weight in kg for each age (rounded growth-chart figures), used only
+// to leave out a seat whose own name gives a range that a child of that age is clearly outside. The page still says to check.
+const GD_KG = [3.5, 9.5, 12, 14, 16, 18, 20.5, 23, 25.5, 28.5, 32, 36, 40];
+function gdSeatFits(age, title) {
+  const t = String(title || "").replace(/[–—]/g, "-");
+  if (!/\b(?:car ?seats?|booster)\b/i.test(t)) return true;
+  const m = t.match(/\b(\d{1,2}(?:\.\d)?) ?(?:kgs?)? ?(?:-|to) ?(\d{1,2}(?:\.\d)?) ?kgs?\b/i) || t.match(/\b(?:up to|max(?:imum)?) ?()(\d{1,2}) ?kgs?\b/i);
+  if (!m || age >= GD_KG.length - 1) return true;
+  const i = Math.floor(age), kg = GD_KG[i] + (GD_KG[i + 1] - GD_KG[i]) * (age - i);
+  return Number(m[1] || 0) <= kg * 1.2 && Number(m[2]) >= kg * 1.1;
+}
 const gdHasPhrase = (t, p) => new RegExp("(?:^|[^a-z0-9])" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[ -]/g, "[ -]?") + "s?(?![a-z0-9])", "i").test(t);
 const GD_USED = /\bref(?:urb|ub)\w*|\breconditioned\b/i;
 // Is this product allowed by the shopper's own words? Checked for every product, before and after the AI.
@@ -4414,7 +4427,7 @@ function gdAllowed(lim, title, price) {
     const own = String(title).replace(new RegExp("\\b(?:no|non|without|zero|free of)[ -]" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b|\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[ -]free\\b", "gi"), " ");
     if (gdHasPhrase(own, w)) return false;
   }
-  if (lim.age) { const r = gdAgeRange(title); if (r && (lim.age.years < r.lo || lim.age.years > r.hi + 0.99)) return false; }
+  if (lim.age) { const r = gdAgeRange(title); if (r && (lim.age.years < r.lo || lim.age.years > r.hi + 0.99)) return false; if (!gdSeatFits(lim.age.years, title)) return false; }
   return true;
 }
 // Things that keep a child safe: the page says what to check, because a shop's name for it is not enough
