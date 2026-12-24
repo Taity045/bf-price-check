@@ -25,7 +25,7 @@ The site never invents prices. If a shop blocks the check, or there is no histor
 
 - **Today's price**: the shop's product page (for Takealot: its public product API).
 - **Older prices**: (a) Internet Archive copies of the same page from the last 12 months, (b) Common Crawl copies of the same page from the last 12 months (see [Common Crawl archive prices](#common-crawl-archive-prices)), and (c) prices this site saved: when someone checks a product, and then about once a day by the daily price saving (see [Daily price saving](#daily-price-saving)), which also covers a seed list of up to 300 popular Takealot products.
-- Many products have few or no archive copies. This is true for most Takealot products (their pages are built by JavaScript, so archive copies have no price). So "Not enough history" is common at first. The result says why. The history grows by about one price a day per product. A verdict needs 3 older prices (older than 24 h), so a new product can get a verdict after about 4 days of daily saving.
+- Many products have few or no archive copies. This is true for most Takealot products (their pages are built by JavaScript, so archive copies have no price). So "Not enough history" is common at first. The result says why. The history grows by about one price a day per product. A verdict needs 3 older prices (each from an earlier UTC day), so a new product can get a verdict on the 4th day of daily saving.
 - Shops that block automatic checks (or say no in robots.txt) get no daily saving; for those, only checks by people add prices.
 - The same text is on the site: footer link "Where prices come from" (opens the Shops dialog).
 
@@ -439,7 +439,7 @@ Currency comes from the page or a supported country domain (.co.za → ZAR, .co.
 
 ### Verdict rules (client side)
 
-Older prices = archive points + saved checks older than 24 h, last 365 days.
+Older prices = archive points + saved checks from an earlier UTC day (one price a day, the same day counts once), last 365 days. When the link picks a size, colour or SKU, Common Crawl prices of the product's main page may be for another one: the chart shows them with that label (`other` in `/api/check`), and no verdict or "usual price" uses them.
 - 1 or 2 older prices → evidence verdicts, using only prices from the last 183 days (same rules in `src/features.js` `sparseEvidence` and the client mirror in `public/index.html`):
   - **Likely inflated was price**: the shop shows a "was" price above today's price, a price from at least 14 days ago is ≤ 90 % of the "was" price, and no recent older price reached 97 % of it. (A price from the last 2 weeks is not enough: a sale may have started a few days ago.)
   - **Seen cheaper before**: the lowest recent older price is under today's price by a real move (see below).

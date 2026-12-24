@@ -31,9 +31,10 @@ function historyPoints(hist, ccy, price) {
   const since = now() - HISTORY_DAYS * DAY_MS;
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const wb = hist.snaps.filter((s) => s.status === "ok" && s.price).map((s) => ({ t: tsToMs(s.snap_ts), price: s.price, was: s.was, currency: s.currency, kind: "archive" }));
-  // Common Crawl copies (src/archive.js): first and last copy of each run of the same price.
+  // Common Crawl copies (src/archive.js): first and last copy of each run of the same price. Copies that may
+  // show another size or colour (other) are for the chart only: never evidence.
   const all = wb.concat(
-    archivePoints(hist.cc || [], since, price).map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, kind: "cc", link: p.link })),
+    archivePoints((hist.cc || []).filter((r) => !r.other), since, price).map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, kind: "cc", link: p.link })),
     hist.checks.filter((c) => c.price).map((c) => ({ t: c.ts, price: c.price, was: c.was, currency: c.currency, kind: "check" })),
   ).filter((x) => x.t >= since);
   const pick = ccy || (all.find((x) => x.currency) || {}).currency;
