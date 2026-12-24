@@ -210,10 +210,13 @@ async function runDaily(env, scheduledTime, opts = {}) {
   // 2) Claim them (so an overlapping run skips them) and read their saved history, in one batch.
   if (batch.length) {
     const since = t0 - HISTORY_DAYS * 864e5;
+    // The same www / trailing-slash forms as the page (storedHistory), so both give one verdict. At most 8 keys
+    // a statement (D1 allows 100 parameters), and the batch still counts as one query.
+    const urlKeys = batch.map((r) => historyUrlKeys(r.url)), marks = (i) => urlKeys[i].map(() => "?").join(", ");
     const res = await env.DB.batch([
       ...batch.map((r) => env.DB.prepare("UPDATE tracked SET next_check_at = ?, fails = COALESCE(fails, 0) + 1 WHERE url = ? AND next_check_at <= ? RETURNING url").bind(t0 + CLAIM_MS, r.url, t0)),
-      ...batch.map((r) => env.DB.prepare("SELECT ts, price, was, currency FROM checks WHERE url = ? AND ts >= ? AND source IS NOT 'page-data' ORDER BY ts").bind(r.url, since)),
-      ...batch.map((r) => env.DB.prepare("SELECT snap_ts, orig, price, was, currency, status FROM product_snaps WHERE url = ? AND snap_ts >= ? AND status NOT IN ('pending', 'retry')").bind(r.url, ymd(new Date(since)))),
+      ...batch.map((r, i) => env.DB.prepare(`SELECT ts, price, was, currency FROM checks WHERE url IN (${marks(i)}) AND ts >= ? AND source IS NOT 'page-data' ORDER BY ts`).bind(...urlKeys[i], since)),
+      ...batch.map((r, i) => env.DB.prepare(`SELECT snap_ts, orig, price, was, currency, status FROM product_snaps WHERE url IN (${marks(i)}) AND snap_ts >= ? AND status NOT IN ('pending', 'retry')`).bind(...urlKeys[i], ymd(new Date(since)))),
       // Common Crawl rows for the whole batch (src/archive.js), in the same round trip.
       ...archiveBatchStmt(env, batch.map((r) => r.url), since),
     ]);

@@ -180,6 +180,30 @@ await step("common crawl evidence", async () => {
   await p.context().close();
 });
 
+// 3a2. a link that picks a size: the main page's archive prices are on the chart with a label, never in the verdict
+await step("common crawl, another size", async () => {
+  const p = await open({ viewport: { width: 390, height: 844 } });
+  const CC = "https://www.dunelm.com/product/teddy-bear-throw-1000162540", U = CC + "?defaultSkuId=30808982";
+  const link = "https://index.commoncrawl.org/CC-MAIN-2026-30-index?url=" + encodeURIComponent(CC) + "&output=json";
+  await p.route(/\/api\/check\?/, (r) => r.fulfill({ json: { ...checkAnswer(), url: U, canonical: U, host: "dunelm.com", tld_currency: null, shop: { name: "Dunelm" }, verdict: null, deal: null,
+    current: { status: "ok", checked_at: Date.now(), price: 40, was: 50, currency: "GBP", title: "CI Teddy Throw, double", source: "json-ld" },
+    history: { archive: [], archive_failed: 0, checks: [], cc: [90, 60, 50, 30].map((d, i) => ({ t: Date.now() - d * DAY, price: 20 + (i > 1), was: null, currency: "GBP", url: CC, link, other: true })) } } }));
+  await p.goto(BASE + "/");
+  await p.fill("#u", U); await p.click("#go");
+  await p.waitForSelector("#result:not(.hidden)", { timeout: 15000 });
+  await p.waitForTimeout(500);
+  const v = await p.textContent("#verdict");
+  ok("other size: no verdict from the main page's prices", /Not enough history/.test(v) && !/Fake discount|Usual price|£20|£21/.test(v), v);
+  ok("other size: the chart shows them, faded, and not joined by the line", await p.locator("#chart .c-arch[stroke-dasharray]").count() === 4 && await p.locator("#chart .c-ln").count() === 0);
+  ok("other size: the note says so", /4 older prices are from the product's main page and may be for another size or colour/.test(await p.textContent("#archnote")), await p.textContent("#archnote"));
+  await p.locator("#chart circle[data-i]").nth(1).click();
+  ok("other size: a tapped point says so", /maybe another size or colour/.test(await p.textContent("#tip")), await p.textContent("#tip"));
+  ok("other size: the price list labels them", /maybe another size or colour/.test(await p.textContent("#ptable")));
+  ok("other size: no JS errors", p._errs.length === 0, p._errs.join(" | "));
+  await p.screenshot({ path: `${SHOTS}/result-other-size.png`, fullPage: true });
+  await p.context().close();
+});
+
 // 3b. "Other shops" compare panel, with faked shop answers (arriving one by one)
 const CMP_PLAN = { product: { title: "CI Test Kettle 1.7L", brand: "ci", gtin: "6001234567890", codes: [], currency: "ZAR", category: "appliances" },
   shops: [{ id: "hirschs", name: "Hirsch's" }, { id: "okfurniture", name: "OK Furniture" }, { id: "loot", name: "Loot" }, { id: "computermania", name: "Computer Mania" }, { id: "firstshop", name: "First Shop" }],

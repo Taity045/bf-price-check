@@ -34,7 +34,7 @@ TARGETS = "--target=chrome70,safari12,firefox68,edge79"
 def esbuild(code, loader):
     """Minify and lower modern syntax for older browsers. Falls back to the source if esbuild is not available."""
     try:
-        r = subprocess.run(["npx", "--yes", "esbuild@0.24.0", f"--loader={loader}", "--minify", TARGETS, "--log-level=error"], input=code, capture_output=True, text=True, timeout=120)
+        r = subprocess.run(["npx", "--yes", "esbuild@0.25.12", f"--loader={loader}", "--minify", TARGETS, "--log-level=error"], input=code, capture_output=True, text=True, timeout=120)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
         print("esbuild failed:", r.stderr[:300])
