@@ -52,7 +52,9 @@ function dsRaw({ P, W = null, C, pts = [], now = Date.now(), cmp = null, fmt = n
   const M = fmt || dsMoney;
   const out = { score: null, action: "Check first", cls: "unk", reasons: [], why: {} };
   if (!(P > 0) || !C) { out.reasons.push("We need today's price to give a score."); return out; }
-  const h = (pts || []).filter((x) => x && x.price > 0 && x.t < now - DS_DAY).sort((a, b) => a.t - b.t);
+  // older = an earlier UTC day, the same rule as the verdict (judge in src/features.js)
+  const day0 = Math.floor(now / DS_DAY) * DS_DAY;
+  const h = (pts || []).filter((x) => x && x.price > 0 && x.t < day0).sort((a, b) => a.t - b.t);
   const x = dsCompare(P, C, cmp);
   let s = 50, hist = null;
   if (h.length >= DS_MIN_PTS) {
