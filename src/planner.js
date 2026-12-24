@@ -16,7 +16,7 @@
 // search_query (robots.txt, shop limits and the Cloudflare cache as for any search), then plPick (src/plan_pick.js).
 // The planner never adds a shop, a product, a price or a link: they all come from the shops' own sites.
 
-const PL_VER = "p8";                      // p8: PLAN-CACHE the key also has the planner source hash (PL_SRC); p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
+const PL_VER = "p9";                      // p8: PLAN-CACHE the key also has the planner source hash (PL_SRC); p7: GAPS one person x1, camping cups/plates/cutlery words; p6: the goal check; p5: AGENTIC shop words from the goal, people fit, food shops, self-check; p4: no sizes or temperatures in the shop words, clean match_any, quantities for a number of people (LATER); p2: each item carries its shops (general shops, then at most 2 specialists); p3: short shop words (plShortQ)
 const PL_MAX = 200;                       // characters in a goal
 const PL_ITEMS = 8;                       // items in a plan
 const PL_TTL_AI = 24 * 3600, PL_TTL_RULES = 30 * 60;
@@ -264,6 +264,8 @@ function plKinds(list, item) {
   const own = plNorm(item).split(" ");
   return list.filter((p) => { const ws = plNorm(p).split(" ").filter(Boolean); return ws.length && !ws.every((w) => /^-?\d/.test(w) || (PL_NOT_KIND.test(w) && !own.includes(w))); });
 }
+// a place counts only when the shopper wrote it
+const plSaid = (low, v) => { const w = plNorm(plStr(v, 60)).split(" ").filter((x) => x.length > 2); return w.length > 0 && w.every((x) => low.split(" ").includes(x)); };
 // The AI's plan, checked; null = not valid (one more try, then the rules). Grounding: a "required" attribute must
 // come from the user's words (its numbers and words are in the request), else it is only a nice-to-have.
 function plValidate(o, q) {
@@ -273,21 +275,22 @@ function plValidate(o, q) {
   for (const x of o.items.slice(0, 12)) {
     if (!x || typeof x !== "object") continue;
     const item = plStr(x.item, 40), sq = plStr(x.search_query, 60);
-    if (!item || !/\p{L}/u.test(item) || !sq || !/\p{L}/u.test(sq) || sq.split(" ").length > 6) continue;
+    if (!item || !/\p{L}/u.test(item) || !sq || !/\p{L}/u.test(sq) || sq.split(" ").length > 6 || gdTriage(item) || gdTriage(sq)) continue;
     const lo = Number(x.price_min), hi = Number(x.price_max);
     if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo < 0 || hi <= 0 || lo > hi || hi > 500000) continue;
     const pri = [1, 2, 3].includes(Number(x.priority)) ? Number(x.priority) : 2;
     const req = plList(x.required_attributes, 5, 40), nice = plList(x.nice_to_have, 5, 40);
     const short = plShortQ(sq, low), moved = sq.split(" ").filter((w) => plSpecOut(w, low.split(" ")) && !short.split(" ").includes(w) && !nice.some((n) => plNorm(n).includes(plNorm(w))));
     const kinds = plKinds(plList(x.match_any, 5, 30), item);
-    items.push({ item, why: plStr(x.why, 140), search_query: short, match_any: kinds.length ? kinds : [item],
+    items.push({ item, why: gdWhy(plStr(x.why, 140)), search_query: short, match_any: kinds.length ? kinds : [item],
       avoid: plList(x.avoid, 10, 30), required_attributes: req.filter(grounded), nice_to_have: [...nice, ...req.filter((a) => !grounded(a)), ...moved.map((w) => "about " + w)].slice(0, 6),
       price_min: Math.round(lo), price_max: Math.round(hi), priority: pri, qty: Math.min(10, Math.max(1, Math.round(Number(x.qty) || 1))), _takes: ["colour", "size", "brand", "wp", "people"] });
   }
   if (!items.length) return null;
   const fa = o.facts && typeof o.facts === "object" ? o.facts : {};
   const facts = { who: plStr(fa.who, 60) || null, people: Number.isInteger(fa.people) && fa.people > 0 && fa.people < 100 ? fa.people : null, duration: plStr(fa.duration, 40) || null,
-    where: plStr(fa.where, 60) || null, season: plStr(fa.season, 20) || null, budget: Number(fa.budget) > 0 ? Math.round(Number(fa.budget)) : null,
+    where: plSaid(low, fa.where) ? plStr(fa.where, 60) : null, season: plStr(fa.season, 20) || null, budget: null,   // the budget comes from the shopper's words only (plFacts)
+   
     budget_level: ["low", "mid", "high"].includes(fa.budget_level) ? fa.budget_level : "mid", owned: plList(fa.owned, 8, 40) };
   return { facts, items };
 }
@@ -302,7 +305,7 @@ function plJson(text) {
 // counts (asOrDay/asOrCount: 45 OpenRouter answers a day; asAiBudget: Workers AI). { plan, model, why, tries }.
 async function plAi(env, q, country, rulesFacts) {
   if (String((env && env.AI_ASSIST) || "").toLowerCase() === "off") return { plan: null, why: "AI off", tries: 0 };
-  const user = "Goal: " + plStr(q, PL_MAX) + "\nCountry: " + (country === "GB" ? "UK (prices in pounds)" : "South Africa (prices in rand)") + "\nFacts found by rules (may be incomplete): " + JSON.stringify(rulesFacts);
+  const user = "Goal: " + plStr(gdPrivate(q), PL_MAX) + "\nCountry: " + (country === "GB" ? "UK (prices in pounds)" : "South Africa (prices in rand)") + "\nFacts found by rules (may be incomplete): " + JSON.stringify(rulesFacts);
   const t0 = now(), whys = [];
   let tries = 0;
   const left = () => PL_DEADLINE - (now() - t0);
@@ -598,7 +601,8 @@ async function apiPlan(req, env, ctx) {
   else { const sp = new URL(req.url).searchParams; raw = sp.get("q"); c = sp.get("c"); }
   const v = asClean(raw); if (v.error) return json({ error: v.error.replace("what you need and your budget", "what you are shopping for") }, 400);
   const country = srchCountry(c || srchVisitorCc(req)); if (!country) return json({ error: "Choose South Africa or the UK." }, 400);
-  if (asOffTopic(v.q)) return json({ error: "Tell us what you are shopping for, like: solo camping for 2 nights, or a home office under R10,000.", blocked: "off-topic" }, 400);
+  const stop = gdTriage(v.q, country);
+  if (stop) { console.log(JSON.stringify({ guard: { route: "plan", kind: stop.kind } })); return json({ error: stop.kind === "chat" || stop.kind === "injection" ? "Tell us what you are shopping for, like: solo camping for 2 nights, or a home office under R10,000." : stop.message, blocked: stop.kind }, 400); }
   const key = plCacheKey(v.q, country);
   const mem = plMem.get(key);
   if (mem && mem.exp > now()) return json({ ...mem.v, cached: true });
@@ -628,6 +632,8 @@ async function apiPlanFix(req, env) {
   const goal = plStr(b && b.goal, PL_MAX);
   const list = (Array.isArray(b && b.items) ? b.items : []).slice(0, 4).map((x) => ({ item: plStr(x && x.item, 60), search_query: plStr(x && x.search_query, 60) })).filter((x) => x.item);
   if (!goal || !list.length) return json({ error: "Send a goal and items." }, 400);
+  // the page sends these words, so they get the same check as a typed goal before a model sees them
+  if ([goal, ...list.flatMap((x) => [x.item, x.search_query])].some((x) => gdTriage(x))) return json({ fixes: {}, model: null }, 200);
   const key = plCacheKey("fix " + goal + " " + list.map((x) => x.item + ":" + x.search_query).join("|"), srchCountry(b.c) || "ZA");
   const mem = plMem.get(key);
   if (mem && mem.exp > now()) return json({ ...mem.v, cached: true });
@@ -642,7 +648,7 @@ async function apiPlanFix(req, env) {
       const ac = new AbortController(), timer = setTimeout(() => ac.abort(), PL_FIX_TIMEOUT);
       try {
         const r = await fetch(AS_OR_URL, { method: "POST", signal: ac.signal, headers: { authorization: "Bearer " + orKey, "content-type": "application/json", ...AS_OR_HEADERS },
-          body: JSON.stringify({ model, messages: [{ role: "system", content: PL_FIX_SYSTEM }, { role: "user", content: "Goal: " + goal + "\nItems: " + JSON.stringify(list) }], max_tokens: 300, temperature: 0, reasoning: { enabled: false } }) });
+          body: JSON.stringify({ model, messages: [{ role: "system", content: PL_FIX_SYSTEM }, { role: "user", content: "Goal: " + gdPrivate(goal) + "\nItems: " + JSON.stringify(list) }], max_tokens: 300, temperature: 0, reasoning: { enabled: false } }) });
         const text = await r.text();
         let d = null; try { d = JSON.parse(text); } catch {}
         if (r.status === 429 || (d && d.error && Number(d.error.code) === 429)) { if (/per-day|daily/i.test(text) && !/temporarily|upstream/i.test(text)) { await asOrCount(true); break; } asOrMem.cool[model] = now() + AS_OR_COOL; continue; }

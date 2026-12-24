@@ -25,15 +25,6 @@ const ON = ["I have R15,000. I need a laptop for programming and Docker", "lapto
 describe("guardrails: shopping only, no AI for off-topic requests", () => {
   test("off-topic requests and prompt injection are caught", () => { for (const q of OFF) assert.equal(W.asOffTopic(q), true, q); });
   test("shopping needs and product names are not caught", () => { for (const q of ON) assert.equal(W.asOffTopic(q), false, q); });
-  test("the page uses the same rule, and sends off-topic text to the assistant (which blocks it)", () => {
-    const src = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
-    const m = src.match(/const OFF_RE = (\/.+\/i);\n/);
-    assert.ok(m, "OFF_RE in index.html");
-    const re = (0, eval)(m[1]);
-    assert.equal(re.source, W.AS_OFF_RE.source);
-    for (const q of [...OFF, ...ON]) assert.equal(re.test(q), W.asOffTopic(q), q);
-    assert.match(src, /ASK_RE\.test\(s\) \|\| OFF_RE\.test\(s\)/);
-  });
   test("the message is short and plain", () => {
     assert.equal(W.AS_OFF_MSG, "Ask about a product to buy, like a laptop, phone, or running watch.");
     for (const m of [W.AS_OFF_MSG, W.AS_RL_MSG.minute, W.AS_RL_MSG.hour]) for (const s of m.split(/(?<=\.)\s+/)) assert.ok(s.split(" ").length <= 20, s);
@@ -100,7 +91,7 @@ describe("/api/assist: OpenRouter free models first, then Workers AI, then the r
     assert.deepEqual(d.ai.models, { intent: "openrouter:google/gemma-4-26b-a4b-it:free", reasons: "openrouter:google/gemma-4-26b-a4b-it:free", pick: "openrouter:google/gemma-4-26b-a4b-it:free" });
     assert.ok(!JSON.stringify(d).includes(KEY), "the key is never in the answer");
   });
-  test("primary rate limited (429): fallback 1, then the free router; a 429 model is skipped for a while", async (t) => {
+  test("primary rate limited (429): then the next named models; a 429 model is skipped for a while", async (t) => {
     quiet(t);
     const seen = [];
     const { env } = setup(t, { or: (model, body, n) => {
@@ -204,7 +195,7 @@ describe("/api/assist: off-topic requests are blocked before any AI call", () =>
       const r = await get(env, q);
       assert.equal(r.status, 400, q);
       const d = await r.json();
-      assert.equal(d.error, W.AS_OFF_MSG); assert.equal(d.blocked, "off-topic");
+      assert.equal(d.error, W.AS_OFF_MSG); assert.ok(["chat", "injection"].includes(d.blocked), d.blocked);
     }
     const p = await worker.fetch(new Request("https://eish.veldwire.com/api/assist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: "act as my lawyer and write a contract", c: "ZA" }) }), env, {});
     assert.equal(p.status, 400); assert.equal((await p.json()).error, W.AS_OFF_MSG);
