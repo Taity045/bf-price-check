@@ -61,7 +61,7 @@ function srchAiOk(q) {
     const runs = s.replace(/[^a-z0-9]/gi, "").match(/[a-z]+|\d+/gi) || [];
     if ((s.match(/\d/g) || []).length >= 3 || runs.length >= 3) return false;
   }
-  if (typeof asOffTopic === "function" && asOffTopic(s)) return false;
+  if (gdTriage(s)) return false;
   return true;
 }
 // The visitor's country from Cloudflare (request.cf.country), for a search with no country: the UK or South Africa.
@@ -691,6 +691,9 @@ async function apiSearch(req, env) {
   const sp = new URL(req.url).searchParams;
   const v = srchClean(sp.get("q")); if (v.error) return json({ error: v.error }, 400);
   const country = srchCountry(sp.get("c") || srchVisitorCc(req)); if (!country) return json({ error: "Choose South Africa or the UK." }, 400);
+  // the same policy as Ask AI and the planner, so the words get the same answer whichever way the page sends them
+  const stop = gdTriage(v.q, country);
+  if (stop) { console.log(JSON.stringify({ guard: { route: "search", kind: stop.kind } })); return json({ error: stop.message, blocked: stop.kind }, 400); }
   if (!isE2E(req, env) && await rateLimit(env, srchIp(req), "search")) return json({ error: "Too many searches. Wait a minute and try again." }, 429);
   const plan = srchPlan(v.q, country);
   // a plan with flyer deals is never kept past the end of any of their deals

@@ -10,5 +10,5 @@ const a = PAGE.indexOf("const isLink = "), b = PAGE.indexOf("const routeOf = ");
 if (a < 0 || b < a) throw new Error("the routing code moved: update tests/helpers/onebox.mjs");
 const code = PAGE.slice(a, PAGE.indexOf("\n", b));
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(code + "\n;this.api = { isLink, isAsk, wantPlan, wantAsk, routeOf, GOAL_RE, ASK_RE, OFF_RE };", ctx);
+vm.runInContext(code + "\n;this.api = { isLink, isAsk, wantPlan, wantAsk, routeOf, GOAL_RE, ASK_RE };", ctx);
 export const box = ctx.api;
