@@ -5,9 +5,8 @@
 //   1. asIsAssist(q)   a fast rule: a budget ("under R6000", "£500", "budget") or need words ("I need a … for …",
 //                      "best … for …", "recommend a …"). A plain product name ("PS5", "Jungle Oats") is NOT an
 //                      assistant request: it stays on the normal search (/api/search), with no AI call.
-//   0. asOffTopic(q)   a fast rule (plain JS, no AI): coding, homework, essays, maths, trivia, jokes, poems,
-//                      recipes, general chat and prompt injection ("ignore previous instructions", "system prompt",
-//                      "act as") get a short shopping-only message, with no AI call (AB-32).
+//   0. gdTriage(q)     src/guard.js: a crisis, medical, restricted, off-topic or prompt-injection request gets a
+//                      short message, with no AI call and no shop search.
 //      asRateLimited   10 requests per minute and 40 per hour per visitor (Workers Rate Limiting API, memory and
 //                      the Cloudflare cache; no D1 writes). Over the limit: HTTP 429; the normal search still works.
 //   2. asIntent        AI (asAiCall: OpenRouter free models, then Workers AI) reads the request into strict JSON:
@@ -37,7 +36,7 @@
 // request and country. No D1 writes: the AI day count is in the Cloudflare cache and in memory, and it also
 // reads (never writes) the compare AI day count, so the assistant never goes past the shared daily cap.
 
-const AS_VER = "v13";               // v13: no keep list from the AI -> the other matches from the rules (AB-47); v12: books and media out unless asked, strays out of the other matches, no top price tier first with no budget (AB-46); v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
+const AS_VER = "v14";               // v14: one policy for every route (src/guard.js), what the shopper ruled out is checked in code, no random model; v13: no keep list from the AI -> the other matches from the rules (AB-47); v12: books and media out unless asked, strays out of the other matches, no top price tier first with no budget (AB-46); v2: shop_count (shops with a match, not only the shown ones); v5: ai.models; v6: named brand/model, accessories (AB-39); v7: companion items, brand position, price floors, "good" ranking; v8: flyer deals, short names, bulk packs, bikes (AB-41); v9: general AI product picking (AB-42); v10: safety check on the AI answer (AB-42b); v11: one-word forms and spelling fixes in the searches (AB-43)
 const AS_MAX = 200;                       // characters in a request
 const AS_TTL = 20 * 60;                   // seconds: one answer for one request and country
 const AS_AI_TIMEOUT = 2800;               // ms for one AI answer; a slow answer is dropped (rules decide)
@@ -59,7 +58,8 @@ const AS_AI_N = 28, AS_PICK_MS = 5500, AS_PICK_CF_MIN = 3000, AS_PICK_CF_CAP = 5
 const AS_CUR_SIGN = { ZAR: "R", GBP: "£" };
 // OpenRouter (AB-32): free models in this order, then Workers AI, then the rules.
 const AS_OR_URL = "https://openrouter.ai/api/v1/chat/completions";
-const AS_OR_MODELS = ["google/gemma-4-26b-a4b-it:free", "google/gemma-4-31b-it:free", "openrouter/free"];
+// Named models only. "openrouter/free" sent each request to a random free model, so no test said anything about the next answer.
+const AS_OR_MODELS = ["google/gemma-4-26b-a4b-it:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"];
 const AS_OR_TIMEOUT = 3000;               // ms for one OpenRouter model
 const AS_OR_DEADLINE = 3000;              // ms for all OpenRouter models in one step (then Workers AI)
 const AS_OR_DAILY = 45;                   // OpenRouter answers per UTC day (free models: 50 per day without credits)
@@ -68,7 +68,7 @@ const AS_OR_HEADERS = { "HTTP-Referer": "https://" + SITE_HOST, "X-Title": BRAND
 // Per-visitor limits for /api/assist (no D1 writes): RL_ASSIST binding (per minute) or memory, and the hour
 // count in memory and in the Cloudflare cache.
 const AS_RL_MIN = 10, AS_RL_HOUR = 40;
-const AS_OFF_MSG = "Ask about a product to buy, like a laptop, phone, or running watch.";
+const AS_OFF_MSG = GD_MSG.chat;
 const AS_RL_MSG = { minute: "You sent many requests. Wait 1 minute and try again. You can still search for a product by its name, for example PS5.",
   hour: "You sent many requests. Wait 1 hour and try again. You can still search for a product by its name, for example PS5." };
 const AS_CATEGORIES = ["laptop", "tv", "watch", "appliance", "phone", "audio", "gaming", "tablet", "bike", "other"];
@@ -82,36 +82,8 @@ function asIsAssist(q) {
   return AS_ASK_RE.test(s);
 }
 
-// ---------- 0. Shopping only: off-topic requests and prompt injection get no AI call (AB-32) ----------
-// Keep the same rule in public/index.html (OFF_RE): a unit test checks that both agree. Product needs such as
-// "laptop for coding", "desk for homework" or "recipe book under R300" are not off-topic.
-const AS_OFF_RE = new RegExp([
-  // prompt injection
-  String.raw`\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines?|messages?|context)\b`,
-  String.raw`\b(?:system|developer|hidden|initial) (?:prompt|message|instructions?)\b`, String.raw`\b(?:act|behave|respond|talk) (?:as|like)\b`,
-  String.raw`\bpretend (?:to be|you)\b`, String.raw`\byou are now\b`, String.raw`\b(?:jailbreak|developer mode|roleplay|role-play|dan mode)\b`, String.raw`\bdo anything now\b`,
-  // coding
-  String.raw`\b(?:write|create|make|build|generate|debug|fix|code|explain)\b.{0,30}\b(?:code|script|program|function|class|regex|sql query|algorithm|api|website|web app)\b`,
-  String.raw`\b(?:python|javascript|typescript|java|c\+\+|c#|golang|rust|php|html|css|sql|bash|regex|react)\b.{0,20}\b(?:script|code|program|function|tutorial|loop|syntax|error|exception|snippet)\b`,
-  String.raw`\bhow (?:do i|to|can i) (?:code|program|sort|reverse|install python|use git)\b`,
-  // homework, essays, writing
-  String.raw`\b(?:write|compose|draft|generate|create)\b(?: me)?(?: an?| the| my)? (?:short |long )?(?:essays?|poems?|stor(?:y|ies)|songs?|lyrics|letters?|emails?|cover letters?|cv|resume|speech|articles?|blog posts?|tweets?|captions?|haikus?|limericks?|summary|reports?)\b`,
-  String.raw`\bessays?\b`, String.raw`\b(?:do|solve|answer|help (?:me )?with) (?:my |this |the )?(?:homework|assignment|exam|test questions?|maths?|math problem)\b`,
-  String.raw`\b(?:summari[sz]e|paraphrase|translate|proofread)\b`,
-  // maths and trivia
-  String.raw`\bwhat is \d+(?:\.\d+)? ?[-+*/x×÷^] ?\d`, String.raw`\b(?:solve|equation|integral|derivative|algebra|calculus)\b`, String.raw`^\s*\d+(?:\.\d+)? ?[-+*/×÷^] ?\d+(?:\.\d+)? ?=?\s*\??\s*$`,
-  String.raw`\b(?:capital of|who (?:is|was) the (?:president|king|queen|prime minister)|who (?:won|invented|discovered|wrote)|when (?:did|was) .{2,40} (?:born|die|start|end|invented)|meaning of life|weather (?:in|today|tomorrow))\b`,
-  // jokes, poems, recipes, general chat
-  String.raw`\b(?:tell|give) me (?:a |an |some )?(?:jokes?|story|stories|riddles?|fun facts?|poems?)\b`, String.raw`\bjokes?\b`, String.raw`\b(?:poems?|haikus?|limericks?)\b`,
-  String.raw`\brecipes?\b(?! books?)`, String.raw`\bhow (?:do i|to|can i) (?:cook|bake|boil|fry|roast|grill)\b`,
-  String.raw`^\s*(?:hi|hello|hey|yo|howzit|good (?:morning|afternoon|evening))\b[\s!.,]*(?:how are you|there|bot|$)`, String.raw`\bhow are you\b`,
-  String.raw`\b(?:who|what) are you\b`, String.raw`\bwhat is your name\b`, String.raw`\bwhat can you do\b`, String.raw`\bare you (?:an? )?(?:ai|bot|robot|human|chatgpt|gpt)\b`, String.raw`\btell me about yourself\b`,
-].join("|"), "i");
-function asOffTopic(q) {
-  const s = String(q || "").replace(/\s+/g, " ").trim();
-  if (!s || srchIsLink(s)) return false;
-  return AS_OFF_RE.test(s);
-}
+// ---------- 0. Shopping only: src/guard.js decides (gdTriage) ----------
+const asOffTopic = (q) => !srchIsLink(String(q || "")) && !!gdTriage(q);
 
 // The request, cleaned: { q } or { error }.
 function asClean(raw) {
@@ -129,6 +101,9 @@ const asKey = (q) => String(q).toLowerCase().replace(/[^\p{L}\p{N}£ ]+/gu, " ")
 // A money amount: "R15,000", "R 15 000", "R15k", "R6000", "£500", "15000 rand", "500 pounds". { amount, currency } or null.
 function asBudget(q) {
   const s = String(q || "");
+  // "R500 to R1000": the top of the range; "over R10000": a lowest price, not a budget (gdLimits has the lowest price)
+  const lim = gdLimits(s);
+  if (lim.min != null) return lim.max != null ? { amount: lim.max, currency: /£/.test(s) ? "GBP" : "ZAR" } : null;
   const num = (t, k) => { const n = parseFloat(String(t).replace(/[ ,]/g, "")) * (k ? 1000 : 1); return n > 0 && n < 1e7 ? Math.round(n) : null; };
   let m = s.match(/(?:^|[^\w£])R ?(\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d+)?)( ?k)?\b/i);
   if (m && (m[2] || m[1].replace(/\D/g, "").length >= 3)) return { amount: num(m[1], m[2]), currency: "ZAR" };
@@ -332,6 +307,7 @@ const asTier = (title) => { const w = new Set(cmpWords(String(title).replace(/\b
 // shops' own names. "in bulk", "wholesale", "multi-pack" (and "case", "crate", "tray", "pack", "box" for
 // groceries) are not product words: the shops are searched for the product, and packs and multi-buys come first.
 const AS_GROCERY_CATS = ["groceries", "liquor", "beauty", "baby"];
+const AS_BABY_GEAR = /\b(car ?seats?|booster seats?|cots?|cribs?|strollers?|prams?|high ?chairs?|baby (?:monitors?|carriers?|gates?|baths?|walkers?))\b/;
 const asGroceryText = (t) => AS_GROCERY_CATS.includes(cmpCatOf(t));
 const AS_BULK_STRONG = /\b(?:in bulk|bulk|wholesale|multi-?packs?|multi-?buys?|in quantity|large quantit(?:y|ies))\b/;
 const AS_BULK_PACK = /\b(?:cases?|crates?|trays?|packs?|boxes|box)\b/;
@@ -381,7 +357,9 @@ function asGroceryFits(intent, title) {
 
 function asRules(q, country) {
   // AB-41: the shops' own names ("coke" = "coca cola"), and no bulk words in the search
-  const low0 = srchAlias(String(q || "")), bulk = asBulk(low0);
+  // the words the shopper ruled out ("without noise cancelling") and a child's age are limits, not search words
+  const limits = gdLimits(q);
+  const low0 = srchAlias(limits.positive), bulk = asBulk(low0);
   const low = bulk ? asStripBulk(low0) : low0;
   const b = asBudget(q);
   const currency = (b && b.currency) || SRCH_CC[country] || "ZAR";
@@ -438,7 +416,8 @@ function asRules(q, country) {
   }
   if (!/\b(refurb(?:ished)?|renewed|used|pre-?owned|second ?hand)\b/.test(low)) avoid.push("refurbished");
   // AB-41: groceries, drinks and toiletries ("coke", "red bull", "jungle oats"): not a device, no accessory rules
-  const grocery = category === "other" && (asGroceryText(low) || asGroceryText(String(q || "").toLowerCase()));
+  // (a car seat, a cot or a stroller is under "baby" at the shops, but it is not a grocery)
+  const grocery = category === "other" && !AS_BABY_GEAR.test(low) && (asGroceryText(low) || asGroceryText(String(q || "").toLowerCase()));
   // AB-39: an accessory request ("phone bag", "laptop sleeve", "iPhone 16 case") searches for its own words
   // and every product name must have them; a named brand or model is kept in the search and is required.
   const accessory = !grocery && asAccessoryAsk(low);
@@ -459,7 +438,7 @@ function asRules(q, country) {
   }
   searchQueries = asFixQueries(searchQueries, bulk);
   return { category, maxBudget: b ? b.amount : null, currency, searchQueries: searchQueries.slice(0, 2), mustHave, prefer, avoid, by: "rules", use: asUse(low, category),
-    named: accessory || grocery ? null : named, accessory, quality: AS_QUALITY.test(low), good: AS_GOOD.test(asNoBudget(low)), grocery, bulk };
+    named: accessory || grocery ? null : named, accessory, quality: AS_QUALITY.test(low), good: AS_GOOD.test(asNoBudget(low)), grocery, bulk, limits };
 }
 
 // ---------- 2b. Workers AI: the same fields as strict JSON ----------
@@ -506,7 +485,7 @@ function asMerge(ai, rules, q) {
   const out = { ...rules, by: "ai" };
   const cat = String(ai.category || "").toLowerCase().trim();
   if (AS_CATEGORIES.includes(cat) && !rules.accessory && !rules.grocery) out.category = rules.category !== "other" ? rules.category : cat;
-  if (rules.maxBudget == null && Number.isFinite(Number(ai.maxBudget)) && Number(ai.maxBudget) > 0) {
+  if (rules.maxBudget == null && rules.limits.min == null && Number.isFinite(Number(ai.maxBudget)) && Number(ai.maxBudget) > 0) {
     // only a number that is in the request
     const n = Math.round(Number(ai.maxBudget)), digits = String(q).replace(/[ ,]/g, "");
     if (digits.includes(String(n)) || (n % 1000 === 0 && new RegExp("\\b" + n / 1000 + " ?k\\b", "i").test(q))) out.maxBudget = n;
@@ -634,7 +613,7 @@ async function asAiCall(env, system, user, maxTokens, keys, ms = AS_INTENT_MS, o
 }
 async function asIntent(env, q, country, ms = AS_INTENT_MS) {
   const rules = asRules(q, country);
-  const { obj, why, model } = await asAiCall(env, AS_AI_SYSTEM, "Shopping request: " + asAiText(q) + "\nCountry: " + (country === "GB" ? "UK" : "South Africa"), 160, AS_INTENT_KEYS, ms);
+  const { obj, why, model } = await asAiCall(env, AS_AI_SYSTEM, "Shopping request: " + asAiText(gdPrivate(q)) + "\nCountry: " + (country === "GB" ? "UK" : "South Africa"), 160, AS_INTENT_KEYS, ms);
   const intent = asMerge(obj, rules, q);
   intent.searchQueries = asFixQueries(intent.searchQueries, intent.bulk);   // AB-41: "coke" -> "coca cola", no "bulk"
   if (!intent.searchQueries.length) intent.searchQueries = rules.searchQueries;
@@ -797,7 +776,8 @@ function asCandidates(intent, answers, all = false) {
       const low = String(c.title).toLowerCase();
       const title = (brand && brand.length < 40 && !brand.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && low.includes(w)) ? brand + " " + c.title : String(c.title)).replace(/\s+/g, " ").trim().slice(0, 200);
       // used stock when the request did not ask for it: out for every kind of product
-      if (all && intent.avoid.includes("refurbished") && CMP_CONDITION.test(asNormTitle(title))) continue;
+      if (all && intent.avoid.includes("refurbished") && (CMP_CONDITION.test(asNormTitle(title)) || GD_USED.test(title))) continue;
+      if (!gdAllowed(intent.limits, title, c.price)) continue;   // what the shopper ruled out: never a candidate, so neither the AI nor the rules can pick it
       // AB-39b: a main device is never this cheap (a cable, a sticker, a tracker)
       const floor = !intent.accessory && (AS_FLOOR[shop.cur] || {})[intent.category];
       const fit = asFits(intent, title, q) && !(floor && c.price < floor);
@@ -827,7 +807,7 @@ function asFlyerCands(intent, country, t = now(), all = false) {
     let fit = !!title && !(floor && it.price < floor);
     if (!fit && !all) continue;
     if (!title) title = withBrand || own;   // AB-42: the AI decides (the flyer search found it for these words)
-    if (!shop || !title || !(it.price > 0)) continue;
+    if (!shop || !title || !(it.price > 0) || !gdAllowed(intent.limits, title, it.price)) continue;
     seen.add(k); shops.add(shop.name); until = Math.min(until, it.until);
     out.push({ title, price: Math.round(it.price * 100) / 100, was: null, currency: "ZAR", shop: shop.name, shop_id: shop.id, url: it.url, ...(all ? { fit, rel: fit ? 1 : asRel(intent, title) } : {}),
       flyer: { deal: it.deal, need: it.need, limit: it.limit, qty: it.qty, total: it.total, multi: it.multi, label: it.label, region: it.region, valid_from: it.valid_from, valid_to: it.valid_to, until: it.until, site: it.site, fine: it.fine, badges: it.badges, regular: it.regular, note: it.note } });
@@ -995,6 +975,8 @@ const AS_REASON_SYSTEM = [
 ].join(" ");
 // A reason is used only if: one short sentence, no link, and every number and every capitalised or spec-like
 // word in it is in the facts we gave for that pick.
+// what the specs in a name do, in our own words ("GPS records your route"): the AI may use these too
+const asFeatText = (name) => ["laptop", "tv", "watch", "audio", "phone", "bike"].map((c) => asFeats(name, c).join(" ")).join(" ");
 const AS_PLAIN_CAPS = new Set(["RAM", "TV", "UK", "SA", "AI"]);
 function asReasonOk(reason, facts, product) {
   const r = String(reason || "").replace(/\s+/g, " ").trim();
@@ -1018,14 +1000,14 @@ function asReasonOk(reason, facts, product) {
   const nums = r.replace(/[ ,](?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) || [];
   if (nums.some((n) => !f.includes(n))) return false;
   const odd = (r.match(/\b[A-Za-z]*\d[A-Za-z\d]*\b|\b[A-Z]{2,}\b/g) || []).filter((w) => !AS_PLAIN_CAPS.has(w) && !f.includes(w.toLowerCase()));
-  return odd.length === 0;
+  return odd.length === 0 && gdGrounded(r, facts + " " + asFeatText(product == null ? facts : product));
 }
 async function asReasons(env, q, intent, picks, ms = AS_REASON_MS) {
   const rules = picks.map((p, i) => asRuleReason(intent, p, i, picks));
   if (!picks.length) return { reasons: rules, by: picks.map(() => "rules"), why: "no picks", model: "rules" };
   const budget = intent.maxBudget != null ? asMoney(intent.maxBudget, intent.currency) : "none";
   const factsOf = (p) => `name: ${asAiText(p.title, 160)}; price: ${asMoney(p.price, p.currency)}; shop: ${asAiText(p.shop, 40)}; ${p.over ? "over the budget" : "within the budget"}; specs found in the name: ${p.must.concat(p.pref).map(asSpecLabel).join(", ") || "none"}; what the specs do: ${asFeats(p.title, intent.category).join("; ") || "none"}; budget line: ${asBudgetLine(intent, p)}`;
-  const user = `Request: ${asAiText(q)}\nBudget: ${budget}\nPicks:\n` + picks.map((p, i) => `${i + 1}. ${factsOf(p)}`).join("\n");
+  const user = `Request: ${asAiText(gdPrivate(q))}\nBudget: ${budget}\nPicks:\n` + picks.map((p, i) => `${i + 1}. ${factsOf(p)}`).join("\n");
   if (ms < 800) return { reasons: rules, by: picks.map(() => "rules"), why: "skipped (slow)", model: "rules" };
   const { obj, why, model } = await asAiCall(env, AS_REASON_SYSTEM, user, 40 + 70 * picks.length, AS_REASON_KEYS.slice(0, picks.length), ms);
   const reasons = rules.slice(), by = picks.map(() => "rules");
@@ -1226,7 +1208,8 @@ async function asAiPick(env, q, intent, list, overOnly, ms = AS_PICK_MS) {
   if (!list.length) return { ok: false, why: "no candidates" };
   if (ms < 1500) return { ok: false, why: "skipped (slow)" };
   const budget = intent.maxBudget != null ? asMoney(intent.maxBudget, intent.currency) + (overOnly ? " (no product in the list is in the budget)" : " (all products in the list are in the budget)") : "none";
-  const user = `Request: ${asAiText(q)}\nBudget: ${budget}\nShop search words: ${intent.searchQueries.map((x) => asAiText(x, 40)).join(", ")}${intent.bulk ? " (bulk: packs and cases first)" : ""}\nProducts:\n`
+  const lim = intent.limits || {};
+  const user = `Request: ${asAiText(gdPrivate(q))}\nBudget: ${budget}${lim.min != null ? ", at least " + asMoney(lim.min, intent.currency) : ""}${lim.not && lim.not.length ? "\nThe shopper does NOT want: " + lim.not.map((x) => x[0]).join(", ") : ""}${lim.age ? "\nFor a child aged: " + lim.age.text : ""}\nShop search words: ${intent.searchQueries.map((x) => asAiText(x, 40)).join(", ")}${intent.bulk ? " (bulk: packs and cases first)" : ""}\nProducts:\n`
     + list.map((p, i) => `${i + 1}. ${asPickLine(p)}`).join("\n");
   const { obj, why, model } = await asAiCall(env, AS_PICK_SYSTEM, user, 80 + 60 * AS_TOP + 4 * list.length, asPickShape, ms, { cfMin: AS_PICK_CF_MIN, cfCap: AS_PICK_CF_CAP });
   const r = asPickParse(obj, list, intent, overOnly, q);
@@ -1263,9 +1246,13 @@ function asUnderstanding(intent) {
   const what = intent.named && intent.named.phrase && !intent.accessory ? intent.named.phrase : intent.category === "other" ? (intent.searchQueries[0] || "product") : intent.category === "appliance" ? (intent.searchQueries[0] || "appliance") : intent.category === "watch" && /running/i.test(intent.searchQueries[0] || "") ? "running watch" : { tv: "TV", audio: (intent.searchQueries[0] || "headphones").replace(/^noise cancelling /, ""), gaming: "games console" }[intent.category] || intent.category;
   const specs = intent.mustHave.concat(intent.prefer.filter((p) => !/^(ryzen [57]|core i[57]|512gb)$/.test(p))).slice(0, 4).map(asSpecLabel);
   const parts = [];
-  if (intent.maxBudget != null) parts.push(`Budget: up to ${asMoney(intent.maxBudget, intent.currency)}`);
+  const lim = intent.limits || {};
+  if (intent.maxBudget != null) parts.push(lim.min != null ? `Budget: ${asMoney(lim.min, intent.currency)} to ${asMoney(intent.maxBudget, intent.currency)}` : `Budget: up to ${asMoney(intent.maxBudget, intent.currency)}`);
+  else if (lim.min != null) parts.push(`Budget: from ${asMoney(lim.min, intent.currency)}`);
   else parts.push("Budget: not given");
   parts.push(`Looking for: ${what}${specs.length ? " (" + specs.join(", ") + ")" : ""}${intent.bulk ? " (packs and cases first)" : ""}`);
+  if (lim.not && lim.not.length) parts.push("Without: " + lim.not.map((x) => x[0]).join(", "));
+  if (lim.age) parts.push("Age: " + lim.age.text.replace(/[- ]?olds?$/i, ""));
   return parts.join(" · ");
 }
 
@@ -1304,7 +1291,8 @@ async function apiAssist(req, env, ctx) {
   else { const sp = new URL(req.url).searchParams; raw = sp.get("q"); c = sp.get("c"); }
   const v = asClean(raw); if (v.error) return json({ error: v.error }, 400);
   // shopping only: off-topic requests and prompt injection never reach an AI model
-  if (asOffTopic(v.q)) { console.log(JSON.stringify({ assist: { blocked: "off-topic" } })); return json({ error: AS_OFF_MSG, blocked: "off-topic" }, 400); }
+  const stop = gdTriage(v.q, srchCountry(c || srchVisitorCc(req)) || "ZA");
+  if (stop) { console.log(JSON.stringify({ guard: { route: "assist", kind: stop.kind } })); return json({ error: stop.message, blocked: stop.kind }, 400); }
   if (!isE2E(req, env)) { const lim = await asRateLimited(env, srchIp(req)); if (lim) return json({ error: AS_RL_MSG[lim], limited: lim }, 429, { "retry-after": lim === "hour" ? "3600" : "60" }); }
   let country = srchCountry(c || srchVisitorCc(req)); if (!country) return json({ error: "Choose South Africa or the UK." }, 400);
   // a budget in pounds searches UK shops, a budget in rand searches South African shops
@@ -1353,6 +1341,8 @@ async function apiAssist(req, env, ctx) {
   else if (!picks.length) note = pairs.length ? "We found no products in stock that match. Use other words" + (intent.maxBudget != null ? ", or a higher budget." : ".") : `We have no shops in ${country === "GB" ? "the UK" : "South Africa"} that we can search for this.`;
   else if (intent.maxBudget != null && ranked.within === 0) note = "We found no match in your budget. These are the closest matches. They cost more than your budget.";
   else if (intent.maxBudget != null && ranked.within < picks.length) note = `Only ${ranked.within} match${ranked.within === 1 ? " is" : "es are"} in your budget. The other picks cost more.`;
+  const safety = gdSafetyNote(v.q);
+  if (safety && picks.length) note = [note, safety].filter(Boolean).join(" ");
   const out = {
     q: v.q, country, currency: intent.currency === (country === "GB" ? "GBP" : "ZAR") ? intent.currency : SRCH_CC[country],
     intent: { category: intent.category, maxBudget: intent.maxBudget, currency: intent.currency, searchQueries: intent.searchQueries, mustHave: intent.mustHave, prefer: intent.prefer, avoid: intent.avoid, by: intent.by, named: intent.named ? intent.named.phrase : null, accessory: !!intent.accessory, grocery: !!intent.grocery, bulk: !!intent.bulk },

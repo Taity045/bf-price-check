@@ -24,12 +24,12 @@ const build = (d) => { execFileSync("python3", ["build.py"], { cwd: d, stdio: "i
 const jsHash = (d) => planSrcHash(pathToFileURL(d + "/"));
 
 describe("PLAN-CACHE: the planner source hash", () => {
-  test("the key: plan-p8-<8 hex of the source hash>/<country>/<goal>", () => {
-    assert.equal(W.PL_VER, "p8");
+  test("the key: plan-p9-<8 hex of the source hash>/<country>/<goal>", () => {
+    assert.equal(W.PL_VER, "p9");
     assert.match(W.PL_SRC, /^[0-9a-f]{8}$/);
     assert.equal(W.PL_SRC, planSrcHash());
-    assert.equal(W.PL_KEY, "p8-" + W.PL_SRC);
-    assert.equal(W.plCacheKey("Braai for 20", "ZA"), "https://search-cache.eish.veldwire.com/plan-p8-" + W.PL_SRC + "/ZA/braai%20for%2020");
+    assert.equal(W.PL_KEY, "p9-" + W.PL_SRC);
+    assert.equal(W.plCacheKey("Braai for 20", "ZA"), "https://search-cache.eish.veldwire.com/plan-p9-" + W.PL_SRC + "/ZA/braai%20for%2020");
   });
   test("build.py and the test helper give the same hash; the same source on another path gives the same hash", (t) => {
     assert.equal(cli(ROOT), planSrcHash());
@@ -60,9 +60,9 @@ describe("PLAN-CACHE: the planner source hash", () => {
   });
   test("without build.py or the helper (no PL_SRC): the key uses 'dev', never a wrong hash", () => {
     const line = readFileSync(new URL("src/planner.js", root), "utf8").match(/^const PL_KEY = .*$/m)[0];
-    const key = (pre) => new Function(pre + 'const PL_VER = "p8";\n' + line + "\nreturn PL_KEY;")();
-    assert.equal(key(""), "p8-dev");
-    assert.equal(key('const PL_SRC = "0123abcd";\n'), "p8-0123abcd");
-    assert.equal(key('const PL_SRC = "not a hash";\n'), "p8-dev");
+    const key = (pre) => new Function(pre + 'const PL_VER = "p9";\n' + line + "\nreturn PL_KEY;")();
+    assert.equal(key(""), "p9-dev");
+    assert.equal(key('const PL_SRC = "0123abcd";\n'), "p9-0123abcd");
+    assert.equal(key('const PL_SRC = "not a hash";\n'), "p9-dev");
   });
 });
