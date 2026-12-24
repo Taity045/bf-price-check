@@ -210,6 +210,33 @@ describe("runDaily (whole runs)", () => {
     assert.equal(row(db, url).days, 4);
   });
 
+  test("saved history under an older www / trailing-slash key counts, the same as on the page", async (t) => {
+    const { db, env } = testDb(t);
+    const url = "https://www.evetech.co.za/kettle";
+    addTracked(db, url);
+    const old = ["https://www.evetech.co.za/kettle/", "https://evetech.co.za/kettle", "https://evetech.co.za/kettle/"];
+    old.forEach((u, i) => db.prepare("INSERT INTO checks (url, ts, price, currency, source) VALUES (?, ?, 500, 'ZAR', 'json-ld')").run(u, Date.now() - (i + 2) * DAY));
+    db.prepare("INSERT INTO product_snaps (url, snap_ts, orig, price, currency, status) VALUES (?, ?, ?, 500, 'ZAR', 'ok')").run(old[0], new Date(Date.now() - 20 * DAY).toISOString().replace(/\D/g, "").slice(0, 14), old[0]);
+    net(t, (u) => u.pathname === "/robots.txt" ? new Response("") : htmlPage(250));
+    await W.runDaily(env, minute0());
+    const v = db.prepare("SELECT verdict, n, med FROM verdicts WHERE url = ?").get(url);
+    assert.equal(v.n, 4); assert.equal(v.verdict, "Real deal"); assert.equal(v.med, 500);
+    assert.equal(row(db, url).days, 4);
+  });
+
+  test("a tracked size / SKU link: the main page's archive prices save no verdict", async (t) => {
+    const { db, env } = testDb(t);
+    await W.ensureArchiveTables(env);
+    const clean = "https://www.evetech.co.za/throw", url = clean + "?sku=2";
+    addTracked(db, url);
+    for (const [a, b, p] of [[90, 60, 200], [50, 30, 210]]) db.prepare("INSERT INTO archive_prices (product_key, captured_at, last_seen, n, price, currency, url, crawl, last_crawl) VALUES (?, ?, ?, 2, ?, 'ZAR', ?, 'CC-MAIN-2026-40', 'CC-MAIN-2026-45')").run(clean, Date.now() - a * DAY, Date.now() - b * DAY, p, clean);
+    await W.archiveRows(env, W.archiveLookupKeys(clean), 0);
+    net(t, (u) => u.pathname === "/robots.txt" ? new Response("") : htmlPage(400));
+    await W.runDaily(env, minute0());
+    const v = db.prepare("SELECT verdict, n, med FROM verdicts WHERE url = ?").get(url);
+    assert.equal(v.verdict, "Not enough history"); assert.equal(v.n, 0); assert.equal(v.med, null);
+  });
+
   test("a shop that blocks us backs off and is paused after MAX_FAILS; a person's check restarts it", async (t) => {
     const { db, env } = testDb(t);
     const url = "https://www.blocky.co.za/p/1";

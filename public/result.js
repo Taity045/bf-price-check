@@ -169,7 +169,7 @@ async function run(url, fresh) {
     if (my !== runId) return;
     if (!r.ok || d.error) { showError(d.error || "The check stopped. Try again."); return; }
     history.replaceState(null, "", "/?u=" + encodeURIComponent(d.url));
-    state = { ...d, title: d.current.title, archive_meta: null, archive: d.history.archive.slice(), cc: (d.history.cc || []).slice(), manual: null, failed: d.history.archive_failed, blocked: d.history.archive_blocked || 0, unusable: d.history.archive_unusable || 0 };
+    state = { ...d, title: d.current.title, archive_meta: null, archive: d.history.archive.slice(), cc: (d.history.cc || []).filter((x) => !x.other), ccOther: (d.history.cc || []).filter((x) => x.other), manual: null, failed: d.history.archive_failed, blocked: d.history.archive_blocked || 0, unusable: d.history.archive_unusable || 0 };
     $("mcur").value = d.current.currency || d.tld_currency || window.pasteCur || ""; window.pasteCur = "";
     $("result").classList.remove("hidden");
     $("search").classList.add("hidden"); $("assist").classList.add("hidden"); if (boxMode) boxMode();
@@ -239,7 +239,7 @@ function updProg(done, total) {
 
 // The one currency all known history points share, if any.
 function historyCurrency() {
-  const set = new Set([...state.archive, ...(state.cc || []), ...state.history.checks].map((x) => x.currency).filter(Boolean));
+  const set = new Set([...state.archive, ...(state.cc || []), ...(state.ccOther || []), ...state.history.checks].map((x) => x.currency).filter(Boolean));
   return set.size === 1 ? [...set][0] : null;
 }
 
@@ -320,6 +320,10 @@ function points() {
   const pts = [...byDay.values()].sort((a, b) => a.t - b.t);
   return { pts, other: all.length - same.length, ccy: pick };
 }
+
+// Archive prices of the product's main page, when the checked link picks a size, colour or SKU: they may be for
+// another one. On the chart and in the list with that label; points() (the verdict and its figures) never has them.
+function otherPoints(ccy) { const since = Date.now() - 365 * DAY; return (state.ccOther || []).filter((x) => x.price && x.t >= since && x.currency === ccy).map((x) => ({ ...x, kind: "cc" })); }
 
 function renderAll() { if (!curPrice()) renderPrices(); renderChart(); renderArchiveNote(); renderVerdict(); renderTable(); renderShareLab(); if (state) updateSaved(state); }
 
@@ -466,7 +470,7 @@ function renderChart() {
   const W = Math.max(300, Math.round($("chart").clientWidth || 600)), H = W < 520 ? 220 : 280, R = 12, T = 16, B = 28;
   const axMoney = (v) => { try { return new Intl.NumberFormat(LOC[ccy] || "en-GB", { style: "currency", currency: ccy, maximumFractionDigits: 0 }).format(v); } catch { return String(Math.round(v)); } };
   const t1 = Date.now(), t0 = t1 - 365 * DAY;
-  const all = chartSeries(pts, cur, t1);
+  const own = chartSeries(pts, cur, t1), all = own.concat(otherPoints(ccy));
   // Count every drawn point (older history + today's price when shown). Clear a stale tip from a prior draw.
   $("cnt").textContent = `${all.length} price${all.length === 1 ? "" : "s"}`;
   const tip = $("tip"); if (tip) tip.textContent = "";
@@ -480,7 +484,7 @@ function renderChart() {
   for (let i = 0; i <= 4; i++) { const v = lo + ((hi - lo) * i) / 4, y = Y(v); s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" class="${i === 0 ? "c-base" : "c-grid"}"/><text x="${L - 8}" y="${y + 4}" class="c-ax" text-anchor="end">${esc(axMoney(v))}</text>`; }
   for (let m = 0; m <= 12; m += (W < 520 ? 3 : 2)) { const d = new Date(t1 - (12 - m) * 30.4 * DAY); const x = X(d.getTime()); s += `<text x="${x}" y="${H - 10}" class="c-ax" text-anchor="middle">${d.toLocaleDateString("en-GB", { month: "short" })}</text>`; }
   if (cur && cur.was) { const y = Y(cur.was); s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" class="c-was"/><text x="${W - R}" y="${y - 7}" class="c-wast" text-anchor="end">"was" ${esc(money(cur.was, ccy))}</text>`; }
-  const line = all.slice().sort((a, b) => a.t - b.t);
+  const line = own.slice().sort((a, b) => a.t - b.t);
   // solid line if points < 45 days apart, else dotted
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], c = line[i], gap = c.t - a.t > 45 * DAY;
@@ -490,14 +494,14 @@ function renderChart() {
     const x = X(p.t), y = Y(p.price);
     if (p.kind === "now") s += `<circle cx="${x}" cy="${y}" r="10" class="c-ring"/><circle cx="${x}" cy="${y}" r="5" class="c-now"/>`;
     else if (p.kind === "check") s += `<circle cx="${x}" cy="${y}" r="4" class="c-chk"/>`;
-    else s += `<circle cx="${x}" cy="${y}" r="5" class="c-arch"/>`;
+    else s += `<circle cx="${x}" cy="${y}" r="5" class="c-arch"${p.other ? ' stroke-dasharray="2 2" opacity=".55"' : ""}/>`;
     s += `<circle data-i="${i}" cx="${x}" cy="${y}" r="18" fill="transparent" style="cursor:pointer"/>`;
   });
   s += `</svg>`;
   $("chart").innerHTML = s;
   $("chart").querySelectorAll("circle[data-i]").forEach((c) => c.addEventListener("click", () => {
     const p = all[+c.dataset.i];
-    $("tip").innerHTML = `<b>${esc(money(p.price, ccy))}</b> · ${p.kind === "now" ? "today" : fmtDate(p.t)} · ${p.kind === "archive" ? "archived copy" : p.kind === "cc" ? "web archive copy (Common Crawl)" : p.kind === "check" ? "our check" : (cur.manual ? "entered by you" : "shop's page today")}${p.was ? ` · was ${esc(money(p.was, ccy))}` : ""}`;
+    $("tip").innerHTML = `<b>${esc(money(p.price, ccy))}</b> · ${p.kind === "now" ? "today" : fmtDate(p.t)} · ${p.kind === "archive" ? "archived copy" : p.kind === "cc" ? "web archive copy (Common Crawl)" + (p.other ? ", maybe another size or colour" : "") : p.kind === "check" ? "our check" : (cur.manual ? "entered by you" : "shop's page today")}${p.was ? ` · was ${esc(money(p.was, ccy))}` : ""}`;
   }));
 }
 
@@ -506,7 +510,7 @@ function renderArchiveNote() {
   const ai = state.archive_meta;
   if (ai) {
     if (ai.status !== "ok") note = `We could not reach the Internet Archive just now, so its copies are missing. Use "Try the archive again".`;
-    else if (!(ai.captures_12mo ?? ai.captures_6mo)) note = "The Internet Archive has no copies of this page from the last twelve months" + ((state.cc || []).length ? "." : ", so older prices are missing.");
+    else if (!(ai.captures_12mo ?? ai.captures_6mo)) note = "The Internet Archive has no copies of this page from the last twelve months" + ((state.cc || []).length || (state.ccOther || []).length ? "." : ", so older prices are missing.");
     else { const n = ai.captures_12mo ?? ai.captures_6mo; note = `Archived copies: ${n} day${n === 1 ? "" : "s"} in 12 months. We looked at ${ai.sampled}.`; }
     if (state.failed) note += ` ${state.failed} had no price we could read.`;
     if (state.blocked) note += ` ${state.blocked} ${state.blocked === 1 ? "was a bot-check page or an empty page" : "were bot-check pages or empty pages"}, not the product page.`;
@@ -514,13 +518,15 @@ function renderArchiveNote() {
   }
   const ccN = points().pts.filter((x) => x.kind === "cc").length; // after same-day duplicates are dropped
   if (ccN) note = `Common Crawl web archive: ${ccN} older price${ccN === 1 ? "" : "s"}. ` + note;
+  const oN = otherPoints(points().ccy).length;
+  if (oN) note = `${oN} older price${oN === 1 ? " is" : "s are"} from the product's main page and may be for another size or colour. ${oN === 1 ? "It is" : "They are"} on the chart only, not in the verdict. ` + note;
   $("archnote").textContent = note;
 }
 
 function renderTable() {
-  const { pts, ccy } = points();
+  const { pts: own, ccy } = points(), pts = own.concat(otherPoints(ccy)).sort((a, b) => a.t - b.t);
   if (!pts.length) { $("ptable").innerHTML = `<p class="small">No data points yet.</p>`; return; }
-  $("ptable").innerHTML = `<table><tr><th>Date</th><th>Price</th><th>Was</th><th>Source</th></tr>${pts.slice().reverse().map((p) => `<tr><td>${fmtDate(p.t)}</td><td>${esc(money(p.price, ccy))}</td><td>${p.was ? esc(money(p.was, ccy)) : "—"}</td><td>${srcLink(p, true)}</td></tr>`).join("")}</table>`;
+  $("ptable").innerHTML = `<table><tr><th>Date</th><th>Price</th><th>Was</th><th>Source</th></tr>${pts.slice().reverse().map((p) => `<tr><td>${fmtDate(p.t)}</td><td>${esc(money(p.price, ccy))}</td><td>${p.was ? esc(money(p.was, ccy)) : "—"}</td><td>${srcLink(p, true)}${p.other ? " (maybe another size or colour)" : ""}</td></tr>`).join("")}</table>`;
 }
 
 function renderSupport() {

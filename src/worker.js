@@ -1058,7 +1058,7 @@ async function storedHistory(env, canon) {
   const [checks, snaps, cc] = await Promise.all([
     env.DB.prepare(`SELECT ts, price, was, currency FROM checks WHERE url IN (${ph}) AND ts >= ? AND source IS NOT 'page-data' ORDER BY ts`).bind(...keys, since).all(),
     env.DB.prepare(`SELECT snap_ts, orig, price, was, currency, status FROM product_snaps WHERE url IN (${ph}) AND snap_ts >= ? AND status NOT IN ('pending', 'retry')`).bind(...keys, ymd(new Date(since))).all(),
-    archiveRows(env, archiveLookupKeys(canon), since),
+    archiveRows(env, archiveLookupKeys(canon), since).then((rows) => archiveMark(canon, rows)),
   ]);
   return { checks: checks.results || [], snaps: snaps.results || [], cc };
 }
@@ -1184,7 +1184,7 @@ async function apiCheck(req, env, ctx) {
       archive_blocked: hist.snaps.filter((s) => s.status === "blocked").length,
       archive_unusable: hist.snaps.filter((s) => s.status === "unusable").length,
       checks: hist.checks.map((c) => ({ t: c.ts, price: c.price, was: c.was, currency: c.currency })),
-      cc: archivePoints(hist.cc || [], now() - HISTORY_DAYS * 864e5, current.status === "ok" ? current.price : null).map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, url: p.url, link: p.link })),
+      cc: archivePoints(hist.cc || [], now() - HISTORY_DAYS * 864e5, current.status === "ok" ? current.price : null).map((p) => ({ t: p.t, price: p.price, was: p.was, currency: p.currency, url: p.url, link: p.link, ...(p.other ? { other: true } : {}) })),
     },
     history_days: HISTORY_DAYS, verdict, deal,
     ids: { gtin: current.gtin || null, mpn: current.mpn || null },

@@ -288,3 +288,59 @@ describe("apiCheck: UTC-day cache staleness and bad checked_at", () => {
     assert.equal(j.current.price, 777);
   });
 });
+
+// A link that picks a size, colour or SKU finds the main page's Common Crawl prices. They may be another
+// variant's, so they are labelled for the chart and never drive a verdict.
+describe("size / colour / SKU links: the main page's archive prices are never evidence", () => {
+  const CLEAN = "https://www.dunelm.com/product/teddy-bear-throw-1000162540", SKU = CLEAN + "?defaultSkuId=30808982";
+  async function seeded(t) {
+    const { env, db } = testDb(t);
+    await W.ensureArchiveTables(env);
+    const add = (a, b, price) => db.prepare("INSERT INTO archive_prices (product_key, captured_at, last_seen, n, price, currency, url, crawl, last_crawl) VALUES (?, ?, ?, 2, ?, 'GBP', ?, 'CC-MAIN-2026-40', 'CC-MAIN-2026-45')").run(CLEAN, ago(a), ago(b), price, CLEAN);
+    add(90, 60, 20); add(50, 30, 21);
+    return { env, db };
+  }
+  for (const [price, was] of [[40, 50], [40, null], [12, null], [20, 30]]) {
+    test(`price ${price}, was ${was}: no verdict from another variant's prices`, async (t) => {
+      const { env } = await seeded(t);
+      const h = await W.storedHistory(env, SKU);
+      assert.equal(h.cc.length, 2, "still found for the chart");
+      const j = W.judge(live(price, was), h);
+      assert.equal(j.verdict, "Not enough history");
+      assert.equal(j.n, 0); assert.equal(j.pts.length, 0); assert.equal(j.med, undefined);
+    });
+  }
+  test("one other-variant price gives no 1-2 price evidence either", () => {
+    const row = { price: 20, currency: "GBP", captured_at: ago(40), last_seen: ago(40), url: CLEAN, other: true };
+    assert.equal(W.judge(live(40, 50), hist({ cc: [row] })).verdict, "Not enough history");
+    assert.equal(W.judge(live(40, 50), hist({ cc: [{ ...row, other: undefined }] })).verdict, "Likely inflated was price");
+  });
+  test("no live price: the main page's price is not used as this variant's price", async (t) => {
+    const { env } = await seeded(t);
+    assert.equal(W.judge({ status: "blocked" }, await W.storedHistory(env, SKU)).verdict, null);
+  });
+  test("the variant's own saved checks still give a verdict, with its own usual price", async (t) => {
+    const { env, db } = await seeded(t);
+    for (const d of [4, 3, 2]) db.prepare("INSERT INTO checks (url, ts, price, currency, source) VALUES (?, ?, 40, 'GBP', 'json-ld')").run(SKU, ago(d));
+    const j = W.judge(live(40), await W.storedHistory(env, SKU));
+    assert.equal(j.verdict, "Same old price"); assert.equal(j.med, 40); assert.equal(j.n, 3);
+  });
+  test("the clean link still uses them, and so does a link with only tracking words", async (t) => {
+    const { env } = await seeded(t);
+    for (const u of [CLEAN, W.canonicalize(new URL(CLEAN + "?rctxt=default")).canon]) {
+      const j = W.judge(live(20.5), await W.storedHistory(env, u));
+      assert.equal(j.verdict, "Same old price", u); assert.equal(j.n, 4);
+    }
+  });
+  test("daily batch: rows shared by the clean link and a SKU link are marked for the SKU link only", async (t) => {
+    const { env } = await seeded(t);
+    await W.archiveRows(env, W.archiveLookupKeys(CLEAN), 0);
+    const [res] = await env.DB.batch(W.archiveBatchStmt(env, [CLEAN, SKU], 0));
+    assert.ok(W.archiveRowsFor(SKU, res.results).every((r) => r.other === true));
+    assert.ok(W.archiveRowsFor(CLEAN, res.results).every((r) => !r.other));
+  });
+  test("archivePoints keeps the label for the chart", () => {
+    const pts = W.archivePoints([{ price: 20, currency: "GBP", captured_at: ago(40), last_seen: ago(20), url: CLEAN, other: true }], ago(365), 40);
+    assert.equal(pts.length, 2); assert.ok(pts.every((p) => p.other === true));
+  });
+});
