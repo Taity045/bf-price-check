@@ -11,9 +11,9 @@
     "test:ui": "node tests/ui_test.js"
   },
   "devDependencies": {
+    "esbuild": "0.25.12",
     "playwright-core": "1.65.1",
-    "wrangler": "4.168.0",
-    "esbuild": "0.24.0"
+    "wrangler": "4.171.0"
   },
   "engines": {
     "node": ">=22.13"

@@ -25,7 +25,8 @@ function archiveKey(raw) {
 // Keys to look up for one checked product: its key, with and without a trailing slash and www.
 // When the pasted link still has size/colour/SKU parameters (archiveKey is null for writes), look up
 // the path-only key too: Common Crawl rows are stored under the clean product URL, and showing those
-// older prices is better than an empty chart. The live check and saved checks stay on the full URL.
+// older prices is better than an empty chart. They may be for another size or colour, so archiveMark flags
+// them (`other`) and no verdict uses them. The live check and saved checks stay on the full URL.
 // Never fall back to the shop homepage (`/` with a query like ?p=12345).
 function archiveLookupKeys(canon, origUrl) {
   const out = new Set();
@@ -50,6 +51,11 @@ function archiveLookupKeys(canon, origUrl) {
   }
   return [...out].slice(0, 8);
 }
+
+// Rows found only through the path-only key (the checked link picks a size, colour or SKU) may show another
+// variant's price: other = true. They go on the chart with that label and are never evidence for a verdict.
+// Copies, not changes in place: one batch of rows can serve both the clean link and a link with a size.
+const archiveMark = (canon, rows) => archiveKey(canon) ? rows : rows.map((r) => ({ ...r, other: true }));
 
 // Rows for a product from the last HISTORY_DAYS. Never throws: no table yet means no rows.
 let archiveTableSeen = false;
@@ -78,7 +84,7 @@ async function archiveProbe(env) {
 function archiveRowsFor(url, rows) {
   if (!rows || !rows.length) return [];
   const keys = new Set(archiveLookupKeys(url));
-  return rows.filter((r) => keys.has(r.product_key));
+  return archiveMark(url, rows.filter((r) => keys.has(r.product_key)));
 }
 
 // A public link that shows Common Crawl holds this copy: its index record for the page in that crawl.
@@ -92,7 +98,7 @@ function archivePoints(rows, since, price) {
   const raw = [];
   for (const r of rows) {
     if (!(r.price > 0) || !r.currency) continue;
-    const base = { price: r.price, was: r.was || null, currency: r.currency, url: r.url, kind: "cc" };
+    const base = { price: r.price, was: r.was || null, currency: r.currency, url: r.url, kind: "cc", ...(r.other ? { other: true } : {}) };
     if (r.captured_at >= since) raw.push({ ...base, t: r.captured_at, crawl: r.crawl, link: ccIndexLink(r.crawl, r.url) });
     // the last copy only when it is on another day: copies of the same price on the same day are one piece of
     // evidence (and a first and last time a few milliseconds apart are the same copy)

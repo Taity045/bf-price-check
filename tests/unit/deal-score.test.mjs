@@ -27,6 +27,10 @@ describe("deal score: honest when we know too little", () => {
   test("prices from the last 24 hours are not history", () => {
     assert.equal(score({ P: 100, pts: [pt(0.5, 120), pt(0.2, 130), pt(0.1, 140)] }).score, null);
   });
+  test("a price from late yesterday (UTC) counts, the same as for the verdict", () => {
+    const pts = [pt(0.6, 100), pt(2, 100), pt(3, 100)];
+    assert.notEqual(score({ P: 100, pts }).score, null);
+  });
   test("no price: no score", () => {
     assert.equal(score({ P: null, pts: [pt(30, 1), pt(40, 1), pt(50, 1)] }).score, null);
     assert.equal(W.dealScore({ P: 10, pts: [] }).score, null);
