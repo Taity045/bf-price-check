@@ -6,19 +6,20 @@ import { testDb } from "../helpers/db.mjs";
 
 const KEY = "k".repeat(20) + "0123456789abcdef0123";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const HUMAN = { "user-agent": UA, "accept-language": "en-ZA,en;q=0.9" };
 function setup(t, withKey = true) {
   const { db, env } = testDb(t);
   if (withKey) env.AGG_STATS_KEY = KEY;
   W.memCacheReset(); t.after(() => W.memCacheReset());
   const waits = [], ctx = { waitUntil: (p) => waits.push(p) };
-  const call = async (path, headers = {}, method = "GET") => { const r = await worker.fetch(new Request("https://site.test" + path, { method, headers: { "user-agent": UA, ...headers } }), env, ctx); await Promise.all(waits.splice(0)); return r; };
+  const call = async (path, headers = {}, method = "GET") => { const r = await worker.fetch(new Request("https://site.test" + path, { method, headers: { ...HUMAN, ...headers } }), env, ctx); await Promise.all(waits.splice(0)); return r; };
   db.exec("CREATE TABLE IF NOT EXISTS m_counts (day TEXT NOT NULL, metric TEXT NOT NULL, key TEXT NOT NULL DEFAULT '', n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, metric, key))");
   return { db, env, call };
 }
 const auth = { authorization: "Bearer " + KEY };
-// home audit PR 1: the new event fields and the 12 button counts, all 0 when there are no rows
-const NEW = [...W.M_MEASURE, ...W.M_CLICKS.map((k) => k + "_clicks")];
-const ZERO = Object.fromEntries(NEW.map((f) => [f, 0]));
+// home audit PR 1 + bot telemetry: measure events, button counts, bots/suspects/raw_hits (human_clicks is derived)
+const NEW = ["bots", "suspects", "raw_hits", ...W.M_MEASURE, ...W.M_CLICKS.map((k) => k + "_clicks")];
+const ZERO = Object.fromEntries([...NEW, "human_clicks"].map((f) => [f, 0]));
 
 describe("AB-5: /api/agg-stats", () => {
   test("no key, a wrong key, a short key on the worker or another method: 404 (the same as no page)", async (t) => {
@@ -46,7 +47,9 @@ describe("AB-5: /api/agg-stats", () => {
     assert.deepEqual(d.totals, { visitors: 12, page_views: 20, searches: 5, ask_ai_calls: 2, checks: 3, favourite_adds: 0, return_visits: 0 , ...ZERO }, "the 20-day-old row is not in 7 days");
     assert.ok(!/reddit|"ZA"|takealot|\bip\b|user.?agent|email/i.test(JSON.stringify(d.daily) + JSON.stringify(d.totals)));
     assert.equal(Object.keys(d.daily[0]).slice(0, 8).join(","), "date,visitors,page_views,searches,ask_ai_calls,checks,favourite_adds,return_visits", "the old fields come first, in the same order");
-    assert.equal(Object.keys(d.daily[0]).length, 8 + NEW.length);
+    assert.ok(d.schema && d.schema.visitors === "likely_human");
+    assert.ok(d.notes.bots && d.notes.suspects && d.notes.js_alive);
+    assert.equal(Object.keys(d.daily[0]).length, 8 + NEW.length + 1); // + human_clicks
     const d30 = await (await call("/api/agg-stats?days=30", auth)).json();
     assert.equal(d30.daily.length, 30); assert.equal(d30.totals.page_views, 120);
   });

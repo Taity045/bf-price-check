@@ -164,7 +164,7 @@ describe("AB-48: the home page and the server", () => {
     env.AGG_STATS_KEY = "k".repeat(40); W.memCacheReset(); t.after(() => W.memCacheReset());
     const waits = [], ctx = { waitUntil: (p) => waits.push(p) };
     const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
-    const beacon = async (body, ua = UA) => { const r = await worker.fetch(new Request("https://eish.veldwire.com/api/m", { method: "POST", body, headers: { "user-agent": ua, origin: "https://eish.veldwire.com" } }), env, ctx); await Promise.all(waits.splice(0)); return r.status; };
+    const beacon = async (body, ua = UA) => { const r = await worker.fetch(new Request("https://eish.veldwire.com/api/m", { method: "POST", body, headers: { "user-agent": ua, "accept-language": "en-ZA", origin: "https://eish.veldwire.com" } }), env, ctx); await Promise.all(waits.splice(0)); return r.status; };
     for (const b of ["favourite_add", "favourite_add", "return_visit", "favourite_add https://x", "return_visits"]) assert.equal(await beacon(b), 204);
     assert.equal(await beacon("favourite_add", "curl/8"), 204);
     const rows = db.prepare("SELECT metric, key, n FROM m_counts ORDER BY key").all().map((r) => `${r.metric}:${r.key}:${r.n}`);
@@ -181,16 +181,16 @@ describe("AB-48: the home page and the server", () => {
     const waits = [], ctx = { waitUntil: (p) => waits.push(p) };
     const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
     const res = () => new Response(JSON.stringify({ host: "takealot.com", current: { status: "ok", price: 1 } }), { status: 200 });
-    W.statsTap(new Request("https://eish.veldwire.com/api/check?bg=1&url=x", { headers: { "user-agent": UA } }), env, ctx, "check", res());
+    W.statsTap(new Request("https://eish.veldwire.com/api/check?bg=1&url=x", { headers: { "user-agent": UA, "accept-language": "en-ZA" } }), env, ctx, "check", res());
     await Promise.all(waits.splice(0));
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM m_counts WHERE metric = 'check'").get().n, 0);
-    W.statsTap(new Request("https://eish.veldwire.com/api/check?url=x", { headers: { "user-agent": UA } }), env, ctx, "check", res());
+    W.statsTap(new Request("https://eish.veldwire.com/api/check?url=x", { headers: { "user-agent": UA, "accept-language": "en-ZA" } }), env, ctx, "check", res());
     await Promise.all(waits.splice(0));
     assert.equal(db.prepare("SELECT n FROM m_counts WHERE metric = 'check'").get().n, 1);
   });
-  test("the page script: no cookies, nothing personal sent (only the two count names)", () => {
+  test("the page script: no cookies, nothing personal sent (fixed count names only)", () => {
     assert.ok(!/document\.cookie/.test(HTML));
     const sends = [...HTML.matchAll(/sendBeacon\("\/api\/m", "([a-z_]+)"\)/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(sends)].sort(), ["favourite_add", "return_visit"]);
+    assert.deepEqual([...new Set(sends)].sort(), ["favourite_add", "js_alive", "return_visit"]);
   });
 });
